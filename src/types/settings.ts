@@ -1,3 +1,4 @@
+import type { PaletteAlgorithm } from "@applemusic-like-lyrics/core";
 import type { SongListColumn } from "@/utils/songListColumns";
 import type { LyricFormat } from "@shared/types/lyrics";
 import { DEFAULT_LYRIC_FORMAT_ORDER as DEFAULT_LYRIC_FORMAT_ORDER_SHARED } from "@shared/types/lyrics";
@@ -10,7 +11,7 @@ import type { QualityLevel } from "@/utils/quality";
 /** 播放器背景类型 */
 export type PlayerBgType = "blur" | "solid" | "animation";
 /** 流体背景渲染引擎 */
-export type PlayerBgRenderer = "mesh" | "isolation" | "pixi";
+export type PlayerBgRenderer = "mesh" | "isolation" | "titanium";
 export type CoverLayout = "default" | "fullscreen" | "lyrics" | "am";
 
 /**
@@ -220,6 +221,20 @@ export interface PlayerSettings {
   playerBgRenderScale: number;
   /** 暂停播放时冻结流体背景 */
   playerBgFreezeOnPause: boolean;
+  /** Titanium renderer palette algorithm */
+  playerBgTitaniumPaletteAlgorithm: PaletteAlgorithm;
+  /** Titanium renderer grain strength */
+  playerBgTitaniumGrain: number;
+  /** Titanium renderer sparkle strength */
+  playerBgTitaniumSparkle: number;
+  /** Titanium renderer metallic sheen strength */
+  playerBgTitaniumSheen: number;
+  /** Titanium renderer metalness */
+  playerBgTitaniumMetalness: number;
+  /** Titanium renderer crest shift duration in milliseconds */
+  playerBgTitaniumCrestShiftMs: number;
+  /** Titanium renderer dithering toggle */
+  playerBgTitaniumDithering: boolean;
   /** 全屏播放器封面布局 */
   coverLayout: CoverLayout;
   /** 播放页封面/歌词分栏占比（0-1，封面侧宽度） */

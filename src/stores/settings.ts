@@ -192,6 +192,13 @@ export const useSettingsStore = defineStore(
       playerBgFlowSpeed: 4,
       playerBgRenderScale: 0.5,
       playerBgFreezeOnPause: false,
+      playerBgTitaniumPaletteAlgorithm: "auto",
+      playerBgTitaniumGrain: 0.7,
+      playerBgTitaniumSparkle: 0.75,
+      playerBgTitaniumSheen: 0.5,
+      playerBgTitaniumMetalness: 0.35,
+      playerBgTitaniumCrestShiftMs: 2000,
+      playerBgTitaniumDithering: true,
       coverLayout: "default",
       coverLyricRatio: 0.45,
       autoCenterCover: true,
@@ -369,6 +376,9 @@ export const useSettingsStore = defineStore(
         }
         // Discard retired display options so saved values cannot restore their behavior.
         delete (player as unknown as Record<string, unknown>).playerBgBeat;
+        if (!["mesh", "isolation", "titanium"].includes(player.playerBgRenderer)) {
+          player.playerBgRenderer = "mesh";
+        }
         delete (preset as unknown as Record<string, unknown>).hideVipTag;
         // Remove persisted controls belonging to the retired lyric renderer.
         for (const key of [

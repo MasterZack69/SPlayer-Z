@@ -3,6 +3,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useMediaStore } from "@/stores/media";
 import { useStatusStore } from "@/stores/status";
 import DEFAULT_COVER from "@/assets/images/song.jpg";
+import type { TitaniumRendererOptions } from "@applemusic-like-lyrics/core";
 import BackgroundRender from "./BackgroundRender.vue";
 
 const props = defineProps<{
@@ -17,6 +18,17 @@ const settings = useSettingsStore();
 const status = useStatusStore();
 
 const bgType = computed(() => settings.player.playerBgType as string);
+
+/** Titanium renderer options driven by the settings panel. */
+const titaniumOptions = computed<Partial<TitaniumRendererOptions>>(() => ({
+  paletteAlgorithm: settings.player.playerBgTitaniumPaletteAlgorithm,
+  grain: settings.player.playerBgTitaniumGrain,
+  sparkle: settings.player.playerBgTitaniumSparkle,
+  sheen: settings.player.playerBgTitaniumSheen,
+  metalness: settings.player.playerBgTitaniumMetalness,
+  crestShiftMs: settings.player.playerBgTitaniumCrestShiftMs,
+  dithering: settings.player.playerBgTitaniumDithering,
+}));
 
 const fluidReady = ref(false);
 watch([() => props.active, bgType, () => settings.player.playerBgRenderer], () => {
@@ -123,6 +135,7 @@ onBeforeUnmount(() => {
       :render-scale="settings.player.playerBgRenderScale"
       :has-lyric="media.parsedLyric.length > 0"
       :render-engine="settings.player.playerBgRenderer"
+      :titanium-options="titaniumOptions"
       @ready="fluidReady = true"
     />
   </div>

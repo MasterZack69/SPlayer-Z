@@ -12,7 +12,7 @@ vi.mock("@applemusic-like-lyrics/core", () => ({
   BackgroundRender: { new: createRenderer },
   MeshGradientRenderer: class {},
   IsolationRenderer: class {},
-  PixiRenderer: class {},
+  TitaniumRenderer: class {},
 }));
 vi.mock("@/services/playback", () => ({ getFftFrame: () => undefined }));
 vi.mock("@/services/fftCapture", () => ({ acquireFft, releaseFft }));
@@ -28,6 +28,7 @@ const pendingAlbum = () => {
 const rendererFixture = () => ({
   setAlbum: vi.fn().mockResolvedValue(undefined),
   getElement: () => document.createElement("canvas"),
+  getRenderer: () => undefined,
   setFPS: vi.fn(),
   setRenderScale: vi.fn(),
   setHasLyric: vi.fn(),

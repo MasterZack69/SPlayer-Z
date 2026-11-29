@@ -1,7 +1,7 @@
 import type { Artist, Album } from "@shared/types/player";
 
 /** Common separators between separate artist credits. */
-const ARTIST_SEPARATOR = /\s*(?:feat\.?|ft\.?)\s+|[/&;,×|、，]\s*/i;
+const ARTIST_SEPARATOR = /\s*(?:\bfeat\.?|\bft\.?)\s+|\s*[/&;,×|、，]\s*/i;
 
 /** Names whose internal separators belong to one artist, not a collaboration. */
 const ARTIST_NAME_EXCEPTIONS = [/Royal\s*&\s*the\s+Serpent/];
