@@ -3,8 +3,8 @@ import type { Track, Artist, TrackSource } from "@shared/types/player";
 /** 本地与在线内容范围 */
 export type ContentScope = "local" | "online";
 
-/** 合集类型 */
-export type CollectionType = "album" | "playlist" | "genre" | "radio" | "cloud";
+/** Collection types supported by local libraries and configured media servers. */
+export type CollectionType = "album" | "playlist" | "genre" | "radio";
 
 /** 合集信息 */
 export interface Collection {

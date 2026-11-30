@@ -222,14 +222,14 @@ describe("translated settings search", () => {
     expect(wrapper.find(".top-full").exists()).toBe(true);
     await wrapper.get("input").trigger("keydown", { key: "Escape" });
     await vi.advanceTimersByTimeAsync(150);
-    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("Last.fm");
+    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("Orpheus");
     expect(wrapper.find(".top-full").exists()).toBe(false);
     expect(wrapper.emitted("active-change")?.at(-1)).toEqual([false]);
   });
 
   it("clears results with the pointer clear action", async () => {
     mountSearch();
-    await search("Last.fm");
+    await search("Orpheus");
     await wrapper.get("icon-lucide-x-stub").trigger("mousedown");
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
     expect(wrapper.find(".top-full").exists()).toBe(false);

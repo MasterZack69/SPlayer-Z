@@ -46,7 +46,7 @@ test("release packaging retains the fork identity without an in-app updater", ()
 });
 
 test("renderer storage uses its own SPlayer-Z namespace", () => {
-  for (const store of ["library", "queue", "history", "playlist", "user", "data"]) {
+  for (const store of ["library", "queue", "history", "playlist"]) {
     assert.ok(source(`src/stores/${store}.ts`).includes('name: "splayer-z"'), store);
   }
   assert.ok(

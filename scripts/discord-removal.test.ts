@@ -29,7 +29,7 @@ test("Discord RPC has no native worker, dependency, exports, or configuration", 
   assert.doesNotMatch(source("Cargo.lock"), /name = "discord-rich-presence"/);
 });
 
-test("MPRIS controls, metadata, artwork, and Last.fm remain supported", () => {
+test("MPRIS controls, metadata, and artwork remain supported", () => {
   const native = source("native/media-ctrl/src/lib.rs");
   for (const api of [
     "initialize",
@@ -46,5 +46,6 @@ test("MPRIS controls, metadata, artwork, and Last.fm remain supported", () => {
   assert.match(linux, /payload\.cover_data/);
   assert.match(linux, /payload\.cover_url/);
   assert.match(linux, /\.artist\(payload\.artists\)/);
-  assert.match(source("src/settings/categories/services.ts"), /lastfmScrobble/);
+  assert.match(source("src/settings/categories/services.ts"), /systemMediaControls/);
+  assert.match(source("src/settings/categories/services.ts"), /system\.media\.systemMediaControls/);
 });

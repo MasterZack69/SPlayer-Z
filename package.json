@@ -8,6 +8,10 @@
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "main": "./out/main/index.js",
+  "author": {
+    "name": "MasterZack69",
+    "url": "https://github.com/MasterZack69"
+  },
   "homepage": "https://github.com/MasterZack69/SPlayer-Z",
   "repository": {
     "type": "git",
