@@ -7,7 +7,6 @@ import { registerWindowIpc } from "./window";
 import { registerHotkeyIpc } from "./hotkey";
 import { registerThemeIpc } from "./theme";
 import { registerStreamingIpc } from "./streaming";
-import { registerLastfmIpc } from "./lastfm";
 import { registerCacheIpc } from "./cache";
 import { registerStatsIpc } from "./stats";
 import { registerPlaylistIpc } from "./playlist";
@@ -30,7 +29,6 @@ export const registerIpcHandlers = (onStartupComplete: () => void): void => {
   registerThemeIpc();
   registerStreamingIpc();
   registerPlaylistIpc();
-  registerLastfmIpc();
   registerCacheIpc();
   registerStatsIpc();
   registerAnalysisIpc();

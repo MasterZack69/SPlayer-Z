@@ -7,9 +7,7 @@ import type { PlaybackContext, TrackSource } from "@shared/types/player";
 import type { Collection, CollectionType } from "@/types/collection";
 import type { DropdownMenuItem } from "@/components/ui/SDropdownMenu.vue";
 import { loadCollection as loadCollectionService } from "@/services/collection";
-import { getCollectionShareUrl } from "@/utils/format/shareUrl";
 import { useCopyText } from "@/composables/useCopyText";
-import { useCollectionSubscribe } from "@/composables/collection/useCollectionSubscribe";
 import { usePlaylistManage } from "@/composables/collection/usePlaylistManage";
 import SongList from "@/components/list/SongList.vue";
 import { formatTime } from "@/utils/time";
@@ -119,12 +117,11 @@ const handleTracksRemoved = (removedIds: string[]): void => {
 };
 
 const typeLabel = computed(() => {
-  const map: Record<CollectionType, string> = {
+  const map: Partial<Record<CollectionType, string>> = {
     album: t("collection.album"),
     playlist: t("collection.playlist"),
     genre: t("collection.genre"),
     radio: t("collection.radio"),
-    cloud: t("cloud.title"),
   };
   return map[type] ?? "";
 });
@@ -166,7 +163,7 @@ const updateTimeText = computed(() => {
 
 const playbackContext = computed<PlaybackContext | undefined>(() => {
   const current = collection.value;
-  if (!current || current.type === "cloud") return undefined;
+  if (!current) return undefined;
   return {
     provider: current.source,
     originId: current.id,
@@ -189,9 +186,6 @@ const searchQuery = usePageSearch();
 /** 歌曲列表引用 */
 const songListRef = shallowRef<InstanceType<typeof SongList> | null>(null);
 
-/** 收藏 / 取消收藏 */
-const subscribe = useCollectionSubscribe(collection);
-
 /** 歌单管理：编辑 + 删除 */
 const manage = usePlaylistManage(collection, {
   onEdited: () => loadCollection(),
@@ -210,7 +204,6 @@ const { shuffleAllItem, shuffleAll } = useShuffleAll(
 );
 
 const moreMenuItems = computed<DropdownMenuItem[]>(() => {
-  const isOnline = source !== "local" && source !== "streaming";
   const isLocal = source === "local";
   const list: DropdownMenuItem[] = [
     shuffleAllItem.value,
@@ -239,12 +232,6 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
           icon: markRaw(IconCopy),
           show: !isLocal,
         },
-        {
-          key: "copyUrl",
-          label: t(`collection.context.${type}.copyUrl`),
-          icon: markRaw(IconCopy),
-          show: isOnline && type !== "cloud",
-        },
       ],
     },
   ];
@@ -271,9 +258,6 @@ const handleMoreMenu = (key: string) => {
       break;
     case "copyId":
       copy(collection.value?.id);
-      break;
-    case "copyUrl":
-      copy(getCollectionShareUrl(collection.value));
       break;
   }
 };
@@ -340,8 +324,7 @@ onBeforeUnmount(() => {
                     <IconLucideDisc3 v-if="type === 'album'" class="size-4" />
                     <IconLucideGuitar v-else-if="type === 'genre'" class="size-4" />
                     <IconLucideListMusic v-else-if="type === 'playlist'" class="size-4" />
-                    <IconLucideRadio v-else-if="type === 'radio'" class="size-4" />
-                    <IconLucideCloud v-else class="size-4" />
+                    <IconLucideRadio v-else class="size-4" />
                   </span>
                 </STooltip>
               </div>
@@ -423,25 +406,6 @@ onBeforeUnmount(() => {
                   <IconLucidePlay />
                 </template>
                 {{ t("common.playAll") }}
-              </SButton>
-              <SButton
-                v-if="subscribe.available.value"
-                variant="secondary"
-                round
-                :disabled="subscribe.busy.value"
-                @click="subscribe.toggle"
-              >
-                <template #icon>
-                  <IconMaterialSymbolsFavoriteRounded v-if="subscribe.isSubscribed.value" />
-                  <IconMaterialSymbolsFavoriteOutlineRounded v-else />
-                </template>
-                {{
-                  t(
-                    subscribe.isSubscribed.value
-                      ? "collection.unsubscribe"
-                      : "collection.subscribe",
-                  )
-                }}
               </SButton>
               <SDropdownMenu
                 v-if="collection && moreMenuItems.length > 0"

@@ -5,11 +5,7 @@ import { matchesSearch } from "@/utils/search/match";
 import type { PlaybackContext, TrackSource } from "@shared/types/player";
 import type { ArtistProfile, CoverItem } from "@/types/artist";
 import { useSettingsStore } from "@/stores/settings";
-import { useUserStore } from "@/stores/user";
-import { toast } from "@/composables/useToast";
 import { loadArtist as loadArtistService } from "@/services/artistLoader";
-import { fetchArtistSongs } from "@/apis/artist/netease";
-import { fetchQQMusicArtistSongs } from "@/apis/artist/qqmusic";
 import { navigateToAlbum } from "@/utils/navigate";
 import SongList from "@/components/list/SongList.vue";
 import { formatTime } from "@/utils/time";
@@ -23,7 +19,6 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const { appearance } = useSettingsStore();
-const userStore = useUserStore();
 
 const tabTransitionName = computed(() => {
   const transition = appearance.routeTransition;
@@ -40,9 +35,6 @@ const loading = ref(false);
 const error = ref("");
 /** 取消当次加载 */
 let loadAbort: AbortController | null = null;
-/** 是否还有更多 */
-const hasMoreSongs = ref(false);
-const loadingMore = ref(false);
 
 /** 在线头像未到位时，用任一曲目的封面顶替 */
 const fallbackTrackCover = computed(() => artist.value?.tracks.find((t) => t.cover)?.cover);
@@ -66,7 +58,7 @@ const handleListScroll = (event: Event) => {
   }
 };
 
-/** 加载当前服务器的歌手详情，并作废上一轮请求 */
+/** Load artist details for the active local or streaming source, aborting any prior request. */
 const loadArtist = async (): Promise<void> => {
   collapsed.value = false;
   loadAbort?.abort();
@@ -75,7 +67,6 @@ const loadArtist = async (): Promise<void> => {
   loading.value = true;
   artist.value = null;
   error.value = "";
-  hasMoreSongs.value = false;
 
   try {
     await loadArtistService(source, id, {
@@ -85,13 +76,6 @@ const loadArtist = async (): Promise<void> => {
       onUpdate: (next) => {
         if (myAbort.signal.aborted) return;
         artist.value = next;
-        if (
-          next &&
-          ((source === "netease" && next.tracks.length >= 50) ||
-            (source === "qqmusic" && next.tracks.length < next.trackCount))
-        ) {
-          hasMoreSongs.value = true;
-        }
       },
     });
   } catch (err) {
@@ -99,38 +83,6 @@ const loadArtist = async (): Promise<void> => {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
     if (!myAbort.signal.aborted) loading.value = false;
-  }
-};
-
-/** 触底加载 */
-const onReachBottom = async (): Promise<void> => {
-  if (
-    (source !== "netease" && source !== "qqmusic") ||
-    !hasMoreSongs.value ||
-    loadingMore.value ||
-    !artist.value
-  )
-    return;
-  const current = artist.value;
-  loadingMore.value = true;
-  try {
-    const { tracks, more } =
-      source === "qqmusic"
-        ? await fetchQQMusicArtistSongs(decodeURIComponent(id), current.tracks.length)
-        : await fetchArtistSongs(decodeURIComponent(id), current.tracks.length);
-    if (loadAbort?.signal.aborted || artist.value?.id !== current.id) return;
-    if (tracks.length === 0) {
-      hasMoreSongs.value = false;
-      return;
-    }
-    artist.value = {
-      ...current,
-      tracks: [...current.tracks, ...tracks],
-      trackCount: source === "qqmusic" ? current.trackCount : current.tracks.length + tracks.length,
-    };
-    hasMoreSongs.value = more;
-  } finally {
-    loadingMore.value = false;
   }
 };
 
@@ -161,32 +113,6 @@ const handlePlayAll = () => {
     context: playbackContext.value,
     shuffle: false,
   });
-};
-
-/** 收藏歌手仅支持网易云 */
-const canSubscribeArtist = computed(() => artist.value?.source === "netease");
-
-/** 当前歌手是否已收藏（依据用户收藏歌手列表） */
-const isArtistSubscribed = computed(() => {
-  const current = artist.value;
-  if (!current || current.source !== "netease") return false;
-  return userStore.artists.some((item) => String(item.id) === String(current.id));
-});
-
-/** 收藏操作进行中 */
-const artistSubBusy = ref(false);
-
-const handleToggleSubscribe = async (): Promise<void> => {
-  const current = artist.value;
-  if (!current || current.source !== "netease" || artistSubBusy.value) return;
-  artistSubBusy.value = true;
-  try {
-    await userStore.toggleArtistSubscribe(current.id, !isArtistSubscribed.value);
-  } catch (err) {
-    toast.error(err instanceof Error && err.message ? err.message : t("liked.toast.failed"));
-  } finally {
-    artistSubBusy.value = false;
-  }
 };
 
 const searchQuery = usePageSearch();
@@ -326,19 +252,6 @@ const albumItems = computed<CoverItem[]>(() => {
                 </template>
                 {{ t("common.playAll") }}
               </SButton>
-              <SButton
-                v-if="canSubscribeArtist"
-                variant="secondary"
-                round
-                :disabled="artistSubBusy"
-                @click="handleToggleSubscribe"
-              >
-                <template #icon>
-                  <IconMaterialSymbolsFavoriteRounded v-if="isArtistSubscribed" />
-                  <IconMaterialSymbolsFavoriteOutlineRounded v-else />
-                </template>
-                {{ t(isArtistSubscribed ? "collection.unsubscribe" : "collection.subscribe") }}
-              </SButton>
               <SDropdownMenu
                 :items="moreMenuItems"
                 :disabled="!artist || activeTab !== 'songs'"
@@ -381,13 +294,10 @@ const albumItems = computed<CoverItem[]>(() => {
               :search-query="searchQuery"
               :source="source"
               :playback-context="playbackContext"
-              :has-more="hasMoreSongs"
-              :loading-more="loadingMore"
               enable-sort
               sort-key="artist"
               @scroll="handleListScroll"
               @change="loadArtist"
-              @reach-bottom="onReachBottom"
             />
           </div>
           <!-- 专辑网格 -->

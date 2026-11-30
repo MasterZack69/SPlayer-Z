@@ -10,7 +10,6 @@ import { toast } from "@/composables/useToast";
 import { useFavorite } from "@/composables/useFavorite";
 import { usePlaylistPicker } from "@/composables/usePlaylistPicker";
 import { useTrackMenu } from "@/composables/useTrackMenu";
-import { useDownload } from "@/composables/useDownload";
 import { useProgressLyric } from "@/composables/useProgressLyric";
 import * as player from "@/core/player";
 import IconFavorite from "~icons/material-symbols/favorite-rounded";
@@ -77,7 +76,6 @@ const deleteTrackFile = async (track: Track): Promise<void> => {
 };
 
 /** 歌曲菜单 */
-const { enqueue: enqueueDownload } = useDownload();
 const { items: menuItems, handleSelect: onMenuSelect } = useTrackMenu(toRef(media, "track"), {
   hidePlayActions: true,
   onAddToPlaylist: (track) => openPicker([track]),
@@ -86,7 +84,6 @@ const { items: menuItems, handleSelect: onMenuSelect } = useTrackMenu(toRef(medi
     tagEditorTrack.value = track;
     tagEditorOpen.value = true;
   },
-  onDownload: (track, quality) => void enqueueDownload(track, { quality }),
 });
 </script>
 

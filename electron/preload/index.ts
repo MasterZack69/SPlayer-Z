@@ -1,14 +1,6 @@
 import os from "os";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
-import type { ExternalApiStatus, McpStatus } from "@shared/types/settings";
-import type {
-  PluginInfo,
-  PluginResolveUrlArgs,
-  PluginInvokeMenuArgs,
-  PluginMatchLyricArgs,
-  PluginMatchCoverArgs,
-} from "@shared/types/plugin";
 import type { HotkeyActionId, HotkeyBinding, HotkeyConflict } from "@shared/types/hotkey";
 import type { LoadOptions, Track, TransitionPreference } from "@shared/types/player";
 import type {
@@ -18,16 +10,12 @@ import type {
 } from "@shared/types/streaming";
 import type { PlayEventInput, FavoriteEventInput } from "@shared/types/stats";
 import type { TagEditRequest } from "@shared/types/tagEditor";
-import type { CloudUploadProgress } from "@shared/types/cloudUpload";
-import type { MusicCommentQuery } from "@shared/types/comment";
-import type { AiModelSaveInput } from "@shared/types/ai";
 import type {
   LegacyPlaylistRecord,
   PlaylistCreateInput,
   PlaylistUpdateInput,
 } from "@shared/types/playlist";
 import type { CjkTransformMode } from "@shared/types/opencc";
-import type { DownloadTrackIdentity } from "@shared/types/download";
 
 /** 订阅主进程推送的事件 */
 const subscribe = <T>(channel: string, callback: (data: T) => void): (() => void) => {
@@ -313,63 +301,6 @@ const api = {
     hide: () => ipcRenderer.send("window:hide"),
     quit: () => ipcRenderer.send("window:quit"),
   },
-  plugins: {
-    // 列出所有已安装插件
-    list: () => ipcRenderer.invoke("plugin:list"),
-    // 从指定路径导入插件
-    install: (filePath: string) => ipcRenderer.invoke("plugin:install", filePath),
-    // 弹出原生文件选择框导入插件
-    pickAndInstall: () => ipcRenderer.invoke("plugin:pickAndInstall"),
-    // 从远端 URL 下载并导入
-    installFromUrl: (url: string) => ipcRenderer.invoke("plugin:installFromUrl", url),
-    // 卸载
-    uninstall: (id: string) => ipcRenderer.invoke("plugin:uninstall", id),
-    // 启用/禁用
-    setEnabled: (id: string, enabled: boolean) =>
-      ipcRenderer.invoke("plugin:setEnabled", id, enabled),
-    // 写入控制类插件配置项
-    setSetting: (id: string, key: string, value: unknown) =>
-      ipcRenderer.invoke("plugin:setSetting", id, key, value),
-    // 手动检查更新
-    checkUpdate: (id: string) => ipcRenderer.invoke("plugin:checkUpdate", id),
-    // 一键更新
-    applyUpdate: (id: string) => ipcRenderer.invoke("plugin:applyUpdate", id),
-    // 解析播放 URL
-    resolveUrl: (args: PluginResolveUrlArgs) => ipcRenderer.invoke("plugin:resolveUrl", args),
-    // 触发插件自定义菜单项
-    invokeMenu: (args: PluginInvokeMenuArgs) => ipcRenderer.invoke("plugin:invokeMenu", args),
-    // 经插件兜底匹配歌词
-    matchLyric: (args: PluginMatchLyricArgs) => ipcRenderer.invoke("plugin:matchLyric", args),
-    // 经插件兜底匹配封面
-    matchCover: (args: PluginMatchCoverArgs) => ipcRenderer.invoke("plugin:matchCover", args),
-    // 拉取插件市场列表
-    market: () => ipcRenderer.invoke("plugin:market"),
-    // 订阅插件状态变化
-    onStatus: (callback: (info: PluginInfo) => void) =>
-      subscribe<PluginInfo>("plugin:status", callback),
-  },
-  apis: {
-    // 调用任意平台的任意接口
-    call: (platform: string, name: string, params?: Record<string, unknown>) =>
-      ipcRenderer.invoke("apis:call", platform, name, params ?? {}),
-    // 清空指定平台的登录态
-    clearSession: (platform: string) => ipcRenderer.invoke("apis:clearSession", platform),
-    // 打开官方网页登录窗口
-    openLoginWeb: (platform: string) => ipcRenderer.invoke("apis:openLoginWeb", platform),
-    // 手动写入 cookie 登录
-    setCookie: (platform: string, cookie: string) =>
-      ipcRenderer.invoke("apis:setCookie", platform, cookie),
-  },
-  cloud: {
-    // 弹出文件选择器选择待上传歌曲
-    pickSongs: () => ipcRenderer.invoke("cloud:pickSongs"),
-    // 上传单首(path + 队列项 id)
-    uploadSong: (path: string, uploadId: string) =>
-      ipcRenderer.invoke("cloud:uploadSong", path, uploadId),
-    // 订阅上传进度
-    onUploadProgress: (callback: (progress: CloudUploadProgress) => void) =>
-      subscribe<CloudUploadProgress>("cloud:upload-progress", callback),
-  },
   opencc: {
     // 转换单个文本
     convert: (text: string, config: CjkTransformMode): Promise<string> =>
@@ -377,48 +308,6 @@ const api = {
     // 批量转换文本
     convertBatch: (texts: string[], config: CjkTransformMode): Promise<string[]> =>
       ipcRenderer.invoke("opencc:convertBatch", texts, config),
-  },
-  comments: {
-    sources: () => ipcRenderer.invoke("comments:sources"),
-    get: (args: MusicCommentQuery) => ipcRenderer.invoke("comments:get", args),
-  },
-  download: {
-    // 入队下载
-    start: (req: unknown) => ipcRenderer.invoke("download:start", req),
-    // 批量入队下载
-    startMany: (reqs: unknown[]) => ipcRenderer.invoke("download:startMany", reqs),
-    // 取消任务
-    cancel: (taskId: string) => ipcRenderer.invoke("download:cancel", taskId),
-    // 重试（复用 taskId 重新入队）
-    retry: (req: unknown) => ipcRenderer.invoke("download:retry", req),
-    // 回传即时解析结果
-    submitResolution: (taskId: string, res: unknown) =>
-      ipcRenderer.invoke("download:resolution", taskId, res),
-    // 上报即时解析失败
-    failResolution: (taskId: string) => ipcRenderer.invoke("download:resolveFailed", taskId),
-    // 删除一条任务记录
-    remove: (taskId: string) => ipcRenderer.invoke("download:remove", taskId),
-    // 清空已结束任务
-    clearFinished: () => ipcRenderer.invoke("download:clearFinished"),
-    // 拉取全部任务
-    list: () => ipcRenderer.invoke("download:list"),
-    lookup: (track: DownloadTrackIdentity): Promise<string | null> =>
-      ipcRenderer.invoke("download:lookup", track),
-    // 选择下载目录
-    pickDir: () => ipcRenderer.invoke("download:pickDir"),
-    // 当前下载目录
-    getDir: () => ipcRenderer.invoke("download:getDir"),
-    // 重置为默认下载目录
-    resetDir: () => ipcRenderer.invoke("download:resetDir"),
-    // 订阅进度
-    onProgress: (callback: (data: unknown) => void) => subscribe("download:progress", callback),
-    // 订阅状态变更
-    onState: (callback: (task: unknown) => void) => subscribe("download:state", callback),
-    // 订阅解析请求
-    onResolve: (callback: (payload: unknown) => void) => {
-      ipcRenderer.removeAllListeners("download:resolve");
-      return subscribe("download:resolve", callback);
-    },
   },
   nowPlaying: {
     // 渲染进程同步当前播放状态到主进程
@@ -578,54 +467,6 @@ const api = {
      */
     getLyrics: (serverId: string, trackId: string, hint?: { artist?: string; title?: string }) =>
       ipcRenderer.invoke("streaming:getLyrics", serverId, trackId, hint),
-  },
-  lastfm: {
-    // 发起授权
-    connect: () => ipcRenderer.invoke("lastfm:connect"),
-    // 取消授权轮询
-    cancelConnect: () => ipcRenderer.invoke("lastfm:cancelConnect"),
-    // 断开并清除凭证
-    disconnect: () => ipcRenderer.invoke("lastfm:disconnect"),
-    // 查询连接状态
-    getStatus: () => ipcRenderer.invoke("lastfm:getStatus"),
-    // 同步喜欢
-    love: (artist: string, track: string, loved: boolean) =>
-      ipcRenderer.invoke("lastfm:love", artist, track, loved),
-  },
-  externalApi: {
-    // 重启外部 API 服务
-    restart: () => ipcRenderer.invoke("externalApi:restart"),
-    // 查询当前运行状态
-    getStatus: () => ipcRenderer.invoke("externalApi:getStatus"),
-    // 订阅外部 API 服务状态变化
-    onStatus: (callback: (status: ExternalApiStatus) => void) => {
-      ipcRenderer.removeAllListeners("externalApi:status");
-      return subscribe<ExternalApiStatus>("externalApi:status", callback);
-    },
-  },
-  mcp: {
-    // 重启 MCP 服务
-    restart: () => ipcRenderer.invoke("mcp:restart"),
-    // 查询 MCP 服务状态
-    getStatus: () => ipcRenderer.invoke("mcp:getStatus"),
-    // 获取生成 AI 客户端配置所需的动态参数
-    getClientConfigParams: () => ipcRenderer.invoke("mcp:getClientConfigParams"),
-    // 检测 Agent
-    detectAgents: () => ipcRenderer.invoke("mcp:detectAgents"),
-    // 注入 Agent 配置
-    injectAgentConfig: (agentId: string, params: any) =>
-      ipcRenderer.invoke("mcp:injectAgentConfig", agentId, params),
-    // 订阅 MCP 服务状态变化
-    onStatus: (callback: (status: McpStatus) => void) => {
-      ipcRenderer.removeAllListeners("mcp:status");
-      return subscribe<McpStatus>("mcp:status", callback);
-    },
-  },
-  aiModel: {
-    list: () => ipcRenderer.invoke("aiModel:list"),
-    save: (input: AiModelSaveInput) => ipcRenderer.invoke("aiModel:save", input),
-    remove: (id: string) => ipcRenderer.invoke("aiModel:remove", id),
-    setActive: (id: string | null) => ipcRenderer.invoke("aiModel:setActive", id),
   },
   stats: {
     // 记录一次播放

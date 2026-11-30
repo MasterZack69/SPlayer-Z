@@ -6,7 +6,6 @@
  */
 
 import { getPlayer } from "@main/services/engine";
-import * as lastfm from "@main/services/lastfm";
 import { sendToMain } from "@main/utils/broadcast";
 import { toMs } from "@main/utils/time";
 import type { ShuffleMode, RepeatMode, Track } from "@shared/types/player";
@@ -28,9 +27,8 @@ export const playerControl = {
       .play()
       .catch(() => {}),
   pause: (): void => getPlayer().pause(),
-  /** Stop playback and settle any pending Last.fm listening report. */
+  /** Stop playback. */
   stop: (): void => {
-    lastfm.onStopped();
     getPlayer().stop();
   },
   next: (): void => sendToMain("player:event", { type: "next" }),

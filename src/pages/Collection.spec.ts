@@ -54,9 +54,6 @@ vi.mock("@/services/collection", () => ({
 }));
 vi.mock("@/composables/usePageSearch", () => ({ usePageSearch: () => ref("") }));
 vi.mock("@/composables/useCopyText", () => ({ useCopyText: () => ({ copy: vi.fn() }) }));
-vi.mock("@/composables/collection/useCollectionSubscribe", () => ({
-  useCollectionSubscribe: () => ({ available: ref(false) }),
-}));
 vi.mock("@/composables/collection/usePlaylistManage", () => ({
   usePlaylistManage: () => ({
     canManage: ref(false),

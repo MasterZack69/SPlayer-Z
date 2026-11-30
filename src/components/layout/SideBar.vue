@@ -1,77 +1,48 @@
 <script setup lang="ts">
 import { useResponsiveLayout } from "@/composables/useResponsiveLayout";
 import type { SMenuItem } from "@/components/ui/SMenu.vue";
-import type { SSelectOption } from "@/components/ui/SSelect.vue";
 import type { DropdownMenuItem } from "@/components/ui/SDropdownMenu.vue";
-import type { ContentScope } from "@/types/collection";
 import { SIDEBAR_GROUP_MY_PLAYLISTS } from "@/types/settings";
 import { SIDEBAR_NAV_META, applySavedOrder } from "@/components/layout/sidebarNav";
 import { useSettingsStore } from "@/stores/settings";
-import { useStatusStore } from "@/stores/status";
 import { usePlaylistStore } from "@/stores/playlist";
 import { useSettingsDialog } from "@/settings/useSettingsDialog";
 import IconLucideListMusic from "~icons/lucide/list-music";
 import IconLucidePlus from "~icons/lucide/plus";
-import IconLucideChevronDown from "~icons/lucide/chevron-down";
 import IconLucideEyeOff from "~icons/lucide/eye-off";
 import IconLucideSettings2 from "~icons/lucide/settings-2";
 import SButton from "@/components/ui/SButton.vue";
-import SPopselect from "@/components/ui/SPopselect.vue";
 
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const { appearance, system: systemSettings } = useSettingsStore();
-const status = useStatusStore();
 const playlistStore = usePlaylistStore();
 const settingsDialog = useSettingsDialog();
 const { sidebarCollapsed } = useResponsiveLayout();
 
-const sourceOptions = computed<SSelectOption[]>(() => [
-  { value: "local", label: t("collection.localPlaylist") },
-]);
-status.myPlaylistSource = "local";
-
 const createDialogOpen = ref(false);
-const createMode = ref<ContentScope>("local");
 
+/** Open the local playlist creation dialog. */
 const handleCreate = (): void => {
-  createMode.value = status.myPlaylistSource;
   createDialogOpen.value = true;
 };
 
-/** 新建成功后跳转到该歌单 */
-const handleCreated = (playlistId: string, scope: ContentScope): void => {
-  status.myPlaylistSource = scope;
-  router.push(`/collection/${scope === "local" ? "local" : "netease"}/playlist/${playlistId}`);
+/**
+ * Navigate to a newly created local playlist.
+ * @param playlistId - Created playlist ID.
+ */
+const handleCreated = (playlistId: string): void => {
+  router.push(`/collection/local/playlist/${playlistId}`);
 };
 
-/** 我的歌单分组头部 */
+/** Render the My Playlists group header with a local creation button. */
 const renderMyHeader = () =>
   h("div", { class: "flex items-center justify-between gap-2 pl-3 pr-1 min-h-10" }, [
     h(
-      SPopselect,
-      {
-        modelValue: status.myPlaylistSource,
-        options: sourceOptions.value,
-        side: "bottom",
-        align: "start",
-        "onUpdate:modelValue": (value) => (status.myPlaylistSource = value as ContentScope),
-      },
-      {
-        trigger: () =>
-          h(
-            "span",
-            {
-              class:
-                "inline-flex items-center gap-1 text-sm text-on-surface-variant/70 hover:text-on-surface cursor-pointer leading-none transition-colors duration-200",
-            },
-            [
-              t("collection.my", { type: t("collection.playlist") }),
-              h(IconLucideChevronDown, { class: "size-3.5" }),
-            ],
-          ),
-      },
+      "span",
+      { class: "text-sm text-on-surface-variant/70 leading-none" },
+      t("collection.my", { type: t("collection.playlist") }),
     ),
     h(
       SButton,
@@ -276,7 +247,7 @@ onMounted(() => {
     <!-- 新建歌单 -->
     <PlaylistCreateDialog
       v-model:open="createDialogOpen"
-      :mode="createMode"
+      mode="local"
       @created="handleCreated"
     />
   </div>

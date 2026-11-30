@@ -5,7 +5,6 @@ import { store } from "@main/store";
 import type { ConfigPath } from "@main/store/types";
 import { systemLog } from "@main/utils/logger";
 import { enable as enableMedia, disable as disableMedia } from "@main/services/media";
-import { reloadConfig as reloadLastfmConfig } from "@main/services/lastfm";
 import {
   setNormalizationEnabled,
   setEqualizerEnabled,
@@ -28,12 +27,6 @@ const applyConfigChange = (keyPath: string, value: unknown): void => {
       break;
     case "media.systemMediaControls":
       value ? enableMedia() : disableMedia();
-      break;
-    case "lastfm.enabled":
-    case "lastfm.scrobble":
-    case "lastfm.nowPlaying":
-    case "lastfm.loveSync":
-      reloadLastfmConfig();
       break;
     case "player.loudnessNormalization":
       setNormalizationEnabled(value as boolean);

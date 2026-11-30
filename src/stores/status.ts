@@ -3,12 +3,8 @@ import type {
   AudioDevice,
   RepeatMode,
   ShuffleMode,
-  Track,
 } from "@shared/types/player";
-import type { Platform } from "@shared/types/platform";
-import type { ContentScope } from "@/types/collection";
 import type { SongListSortKey, SongListSortPreference } from "@/types/list";
-import type { PersonalFmOptions } from "@/types/netease";
 export type { RepeatMode, ShuffleMode } from "@shared/types/player";
 export type { SortField, SortOrder } from "@/types/list";
 import * as queue from "./queue";
@@ -40,10 +36,6 @@ export const useStatusStore = defineStore(
     const fullQueueOpen = ref(false);
     /** 搜索弹窗状态 */
     const searchOpen = ref(false);
-    /** 评论弹窗状态 */
-    const commentsOpen = ref(false);
-    /** 评论弹窗当前歌曲 */
-    const commentsTrack = shallowRef<Track | null>(null);
     /** 音频输出信息弹窗状态 */
     const audioInfoOpen = ref(false);
     /** 全屏播放器是否展示歌词 */
@@ -54,12 +46,6 @@ export const useStatusStore = defineStore(
     const repeatMode = ref<RepeatMode>("list");
     /** 随机模式 */
     const shuffleMode = ref<ShuffleMode>("off");
-    /** 心动模式 */
-    const heartMode = ref(false);
-    /** 私人 FM 模式 */
-    const fmMode = ref(false);
-    /** 私人 FM 选项偏好 */
-    const fmOptions = ref<PersonalFmOptions>({ mode: "DEFAULT" });
     /** 播放速度（0.5 ~ 2.0） */
     const speed = ref(1.0);
     /** 音调偏移（半音 -12 ~ 12） */
@@ -82,12 +68,6 @@ export const useStatusStore = defineStore(
     });
     /** 当前曲目歌词偏移（ms，正值为歌词提前） */
     const lyricOffsetMs = ref(0);
-    /** 搜索页选中的平台 */
-    const searchPlatform = ref<Platform>("netease");
-    /** 侧栏「我的歌单」当前展示来源 */
-    const myPlaylistSource = ref<ContentScope>("local");
-    /** 「我喜欢的音乐」页当前 tab */
-    const likedPageTab = ref<ContentScope>("local");
     /** 设置弹窗上次手动选择的大分类 */
     const settingsCategory = ref("");
     /** Persist sorting per page category rather than across the entire app. */
@@ -130,12 +110,6 @@ export const useStatusStore = defineStore(
     /** 当前队列项对应的播放来源上下文 */
     const currentPlaybackContext = computed(() => queue.getQueueItem(playIndex.value)?.context);
 
-    /** 打开指定歌曲评论 */
-    const showComments = (track: Track): void => {
-      commentsTrack.value = track;
-      commentsOpen.value = true;
-    };
-
     return {
       state,
       position,
@@ -152,33 +126,24 @@ export const useStatusStore = defineStore(
       outerQueueOpen,
       fullQueueOpen,
       searchOpen,
-      commentsOpen,
-      commentsTrack,
       audioInfoOpen,
       showLyric,
       outputDevices,
       playIndex,
       repeatMode,
       shuffleMode,
-      heartMode,
-      fmMode,
-      fmOptions,
       speed,
       pitch,
       pitchSync,
       autoClose,
       abLoop,
       lyricOffsetMs,
-      searchPlatform,
-      myPlaylistSource,
-      likedPageTab,
       settingsCategory,
       sortPreferences,
       getSortPreference,
       setSortPreference,
       currentTrack,
       currentPlaybackContext,
-      showComments,
     };
   },
   {
@@ -188,13 +153,8 @@ export const useStatusStore = defineStore(
         "playIndex",
         "repeatMode",
         "shuffleMode",
-        "heartMode",
-        "fmOptions",
         "volume",
         "position",
-        "searchPlatform",
-        "myPlaylistSource",
-        "likedPageTab",
         "settingsCategory",
         "sortPreferences",
       ],

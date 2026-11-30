@@ -1,6 +1,5 @@
 import type { Track } from "@shared/types/player";
 import { useLibraryStore } from "@/stores/library";
-import { useSettingsStore } from "@/stores/settings";
 import { toast } from "@/composables/useToast";
 import i18n from "@/i18n";
 import { useStreamingStore } from "@/stores/streaming";
@@ -20,21 +19,8 @@ const recordFavoriteChange = (track: Track, liked: boolean): void => {
  */
 export const useFavorite = () => {
   const library = useLibraryStore();
-  const settings = useSettingsStore();
   const streaming = useStreamingStore();
   const t = (key: string): string => i18n.global.t(key);
-
-  /**
-   * 同步喜欢到 Last.fm（未开启/未连接时由主进程静默兜底）
-   * @param track - 歌曲
-   * @param loved - 是否已喜欢
-   */
-  const syncLastfmLove = (track: Track, loved: boolean): void => {
-    if (!settings.system.lastfm.enabled || !settings.system.lastfm.loveSync) return;
-    const artist = track.artists?.[0]?.name ?? "";
-    if (!artist || !track.title) return;
-    void window.api.lastfm.love(artist, track.title, loved).catch(() => {});
-  };
 
   /**
    * 当前 Track 是否已收藏
@@ -77,7 +63,6 @@ export const useFavorite = () => {
         const favorite = await streaming.toggleFavorite(track);
         if (favorite === null) return;
         recordFavoriteChange(track, favorite);
-        syncLastfmLove(track, favorite);
         toast.success(t(favorite ? "liked.toast.added" : "liked.toast.removed"));
       } catch {
         toast.error(t("liked.toast.failed"));
@@ -87,7 +72,6 @@ export const useFavorite = () => {
     if (track.source === "local") {
       const next = library.toggleLike(track.id);
       recordFavoriteChange(track, next);
-      syncLastfmLove(track, next);
       toast.success(t(next ? "liked.toast.added" : "liked.toast.removed"));
       return;
     }

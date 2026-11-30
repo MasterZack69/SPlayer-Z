@@ -40,8 +40,7 @@ const finishCurrentTrack = async (): Promise<void> => {
   endedGuard = true;
   try {
     const stopByTimer = autoClose.onTrackEnded();
-    // FM 模式跳过
-    const repeatOne = status.repeatMode === "one" && !status.fmMode;
+    const repeatOne = status.repeatMode === "one";
     // 结算播放统计
     playStats.onTrackEnded(repeatOne && !stopByTimer);
     // 定时关闭"等本曲结束"模式

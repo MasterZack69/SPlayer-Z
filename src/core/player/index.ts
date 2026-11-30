@@ -1,7 +1,6 @@
 import type { IpcResponse, LoadResult, PlaybackContext, Track } from "@shared/types/player";
 import { TRANSITION_LOOKAHEAD_MS } from "@shared/constants/playback";
 import type { TagEditRequest, TagWriteOutcome } from "@shared/types/tagEditor";
-import type { PersonalFmOptions } from "@/types/netease";
 import { handleEvent } from "./events";
 import type { RepeatMode, ShuffleMode } from "@/stores/status";
 import { useMediaStore } from "@/stores/media";
@@ -98,7 +97,7 @@ const skipOnFailure = async (
   consecutiveFailures++;
   if (
     consecutiveFailures >= MAX_CONSECUTIVE_FAILURES ||
-    (!useStatusStore().fmMode && consecutiveFailures >= queue.queueLength.value)
+    consecutiveFailures >= queue.queueLength.value
   ) {
     const reachedMax = consecutiveFailures >= MAX_CONSECUTIVE_FAILURES;
     consecutiveFailures = 0;
@@ -794,9 +793,6 @@ export const playFrom = async (
   if (items.length === 0) return;
   const status = useStatusStore();
   const media = useMediaStore();
-  // 退出特殊模式
-  status.heartMode = false;
-  status.fmMode = false;
   if (shuffle !== undefined) {
     const mode = shuffle ? "on" : "off";
     if (status.shuffleMode !== mode) {
@@ -886,42 +882,6 @@ export const saveTrackTags = async (edits: TagEditRequest[]): Promise<TagWriteOu
 };
 
 /**
- * 进入心动模式：用智能推荐列表替换队列并从头播放
- * @param tracks - 网易云智能推荐曲目
- */
-export const playHeartMode = async (tracks: readonly Track[]): Promise<void> => {
-  if (tracks.length === 0) return;
-  const status = useStatusStore();
-  queue.setQueue(tracks);
-  status.playIndex = 0;
-  status.shuffleMode = "off";
-  status.heartMode = true;
-  // 心动 / FM 互斥
-  status.fmMode = false;
-  syncPlayMode();
-  await loadTrack(status.currentTrack, status.currentPlaybackContext);
-};
-
-/** 退出心动模式，保留当前队列继续播放 */
-export const exitHeartMode = (): void => {
-  useStatusStore().heartMode = false;
-};
-
-/**
- * 拒绝已移除的私人 FM 入口
- * @param _options - 旧版 FM 参数
- * @returns false
- */
-export const playPersonalFm = async (_options?: PersonalFmOptions): Promise<boolean> => {
-  return false;
-};
-
-/** 已移除私人 FM，不再提交云端反馈 */
-export const dislikeFmTrack = async (): Promise<void> => {
-  useStatusStore().fmMode = false;
-};
-
-/**
  * Advance to another queue entry without restarting a lone track on manual skips.
  * @param autoPlay - Whether the destination starts playing.
  * @param trigger - Automatic completion/recovery may wrap a single-entry queue.
@@ -971,7 +931,6 @@ export const trySmartTransition = async (
     settings.player.transitionMode !== "crossfade" ||
     !status.isPlaying ||
     status.trackLoading ||
-    status.fmMode ||
     status.repeatMode === "one" ||
     status.abLoop.enable ||
     autoClose.shouldStopAfterCurrentTrack()
@@ -989,7 +948,6 @@ export const trySmartTransition = async (
   const candidate = getNextTrackCandidate({
     playIndex: status.playIndex,
     queue: queue.queue.value,
-    fmMode: status.fmMode,
     skipKeywordsSongs: settings.preset.skipKeywordsSongs,
     skipTrackKeywords: settings.preset.skipTrackKeywords,
     shuffleMode: status.shuffleMode,
@@ -1065,8 +1023,6 @@ export const playAtIndex = async (index: number): Promise<void> => {
     if (!status.isPlaying && useMediaStore().track) play();
     return;
   }
-  // 退出 FM
-  status.fmMode = false;
   status.playIndex = index;
   await loadTrack(status.currentTrack, status.currentPlaybackContext);
 };
@@ -1074,7 +1030,6 @@ export const playAtIndex = async (index: number): Promise<void> => {
 /** Play the previous queue entry, or seek to the beginning when it is the only entry. */
 export const prevTrack = async (): Promise<void> => {
   const status = useStatusStore();
-  if (status.fmMode) return;
   if (queue.queueLength.value === 0) return;
   if (queue.queueLength.value === 1 && status.playIndex === 0) {
     await seek(0, true);
@@ -1142,7 +1097,7 @@ export const toggleShuffleMode = (): void => {
  */
 export const setShuffleMode = (mode: ShuffleMode, resync = false): void => {
   const status = useStatusStore();
-  if (status.heartMode || status.shuffleMode === mode) {
+  if (status.shuffleMode === mode) {
     if (resync) syncPlayMode();
     return;
   }
@@ -1279,8 +1234,6 @@ export const playNow = async (item: Track, context?: PlaybackContext): Promise<v
     if (!status.isPlaying) play();
     return;
   }
-  // 退出 FM
-  status.fmMode = false;
   status.playIndex = insertToQueue(item, undefined, context);
   await loadTrack(item, context);
 };
@@ -1374,8 +1327,6 @@ export const initPlayer = async (): Promise<void> => {
   await useStreamingStore().init();
   await queue.restoreQueue();
   const status = useStatusStore();
-  status.fmMode = false;
-  status.heartMode = false;
   // 兼容移除“不循环”前持久化的旧状态
   if ((status.repeatMode as string) === "off") status.repeatMode = "list";
   // 恢复上次的音量和播放模式到主进程

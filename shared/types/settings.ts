@@ -1,6 +1,4 @@
-import type { PluginsConfig, PluginQuality } from "./plugin";
 import type { HotkeyConfig } from "./hotkey";
-import type { DownloadLyricFormat, DownloadFolderScheme } from "./download";
 
 /** 支持的语言代码 */
 export type LocaleCode = "zh-CN" | "en-US";
@@ -60,18 +58,6 @@ export interface PlayerSettings {
   lyricOffsets: Record<string, number>;
 }
 
-/** Last.fm 集成配置 */
-export interface LastfmSettings {
-  /** 总开关 */
-  enabled: boolean;
-  /** 记录播放（scrobble） */
-  scrobble: boolean;
-  /** 正在播放上报 */
-  nowPlaying: boolean;
-  /** 喜欢同步 */
-  loveSync: boolean;
-}
-
 /** 媒体集成配置 */
 export interface MediaSettings {
   /** 是否启用系统媒体控件（Linux MPRIS） */
@@ -90,116 +76,10 @@ export interface StreamingSettings {
   enabled: boolean;
 }
 
-/** 外部 API 服务配置 */
-export interface ExternalApiSettings {
-  /** 总开关 */
-  enabled: boolean;
-  /** WebSocket 子开关 */
-  wsEnabled: boolean;
-  /** 允许局域网访问；关闭时仅监听 127.0.0.1 */
-  allowLan: boolean;
-  /** 监听端口 */
-  port: number;
-}
-
-/** MCP 服务配置 */
-export interface McpSettings {
-  /** 服务开关 */
-  enabled: boolean;
-  /** 仅本机监听的端口 */
-  port: number;
-  /** 本机客户端连接密钥，由主进程首次使用时生成 */
-  accessKey: string;
-}
-
-/** 外部 API 服务运行时状态 */
-export interface ExternalApiStatus {
-  /** 是否正在监听 */
-  listening: boolean;
-  /** 实际生效的局域网开关（监听时绑定的模式，与配置项比对判断是否待重启） */
-  allowLan: boolean;
-  /** 展示用主机地址：仅本机时为 127.0.0.1，开放局域网时为本机局域网 IP */
-  host: string | null;
-  /** 实际监听端口 */
-  port: number | null;
-  /** 上次启动失败的错误 */
-  error: { code: string; message: string } | null;
-}
-
-/** MCP 服务运行时状态 */
-export interface McpStatus {
-  /** 是否正在监听 */
-  listening: boolean;
-  /** 实际监听端口 */
-  port: number | null;
-  /** 上次启动失败的错误 */
-  error: { code: string; message: string } | null;
-}
-
-/** 生成 AI 客户端配置所需的动态参数 */
-export interface McpClientConfigParams {
-  /** MCP 服务实际使用或即将使用的端口 */
-  port: number;
-  /** 本机客户端连接密钥 */
-  accessKey: string;
-}
-
-/** 外部 AI Agent MCP 客户端应用 */
-export interface McpAgentApp {
-  /** 客户端应用标识 */
-  id: string;
-  /** 外部 AI Agent MCP 客户端应用显示名称 */
-  name: string;
-  /** 配置文件路径 */
-  configPath: string;
-  /** Whether initial SPlayer-Z setup has been completed. */
-  configured: boolean;
-  /** 是否支持自动写入配置 */
-  injectable: boolean;
-}
-
-/** 在线歌词服务配置 */
-export interface OnlineLyricSettings {
-  /** 启用在线 TTML 歌词 */
-  enableOnlineTTMLLyric: boolean;
-  /** AMLL TTML DB 服务地址，需含 %s 占位符 */
-  amllDbServer: string;
-}
-
 /** 缓存配置 */
 export interface CacheSettings {
   /** 自定义缓存目录；null 使用默认 {userData}/app-data/cache */
   dir: string | null;
-}
-
-/** 下载配置 */
-export interface DownloadSettings {
-  /** 下载功能总开关；关闭后隐藏应用内所有下载入口，下载设置仍可预先配置 */
-  enabled: boolean;
-  /** 下载目录；null 使用系统下载目录下的应用子目录 */
-  dir: string | null;
-  /** 下载音质 */
-  quality: PluginQuality;
-  /** 模拟播放下载：网易云用播放接口替代下载接口，避免占用每日下载次数 */
-  usePlaybackForDownload: boolean;
-  /** 文件名模板，支持 {artist} {title} {album}；不含子目录 */
-  fileTemplate: string;
-  /** 文件智能分类：按规则分子文件夹 */
-  folderScheme: DownloadFolderScheme;
-  /** 重名处理策略 */
-  overwritePolicy: "rename" | "overwrite" | "skip";
-  /** 内嵌封面 */
-  embedCover: boolean;
-  /** 内嵌标题/艺术家/专辑等元信息 */
-  embedMeta: boolean;
-  /** 内嵌歌词到标签 */
-  embedLyric: boolean;
-  /** 额外保存同名歌词文件 */
-  writeLrc: boolean;
-  /** 额外保存完整 TTML */
-  saveTtml: boolean;
-  /** 保存 / 内嵌的歌词格式 */
-  lyricFileFormat: DownloadLyricFormat;
 }
 
 /** 主窗口几何 */
@@ -216,9 +96,6 @@ export interface WindowStates {
   main: MainWindowState;
 }
 
-/** KG 登录版本 */
-export type KugouLoginVersion = "standard" | "concept";
-
 /** 后端配置汇总 */
 export interface SystemConfig {
   /** 播放器配置 */
@@ -227,20 +104,10 @@ export interface SystemConfig {
   media: MediaSettings;
   /** 音乐库配置 */
   library: LibrarySettings;
-  /** 在线歌词服务配置 */
-  lyric: OnlineLyricSettings;
   /** 缓存配置 */
   cache: CacheSettings;
-  /** 下载配置 */
-  download: DownloadSettings;
   /** 流媒体总开关 */
   streaming: StreamingSettings;
-  /** Last.fm 集成配置 */
-  lastfm: LastfmSettings;
-  /** 外部 API 服务（HTTP + WS） */
-  externalApi: ExternalApiSettings;
-  /** AI 集成使用的 MCP 服务 */
-  mcp: McpSettings;
   /** 系统配置 */
   system: {
     /** 记忆窗口状态 */
@@ -253,17 +120,11 @@ export interface SystemConfig {
     onboardingCompleted: boolean;
     /** 用户已同意的协议版本号 */
     agreedAgreementVersion: number;
-    /** NCM请求注入国内 IP（X-Real-IP/X-Forwarded-For） */
-    neteaseRealIp: boolean;
-    /** KG 登录版本（standard 标准版 / concept 概念版） */
-    kugouLoginVersion: KugouLoginVersion;
     /** 注册为 Orpheus 协议处理程序，抢占网页端「用客户端打开」 */
     registerOrpheusProtocol: boolean;
   };
   /** 窗口几何状态（运行时自动记录，非用户主动配置） */
   windowStates: WindowStates;
-  /** 插件系统配置 */
-  plugins: PluginsConfig;
   /** 快捷键配置（独立于其他配置，由 hotkey 模块独占） */
   hotkeys: HotkeyConfig;
 }

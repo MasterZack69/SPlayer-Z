@@ -12,16 +12,9 @@ const mocks = vi.hoisted(() => ({
       transitionMode: "crossfade",
       transitionPreference: "standard",
     },
-    system: {
-      lyric: { enableOnlineTTMLLyric: false },
-      localLyric: { enableLocalTTMLOverride: false, repoDir: "" },
-    },
+    system: {},
     lyric: {
-      lyricSourcePreference: "auto",
-      lyricSourceOrder: [],
       lyricFormatOrder: [],
-      smartPreferOnline: false,
-      preferPluginLyric: false,
     },
     preset: { skipKeywordsSongs: false, skipTrackKeywords: [] },
   },
@@ -30,7 +23,6 @@ const mocks = vi.hoisted(() => ({
     state: "playing",
     trackLoading: false,
     playIndex: 0,
-    fmMode: false,
     shuffleMode: "off",
   },
   candidate: { track: { id: "next", source: "local" } },
@@ -43,7 +35,6 @@ vi.mock("@/stores/settings", () => ({ useSettingsStore: () => mocks.settings }))
 vi.mock("@/stores/status", () => ({ useStatusStore: () => mocks.status }));
 vi.mock("@/stores/media", () => ({ useMediaStore: () => ({ track: { id: "current" } }) }));
 vi.mock("@/stores/streaming", () => ({ useStreamingStore: () => ({ activeServerId: "server" }) }));
-vi.mock("@/stores/plugins", () => ({ usePluginsStore: () => ({ list: [] }) }));
 vi.mock("@/stores/queue", () => ({ queue: { value: [] } }));
 vi.mock("@/core/player/candidate", () => ({ getNextTrackCandidate: () => mocks.candidate }));
 vi.mock("@/services/audioSource", () => ({ resolveTrackSource: mocks.resolve }));

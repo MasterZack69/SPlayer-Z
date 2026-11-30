@@ -56,7 +56,7 @@ describe("离线应用功能边界", () => {
     expect(existsSync("electron/main/services/neteaseScrobble.ts")).toBe(false);
     expect(existsSync("shared/utils/neteaseScrobble.ts")).toBe(false);
     expect(existsSync("src/components/player/QualityControl.vue")).toBe(false);
-    expect(source("src/settings/categories/services.ts")).toContain("lastfmScrobble");
+    expect(source("src/settings/categories/services.ts")).not.toContain("lastfm");
     expect(source("electron/main/ipc/player.ts")).toContain(
       "streamingPlayback.onStreamingPosition",
     );

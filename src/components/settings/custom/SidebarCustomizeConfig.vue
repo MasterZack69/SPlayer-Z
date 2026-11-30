@@ -217,9 +217,7 @@ const editorGroups = computed(() =>
           label: entry ? t(entry.labelKey) : key,
           icon: entry?.icon,
           hideable: entry?.hideable ?? true,
-          featureOff:
-            (key === "/download" && !settings.system.download.enabled) ||
-            (key === "/streaming" && !settings.system.streaming.enabled),
+          featureOff: key === "/streaming" && !settings.system.streaming.enabled,
         };
       }),
   })),
@@ -499,11 +497,7 @@ const handleReset = async (): Promise<void> => {
                   <span
                     class="inline-flex items-center gap-1 text-xs text-on-surface-variant/70 hover:text-on-surface cursor-pointer leading-none transition-colors duration-200"
                   >
-                    {{
-                      mySource === "local"
-                        ? t("collection.localPlaylist")
-                        : t("collection.onlinePlaylist")
-                    }}
+                    {{ t("collection.localPlaylist") }}
                     <IconLucideChevronDown class="size-3" />
                   </span>
                 </template>

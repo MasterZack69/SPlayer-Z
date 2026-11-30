@@ -13,7 +13,7 @@ withDefaults(
 
 const status = useStatusStore();
 const media = useMediaStore();
-const { isPlaying, isLoading, repeatMode, shuffleMode, heartMode, fmMode } = storeToRefs(status);
+const { isPlaying, isLoading, repeatMode, shuffleMode } = storeToRefs(status);
 
 const hasTrack = computed(() => !!media.track);
 </script>
@@ -27,18 +27,10 @@ const hasTrack = computed(() => !!media.track);
       circle
       ripple
       :size="compact ? 32 : 38"
-      @click="
-        fmMode
-          ? player.dislikeFmTrack()
-          : heartMode
-            ? player.exitHeartMode()
-            : player.toggleShuffleMode()
-      "
+      @click="player.toggleShuffleMode()"
     >
       <template #icon>
-        <IconLucideHeartOff v-if="fmMode" />
-        <IconSpHeartMode v-else-if="heartMode" />
-        <IconLucideShuffle v-else-if="shuffleMode === 'on'" />
+        <IconLucideShuffle v-if="shuffleMode === 'on'" />
         <IconSpPlayOrder v-else />
       </template>
     </SButton>
@@ -49,7 +41,7 @@ const hasTrack = computed(() => !!media.track);
       circle
       ripple
       :size="compact ? 34 : 38"
-      :disabled="!hasTrack || fmMode"
+      :disabled="!hasTrack"
       @click="player.prevTrack()"
     >
       <template #icon><IconLucideSkipBack /></template>
@@ -86,17 +78,15 @@ const hasTrack = computed(() => !!media.track);
     </SButton>
     <SButton
       class="will-change-transform"
-      :type="fmMode ? 'default' : 'primary'"
+      type="primary"
       variant="ghost"
       circle
       ripple
       :size="compact ? 32 : 38"
-      :disabled="fmMode"
       @click="player.cycleRepeatMode()"
     >
       <template #icon>
-        <IconLucideInfinity v-if="fmMode" />
-        <IconLucideRepeat1 v-else-if="repeatMode === 'one'" />
+        <IconLucideRepeat1 v-if="repeatMode === 'one'" />
         <IconLucideRepeat v-else />
       </template>
     </SButton>

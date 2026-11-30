@@ -40,7 +40,6 @@ vi.mock("@/composables/useFavorite", () => ({
   useFavorite: () => ({ isLiked: () => false, isSupported: () => true, toggle: vi.fn() }),
 }));
 vi.mock("@/composables/useProgressLyric", () => ({ useProgressLyric: () => ({}) }));
-vi.mock("@/composables/useDownload", () => ({ useDownload: () => ({ enqueue: vi.fn() }) }));
 vi.mock("@/composables/usePlaylistPicker", () => ({
   usePlaylistPicker: () => ({ open: false, tracks: [], mode: "add", openPicker: vi.fn() }),
 }));

@@ -37,7 +37,7 @@ const mountContent = (items: SettingItem[]) => {
     0,
     fixtures.schema.length,
     { id: "general", icon: {}, sections: [] },
-    { id: "services", icon: {}, sections: [{ id: "lastfm", items }] },
+    { id: "player", icon: {}, sections: [{ id: "playbackTransition", items }] },
   );
   const pending = [...items];
   while (pending.length) {
@@ -73,7 +73,7 @@ const mountContent = (items: SettingItem[]) => {
 const selectResult = async (parents: string[]) => {
   wrapper
     .findComponent({ name: "SettingsSearch" })
-    .vm.$emit("select", "services", "lastfmAccount", parents);
+    .vm.$emit("select", "player", "transitionPreference", parents);
   await nextTick();
   await vi.advanceTimersByTimeAsync(100);
 };
@@ -94,13 +94,13 @@ afterEach(() => {
 
 describe("settings search-result navigation", () => {
   it("switches category and highlights the selected section heading", async () => {
-    mountContent([{ key: "lastfmEnabled", type: "switch" }]);
+    mountContent([{ key: "transitionMode", type: "switch" }]);
     wrapper
       .findComponent({ name: "SettingsSearch" })
-      .vm.$emit("select", "services", "section-lastfm", []);
+      .vm.$emit("select", "player", "section-playbackTransition", []);
     await nextTick();
     await vi.advanceTimersByTimeAsync(100);
-    const heading = wrapper.get("#setting-section-lastfm");
+    const heading = wrapper.get("#setting-section-playbackTransition");
     expect(heading.element.tagName).toBe("H3");
     expect(heading.classes()).toContain("animate-highlight-pulse");
     expect(scrollIntoView.mock.contexts[0]).toBe(heading.element);
@@ -112,17 +112,19 @@ describe("settings search-result navigation", () => {
   it("switches category, scrolls to the nested child, and highlights only that child", async () => {
     mountContent([
       {
-        key: "lastfmEnabled",
+        key: "transitionMode",
         type: "switch",
-        children: [{ key: "lastfmAccount", type: "switch" }],
+        children: [{ key: "transitionPreference", type: "switch" }],
       },
     ]);
-    await selectResult(["lastfmEnabled"]);
+    await selectResult(["transitionMode"]);
     const highlighted = wrapper.findAll(".animate-highlight-pulse");
     expect(highlighted).toHaveLength(1);
-    expect(highlighted[0].element.parentElement?.id).toBe("setting-lastfmAccount");
+    expect(highlighted[0].element.parentElement?.id).toBe("setting-transitionPreference");
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "center", behavior: "smooth" });
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("setting-lastfmAccount"));
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      document.getElementById("setting-transitionPreference"),
+    );
     await vi.advanceTimersByTimeAsync(2500);
     expect(wrapper.find(".animate-highlight-pulse").exists()).toBe(false);
   });
@@ -134,20 +136,20 @@ describe("settings search-result navigation", () => {
         type: "switch",
         children: [
           {
-            key: "lastfmEnabled",
+            key: "transitionMode",
             type: "switch",
             hideChildren: true,
             childrenCondition: () => false,
-            children: [{ key: "lastfmAccount", type: "switch" }],
+            children: [{ key: "transitionPreference", type: "switch" }],
           },
         ],
       },
     ]);
-    await selectResult(["appearanceStyle", "lastfmEnabled"]);
-    expect(document.getElementById("setting-lastfmAccount")).toBeNull();
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("setting-lastfmEnabled"));
+    await selectResult(["appearanceStyle", "transitionMode"]);
+    expect(document.getElementById("setting-transitionPreference")).toBeNull();
+    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("setting-transitionMode"));
     expect(wrapper.find(".animate-highlight-pulse").element.parentElement?.id).toBe(
-      "setting-lastfmEnabled",
+      "setting-transitionMode",
     );
   });
 
@@ -161,15 +163,15 @@ describe("settings search-result navigation", () => {
         childrenCondition: condition,
         children: [
           {
-            key: "lastfmEnabled",
+            key: "transitionMode",
             type: "switch",
-            children: [{ key: "lastfmAccount", type: "switch" }],
+            children: [{ key: "transitionPreference", type: "switch" }],
           },
         ],
       },
     ]);
-    await selectResult(["appearanceStyle", "lastfmEnabled"]);
-    expect(document.getElementById("setting-lastfmEnabled")).toBeNull();
+    await selectResult(["appearanceStyle", "transitionMode"]);
+    expect(document.getElementById("setting-transitionMode")).toBeNull();
     expect(scrollIntoView.mock.contexts[0]).toBe(
       document.getElementById("setting-appearanceStyle"),
     );

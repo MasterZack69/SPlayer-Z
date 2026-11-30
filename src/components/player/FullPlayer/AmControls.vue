@@ -122,7 +122,7 @@ const setVolume = (value: number): void => {
         </template>
       </SButton>
       <SButton
-        v-if="track?.source === 'local' || track?.source === 'netease'"
+        v-if="track?.source === 'local'"
         type="cover"
         variant="secondary"
         circle
@@ -192,18 +192,10 @@ const setVolume = (value: number): void => {
         size="auto"
         class="w-[18%] aspect-square"
         :aria-label="t('settings.hotkeys.actions.toggleShuffle')"
-        @click="
-          status.fmMode
-            ? player.dislikeFmTrack()
-            : status.heartMode
-              ? player.exitHeartMode()
-              : player.toggleShuffleMode()
-        "
+        @click="player.toggleShuffleMode()"
       >
-        <IconLucideHeartOff v-if="status.fmMode" class="size-[clamp(20px,3vh,30px)]" />
-        <IconSpHeartMode v-else-if="status.heartMode" class="size-[clamp(20px,3vh,30px)]" />
         <IconSpAmShuffleActive
-          v-else-if="status.shuffleMode === 'on'"
+          v-if="status.shuffleMode === 'on'"
           class="size-[clamp(24px,4vh,48px)]"
         />
         <IconSpAmShuffle v-else class="size-[clamp(24px,4vh,48px)]" />
@@ -214,7 +206,7 @@ const setVolume = (value: number): void => {
         circle
         size="auto"
         class="w-[18%] aspect-square"
-        :disabled="!track || status.fmMode"
+        :disabled="!track"
         :aria-label="t('player.prev')"
         @click="player.prevTrack()"
       >
@@ -252,13 +244,11 @@ const setVolume = (value: number): void => {
         circle
         size="auto"
         class="w-[18%] aspect-square"
-        :disabled="status.fmMode"
         :aria-label="t('settings.hotkeys.actions.cycleRepeat')"
         @click="player.cycleRepeatMode()"
       >
-        <IconLucideInfinity v-if="status.fmMode" class="size-6" />
         <IconSpAmRepeatOne
-          v-else-if="status.repeatMode === 'one'"
+          v-if="status.repeatMode === 'one'"
           class="size-[clamp(24px,4vh,48px)]"
         />
         <IconSpAmRepeatActive v-else class="size-[clamp(24px,4vh,48px)]" />

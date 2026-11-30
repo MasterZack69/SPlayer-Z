@@ -111,24 +111,6 @@ export const initDatabase = (): void => {
     );
     CREATE INDEX IF NOT EXISTS idx_favorite_history_at ON favorite_history(at);
 
-    CREATE TABLE IF NOT EXISTS download_tasks (
-      task_id TEXT PRIMARY KEY,
-      track_json TEXT NOT NULL,
-      quality_level TEXT NOT NULL,
-      status TEXT NOT NULL,
-      received INTEGER NOT NULL DEFAULT 0,
-      total INTEGER NOT NULL DEFAULT 0,
-      file_path TEXT,
-      error_code TEXT,
-      tag_warning INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      finished_at INTEGER
-    );
-    CREATE INDEX IF NOT EXISTS idx_download_tasks_created ON download_tasks(created_at);
-    CREATE INDEX IF NOT EXISTS idx_download_tasks_completed_track
-      ON download_tasks(json_extract(track_json, '$.source'), json_extract(track_json, '$.id'))
-      WHERE status = 'done' AND file_path IS NOT NULL;
-
     CREATE TABLE IF NOT EXISTS playlists (
       id TEXT PRIMARY KEY,
       type TEXT NOT NULL CHECK(type = 'local'),

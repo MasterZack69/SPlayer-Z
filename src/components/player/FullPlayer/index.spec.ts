@@ -20,8 +20,6 @@ vi.mock("@/stores/status", async () => {
         duration: 10000,
         repeatMode: "off",
         shuffleMode: "off",
-        heartMode: false,
-        fmMode: false,
         showLyric: true,
         fullQueueOpen: false,
         trackLoading: false,

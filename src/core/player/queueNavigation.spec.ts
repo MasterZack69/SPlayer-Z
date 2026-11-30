@@ -11,12 +11,6 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
-vi.mock("@/apis/netease", () => ({ netease: {}, neteaseCall: mocks.request }));
-vi.mock("@/apis/song/qqmusic", () => ({ resolveQQMusicUrl: vi.fn() }));
-vi.mock("@/apis/song/kugou", () => ({ resolveKugouUrl: vi.fn() }));
-vi.mock("@/stores/user", () => ({
-  useUserStore: () => ({ isLoggedIn: true, fetchStatus: async () => true }),
-}));
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
     preset: { skipKeywordsSongs: false, skipTrackKeywords: [] },
@@ -25,14 +19,12 @@ vi.mock("@/stores/settings", () => ({
     lyric: { cjkTransform: "none" },
   }),
 }));
-vi.mock("@/stores/plugins", () => ({ usePluginsStore: () => ({ list: [] }) }));
 vi.mock("@/stores/streaming", () => ({ useStreamingStore: vi.fn() }));
 vi.mock("@/stores/history", () => ({ useHistoryStore: () => ({ record: vi.fn() }) }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: vi.fn() }));
 vi.mock("localforage", () => ({
   default: { createInstance: () => ({ setItem: async () => null }) },
 }));
-vi.mock("./fm", () => ({}));
 vi.mock("./stats", () => ({ installPlayStats: vi.fn(), onTrackEnded: vi.fn() }));
 vi.mock("@/services/nextTrackPreloader", () => ({
   consumePreloadedTrack: () => null,
@@ -44,7 +36,6 @@ vi.mock("@/services/lyric/loader", () => ({
   loadForTrack: vi.fn(),
   watchLyricPreference: vi.fn(),
 }));
-vi.mock("@/services/coverLoader", () => ({ loadCoverForTrack: vi.fn() }));
 vi.mock("@/services/abLoop", () => ({ reset: vi.fn() }));
 vi.mock("@/services/deviceVolume", () => ({ getDeviceVolume: vi.fn(), setDeviceVolume: vi.fn() }));
 vi.mock("@/composables/useFavorite", () => ({ useFavorite: vi.fn() }));

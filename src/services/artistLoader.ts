@@ -1,31 +1,28 @@
 /**
- * 歌手页加载服务：按 source 派发到具体来源
+ * Artist page loader dispatching between local and self-hosted streaming sources.
  */
 
 import type { TrackSource } from "@shared/types/player";
 import type { ArtistProfile } from "@/types/artist";
 import { useLibraryStore } from "@/stores/library";
 import { useStreamingStore } from "@/stores/streaming";
-import { fetchArtist } from "@/apis/artist/netease";
-import { fetchQQMusicArtist } from "@/apis/artist/qqmusic";
-import { fetchKugouArtist } from "@/apis/artist/kugou";
 import { albumsToCoverItems } from "@/utils/format/coverItem";
 
 export interface LoadArtistOptions {
   serverId?: string;
-  /** 名称兜底（在线源元数据返回前用于占位） */
+  /** Fallback display name before streaming metadata arrives. */
   fallbackName?: string;
-  /** 数据更新回调（一次或多次） */
+  /** Callback invoked with the loaded artist profile or null. */
   onUpdate: (artist: ArtistProfile | null) => void;
-  /** 中断信号 */
+  /** Cancellation signal for stale route transitions. */
   signal?: AbortSignal;
 }
 
 /**
- * 加载指定歌手
- * @param source 来源：local / streaming / netease / qqmusic / kugou
- * @param id     歌手 id（route 原始字符串）
- * @param options 回调与中断信号
+ * Load an artist profile from the local library or active media server.
+ * @param source - Track source ("local" or "streaming").
+ * @param id - URL-encoded artist identifier from the route.
+ * @param options - Server ID, fallback name, callback, and abort signal.
  */
 export const loadArtist = async (
   source: TrackSource,
@@ -38,22 +35,6 @@ export const loadArtist = async (
   }
   if (source === "streaming") {
     await loadStreaming(id, options);
-    return;
-  }
-  if (source === "netease") {
-    await loadNetease(id, options);
-    return;
-  }
-  if (source === "qqmusic") {
-    const artistId = decodeURIComponent(id);
-    const result = await fetchQQMusicArtist(artistId, options.fallbackName ?? artistId);
-    if (!options.signal?.aborted) options.onUpdate(result);
-    return;
-  }
-  if (source === "kugou") {
-    const artistId = decodeURIComponent(id);
-    const result = await fetchKugouArtist(artistId, options.fallbackName ?? artistId);
-    if (!options.signal?.aborted) options.onUpdate(result);
     return;
   }
   options.onUpdate(null);
@@ -73,9 +54,9 @@ const loadLocal = async (id: string, options: LoadArtistOptions): Promise<void> 
 };
 
 /**
- * 加载所属服务器的歌手歌曲和专辑
- * @param id - 服务端歌手 ID
- * @param options - 所属服务器、回调与取消信号
+ * Load tracks and albums for a media-server artist.
+ * @param id - Server-side artist ID.
+ * @param options - Server ID, callback, and cancellation signal.
  */
 const loadStreaming = async (id: string, options: LoadArtistOptions): Promise<void> => {
   const streamingStore = useStreamingStore();
@@ -98,26 +79,6 @@ const loadStreaming = async (id: string, options: LoadArtistOptions): Promise<vo
     tracks,
     albums: albumsToCoverItems(albums),
     trackCount: tracks.length,
-    albumCount: albums.length,
-  });
-};
-
-const loadNetease = async (id: string, options: LoadArtistOptions): Promise<void> => {
-  const result = await fetchArtist(decodeURIComponent(id));
-  if (options.signal?.aborted) return;
-  if (!result) {
-    options.onUpdate(null);
-    return;
-  }
-  const albums = albumsToCoverItems(result.albums);
-  options.onUpdate({
-    id,
-    name: result.artist.name,
-    avatar: result.artist.avatar,
-    source: "netease",
-    tracks: result.tracks,
-    albums,
-    trackCount: result.tracks.length,
     albumCount: albums.length,
   });
 };

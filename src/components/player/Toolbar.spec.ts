@@ -41,7 +41,6 @@ const mountToolbar = () => {
         SpeedDialog: true,
         AutoCloseDialog: true,
         AbLoopDialog: true,
-        FmModeDialog: true,
         QualityControl: true,
         QueuePopover: true,
         IconLucideVolumeX: true,

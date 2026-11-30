@@ -6,7 +6,6 @@ import { createMainWindow, getMainWindow, focusMainWindow } from "@main/window";
 
 import { registerIpcHandlers } from "@main/ipc";
 import { init as initMedia, shutdown as shutdownMedia } from "@main/services/media";
-import { init as initLastfm } from "@main/services/lastfm";
 import { initGlobalHotkey } from "@main/services/globalHotkey";
 import { initDatabase, closeDatabase } from "@main/database";
 import { registerCacheScheme, handleCacheProtocol } from "@main/utils/protocol";
@@ -97,9 +96,6 @@ export const initApp = (): void => {
     if (coldOrpheusUrl) captureOrpheusUrl(coldOrpheusUrl);
     const coldAudioFiles = extractAudioFiles(process.argv);
     if (coldAudioFiles.length > 0) captureAudioFiles(coldAudioFiles);
-    // Initialize Last.fm.
-    void initLastfm();
-
     // Register global shortcuts.
     initGlobalHotkey();
     // Sample process memory periodically.

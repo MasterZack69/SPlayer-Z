@@ -51,8 +51,9 @@ beforeEach(() => {
             descriptionKey: "settings.cacheDir.hint",
             keywords: ["settings.cacheDir.label"],
           },
-          { key: "lastfmAccount", type: "custom" },
+          { key: "playerBgTitaniumMetalness", type: "custom" },
           { key: "streamingServerList", type: "custom" },
+          { key: "orpheusProtocol", type: "switch" },
         ],
       },
     ],
@@ -120,7 +121,7 @@ describe("translated settings search", () => {
     async (locale) => {
       mountSearch(locale);
       const messages = locale === "zh-CN" ? zhCN : enUS;
-      for (const key of ["lastfmAccount", "streamingServerList"] as const) {
+      for (const key of ["playerBgTitaniumMetalness", "streamingServerList"] as const) {
         await search(messages.settings[key].label);
         expect(wrapper.findAll(".font-medium").map((item) => item.text())).toEqual([
           messages.settings[key].label,
@@ -132,11 +133,11 @@ describe("translated settings search", () => {
 
   it("does not display or match missing translation keys", async () => {
     fixtures.schema[0].sections![0].items.push(
-      { key: "missingTitle", type: "custom", keywords: ["settings.lastfmAccount.label"] },
+      { key: "missingTitle", type: "custom", keywords: ["settings.orpheusProtocol.label"] },
       { key: "language", type: "select", keywords: ["settings.missingKeyword"] },
     );
     mountSearch();
-    await search("Last.fm");
+    await search("Orpheus");
     expect(wrapper.findAll(".font-medium")).toHaveLength(1);
     await search("settings");
     expect(wrapper.findAll(".font-medium")).toHaveLength(0);
@@ -152,12 +153,12 @@ describe("translated settings search", () => {
 
   it("updates existing results when the language changes", async () => {
     const i18n = mountSearch();
-    await search("Last.fm");
-    expect(wrapper.text()).toContain(enUS.settings.lastfmAccount.label);
+    await search("Orpheus");
+    expect(wrapper.text()).toContain(enUS.settings.orpheusProtocol.label);
     i18n.global.locale.value = "zh-CN";
     await nextTick();
-    expect(wrapper.text()).toContain(zhCN.settings.lastfmAccount.label);
-    expect(wrapper.text()).not.toContain(enUS.settings.lastfmAccount.label);
+    expect(wrapper.text()).toContain(zhCN.settings.orpheusProtocol.label);
+    expect(wrapper.text()).not.toContain(enUS.settings.orpheusProtocol.label);
   });
 
   it("searches multiple nesting levels under non-searchable parents and returns the ancestor path", async () => {
@@ -169,19 +170,19 @@ describe("translated settings search", () => {
         hideChildren: true,
         children: [
           {
-            key: "lastfmEnabled",
+            key: "fadeEnabled",
             type: "switch",
             searchable: false,
-            children: [{ key: "lastfmAccount", type: "custom" }],
+            children: [{ key: "orpheusProtocol", type: "switch" }],
           },
         ],
       },
     ];
     mountSearch();
-    await search("Last.fm");
+    await search("Orpheus");
     await wrapper.get(".top-full .cursor-pointer").trigger("click");
     expect(wrapper.emitted("select")).toEqual([
-      ["general", "lastfmAccount", ["appearanceStyle", "lastfmEnabled"]],
+      ["general", "orpheusProtocol", ["appearanceStyle", "fadeEnabled"]],
     ]);
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
     expect(wrapper.find(".top-full").exists()).toBe(false);
@@ -190,19 +191,19 @@ describe("translated settings search", () => {
   it("excludes hidden sections and hidden items together with their descendants", async () => {
     fixtures.schema[0].sections![0].items = [
       {
-        key: "lastfmEnabled",
+        key: "fadeEnabled",
         type: "switch",
         visible: () => false,
-        children: [{ key: "lastfmAccount", type: "custom" }],
+        children: [{ key: "orpheusProtocol", type: "switch" }],
       },
     ];
     fixtures.schema[0].sections!.push({
-      id: "lastfm",
+      id: "playbackTransition",
       visible: () => false,
-      items: [{ key: "lastfmAccount", type: "custom" }],
+      items: [{ key: "orpheusProtocol", type: "switch" }],
     });
     mountSearch();
-    await search("Last.fm");
+    await search("Orpheus");
     expect(wrapper.findAll(".font-medium")).toHaveLength(0);
   });
 
@@ -216,7 +217,7 @@ describe("translated settings search", () => {
   it("dismisses results with Escape without changing the query", async () => {
     vi.useFakeTimers();
     mountSearch();
-    await search("Last.fm");
+    await search("Orpheus");
     (wrapper.get("input").element as HTMLInputElement).focus();
     expect(wrapper.find(".top-full").exists()).toBe(true);
     await wrapper.get("input").trigger("keydown", { key: "Escape" });

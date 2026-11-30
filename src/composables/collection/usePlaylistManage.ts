@@ -1,7 +1,6 @@
 import type { Ref } from "vue";
 import type { Collection } from "@/types/collection";
 import { usePlaylistStore } from "@/stores/playlist";
-import { useUserStore } from "@/stores/user";
 import { toast } from "@/composables/useToast";
 
 export interface PlaylistManageOptions {
@@ -16,7 +15,10 @@ const errorMessage = (err: unknown, fallback: string): string =>
   err instanceof Error && err.message ? err.message : fallback;
 
 /**
- * 歌单管理：编辑（改名/改描述）与删除
+ * Local playlist management: edit title/description and delete.
+ * @param collection - Currently displayed collection ref.
+ * @param options - Lifecycle callbacks after editing or deleting.
+ * @returns Modal state and actions for playlist management.
  */
 export const usePlaylistManage = (
   collection: Ref<Collection | null>,
@@ -24,17 +26,11 @@ export const usePlaylistManage = (
 ) => {
   const { t } = useI18n();
   const playlistStore = usePlaylistStore();
-  const userStore = useUserStore();
 
   /** 是否可管理 */
   const canManage = computed(() => {
     const current = collection.value;
-    if (!current || current.type !== "playlist") return false;
-    if (current.source === "local") return true;
-    if (current.source !== "netease") return false;
-    const isCreated = userStore.createdPlaylists.some((item) => item.id === current.id);
-    const isLiked = userStore.likedPlaylistId === current.id;
-    return isCreated && !isLiked;
+    return current?.type === "playlist" && current.source === "local";
   });
 
   /** 编辑弹窗 */
@@ -63,8 +59,6 @@ export const usePlaylistManage = (
           title,
           description: description || undefined,
         });
-      } else {
-        await userStore.updatePlaylist(current.id, { name: title, description });
       }
       editOpen.value = false;
       options.onEdited?.();
@@ -91,8 +85,6 @@ export const usePlaylistManage = (
     try {
       if (current.source === "local") {
         await playlistStore.remove(current.id);
-      } else {
-        await userStore.deletePlaylist(current.id);
       }
       deleteOpen.value = false;
       options.onDeleted?.();

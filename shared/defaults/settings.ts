@@ -1,5 +1,4 @@
 import type { SystemConfig } from "../types/settings";
-import { defaultPluginsConfig } from "./plugin-api";
 import { defaultHotkeyConfig } from "./hotkeys";
 
 /**
@@ -35,47 +34,11 @@ export const defaultSystemConfig: SystemConfig = {
   library: {
     scanDirs: [],
   },
-  lyric: {
-    enableOnlineTTMLLyric: false,
-    amllDbServer: "https://amlldb.bikonoo.com/%p/%s.ttml",
-  },
   cache: {
     dir: null,
   },
-  download: {
-    enabled: false,
-    dir: null,
-    quality: "lossless",
-    usePlaybackForDownload: false,
-    fileTemplate: "{artist} - {title}",
-    folderScheme: "none",
-    overwritePolicy: "rename",
-    embedCover: true,
-    embedMeta: true,
-    embedLyric: true,
-    writeLrc: false,
-    saveTtml: false,
-    lyricFileFormat: "enhanced-lrc",
-  },
   streaming: {
     enabled: true,
-  },
-  lastfm: {
-    enabled: false,
-    scrobble: true,
-    nowPlaying: true,
-    loveSync: true,
-  },
-  externalApi: {
-    enabled: false,
-    wsEnabled: false,
-    allowLan: false,
-    port: 14558,
-  },
-  mcp: {
-    enabled: false,
-    port: 14559,
-    accessKey: "",
   },
   system: {
     rememberWindowState: true,
@@ -83,8 +46,6 @@ export const defaultSystemConfig: SystemConfig = {
     uiZoom: 100,
     onboardingCompleted: false,
     agreedAgreementVersion: 1,
-    neteaseRealIp: false,
-    kugouLoginVersion: "standard",
     registerOrpheusProtocol: false,
   },
   windowStates: {
@@ -96,6 +57,5 @@ export const defaultSystemConfig: SystemConfig = {
       maximized: false,
     },
   },
-  plugins: defaultPluginsConfig,
   hotkeys: defaultHotkeyConfig,
 };

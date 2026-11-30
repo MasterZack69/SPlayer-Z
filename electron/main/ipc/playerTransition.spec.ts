@@ -32,8 +32,6 @@ const mocks = vi.hoisted(() => ({
     shuffle?: boolean;
     repeat?: string;
   }) => {},
-  scrobbleRestart: vi.fn(),
-  lastfmRestart: vi.fn(),
 }));
 vi.mock("electron", () => ({
   ipcMain: {
@@ -105,7 +103,6 @@ vi.mock("@main/services/device", () => ({
   stopDeviceMonitoring: vi.fn(),
 }));
 vi.mock("@main/utils/broadcast", () => ({ sendToMain: mocks.send }));
-vi.mock("@main/server/broadcast", () => ({ wsBroadcast: vi.fn() }));
 vi.mock("@main/utils/encoding", () => ({}));
 vi.mock("@main/utils/protocol", () => ({ toCacheUrl: () => undefined }));
 vi.mock("@main/utils/config", () => ({ appName: "SPlayer-Z" }));
@@ -113,13 +110,6 @@ vi.mock("@main/utils/fetchBytes", () => ({}));
 vi.mock("@main/utils/powerBlocker", () => ({
   updatePowerBlocker: mocks.updatePower,
   releasePowerBlocker: mocks.releasePower,
-}));
-vi.mock("@main/services/lastfm", () => ({
-  onTrackLoaded: vi.fn(),
-  onState: vi.fn(),
-  onEnded: vi.fn(),
-  onStopped: vi.fn(),
-  onRepeatOneRestart: mocks.lastfmRestart,
 }));
 vi.mock("@main/services/streaming/playback", () => ({
   prepareStreamingPlayback: mocks.streamingPrepare,
@@ -173,17 +163,6 @@ describe("交接响应的主进程竞态保护", () => {
     expect(mocks.mode).toHaveBeenLastCalledWith({ shuffle: false, repeat: "List" });
   });
 
-  it("单曲重播仅重置保留的 Last.fm 统计轮次", async () => {
-    expect(await invoke("player:seek", 0, true)).toEqual({ success: true });
-    expect(mocks.scrobbleRestart).not.toHaveBeenCalled();
-    expect(mocks.lastfmRestart).toHaveBeenCalledOnce();
-    expect(mocks.lastfmRestart.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.seek.mock.invocationCallOrder[0]!,
-    );
-    expect(await invoke("player:seek", 1000)).toEqual({ success: true });
-    expect(mocks.scrobbleRestart).not.toHaveBeenCalled();
-    expect(mocks.lastfmRestart).toHaveBeenCalledOnce();
-  });
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();

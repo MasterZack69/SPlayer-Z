@@ -14,7 +14,6 @@ import { toMs } from "@main/utils/time";
 import * as mediaService from "@main/services/media";
 import { playerControl } from "@main/services/playerControl";
 import * as nowPlaying from "@main/services/nowPlaying";
-import * as lastfm from "@main/services/lastfm";
 import * as streamingPlayback from "@main/services/streaming/playback";
 import { invalidateStreamingSession } from "@main/services/streaming/adapters/resolve";
 import { fetchBytes } from "@main/utils/fetchBytes";
@@ -149,7 +148,6 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
           mediaService.setPlayState({ status: "Paused" });
         }
         nowPlaying.onPlayStateChange(state);
-        lastfm.onState(state === "playing");
         streamingPlayback.onStreamingState(state);
         const statusEvent = {
           type: "status",
@@ -169,7 +167,6 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         releasePowerBlocker();
         sendToMain("player:event", { type: "ended" });
         mediaService.setPlayState({ status: "Paused" });
-        lastfm.onEnded();
         void streamingPlayback.stopStreamingPlayback();
         break;
       }
@@ -206,7 +203,6 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         if (getMainWindow()?.isVisible()) sendToMain("player:event", positionEvent);
         mediaService.setTimeline({ currentMs: posMs, totalMs: durMs });
         nowPlaying.onPosition(posMs, true);
-        lastfm.onPosition();
         streamingPlayback.onStreamingPosition(posMs);
         break;
       }
@@ -318,13 +314,6 @@ const completeTrackLoad = (
   getMainWindow()?.setTitle(header);
   setTraySongName(header);
   setTrayPlayState(autoPlay ? "playing" : "paused");
-  lastfm.onTrackLoaded({
-    title: displayTitle,
-    artist: displayArtists[0]?.name ?? "",
-    album: displayAlbum,
-    durationMs,
-    autoPlay,
-  });
   if (coverFetchUrl) {
     void fetchBytes(coverFetchUrl).then((buf) => {
       if (!buf || seq !== loadSeq) return;
@@ -624,7 +613,6 @@ export const registerPlayerIpc = (): void => {
     loadSeq++;
     void streamingPlayback.stopStreamingPlayback();
     try {
-      lastfm.onStopped();
       cancelPreparedTrack();
       cancelPendingReinit();
       activeCueRange = null;
@@ -637,13 +625,9 @@ export const registerPlayerIpc = (): void => {
   });
 
   // 跳转到指定播放位置
-  ipcMain.handle("player:seek", async (_event, positionMs: number, restartRound = false) => {
+  ipcMain.handle("player:seek", async (_event, positionMs: number) => {
     const seq = ++loadSeq;
     try {
-      /** 重播时先装配轮次，原生 seek 的播放事件才能启动新的计时 */
-      if (restartRound) {
-        lastfm.onRepeatOneRestart();
-      }
       const enginePositionMs = toEnginePositionMs(positionMs);
       const positionSecs = enginePositionMs / 1000;
       await getPlayer().seek(positionSecs);
@@ -656,9 +640,6 @@ export const registerPlayerIpc = (): void => {
       });
       return { success: true };
     } catch (error) {
-      if (restartRound && seq === loadSeq) {
-        lastfm.onStopped();
-      }
       return fail(ErrorCode.UNKNOWN, error);
     }
   });

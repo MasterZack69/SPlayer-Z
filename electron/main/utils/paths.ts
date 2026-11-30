@@ -10,7 +10,7 @@ import path from "node:path";
  */
 export const dataRoot = path.join(app.getPath("userData"), "app-data");
 
-/** Configuration directory: settings.json / streaming.json / lastfm.json */
+/** Configuration directory: settings.json / streaming.json */
 export const configDir = path.join(dataRoot, "config");
 
 /** Database directory: library.db */
@@ -21,6 +21,3 @@ export const defaultCacheDir = path.join(dataRoot, "cache");
 
 /** Log directory: application logs and native/. */
 export const logsDir = path.join(dataRoot, "logs");
-
-/** Legacy plugin data directory; retained for existing data paths. */
-export const pluginsDir = path.join(dataRoot, "plugins");

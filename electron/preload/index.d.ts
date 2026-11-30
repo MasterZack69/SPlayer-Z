@@ -1,27 +1,13 @@
 import { ElectronAPI } from "@electron-toolkit/preload";
 import { PlayerApi, Track } from "@shared/types/player";
-import {
-  ConfigApi,
-  ExternalApiStatus,
-  LocaleCode,
-  McpClientConfigParams,
-  McpAgentApp,
-  McpStatus,
-} from "@shared/types/settings";
+import { ConfigApi, LocaleCode } from "@shared/types/settings";
 import { LibraryApi } from "@shared/types/library";
 import { NowPlayingApi } from "@shared/types/nowPlaying";
-import { PluginsApi } from "@shared/types/plugin";
-import { ApisApi } from "@shared/types/apis";
-import { DownloadApi } from "@shared/types/download";
 import { WindowApi } from "@shared/types/window";
 import { HotkeyApi } from "@shared/types/hotkey";
 import { StreamingApi } from "@shared/types/streaming";
-import { LastfmApi } from "@shared/types/lastfm";
 import { IpcResponse } from "@shared/types/player";
 import { StatsApi } from "@shared/types/stats";
-import { CloudUploadApi } from "@shared/types/cloudUpload";
-import { CommentsApi } from "@shared/types/comment";
-import { AiModelApi } from "@shared/types/ai";
 import { PlaylistApi } from "@shared/types/playlist";
 import { OpenccApi } from "@shared/types/opencc";
 import { AnalysisApi } from "@shared/types/analysis";
@@ -69,12 +55,7 @@ declare global {
       playlist: PlaylistApi;
       window: WindowApi;
       nowPlaying: NowPlayingApi;
-      plugins: PluginsApi;
-      apis: ApisApi;
-      cloud: CloudUploadApi;
       opencc: OpenccApi;
-      comments: CommentsApi;
-      download: DownloadApi;
       theme: {
         pickBackgroundImage: () => Promise<string | null>;
         clearBackgroundImages: () => Promise<void>;
@@ -90,21 +71,6 @@ declare global {
       stats: StatsApi;
       hotkey: HotkeyApi;
       streaming: StreamingApi;
-      lastfm: LastfmApi;
-      externalApi: {
-        restart: () => Promise<ExternalApiStatus>;
-        getStatus: () => Promise<ExternalApiStatus>;
-        onStatus: (callback: (status: ExternalApiStatus) => void) => () => void;
-      };
-      mcp: {
-        restart: () => Promise<McpStatus>;
-        getStatus: () => Promise<McpStatus>;
-        getClientConfigParams: () => Promise<McpClientConfigParams>;
-        detectAgents: () => Promise<McpAgentApp[]>;
-        injectAgentConfig: (agentId: string, params: McpClientConfigParams) => Promise<boolean>;
-        onStatus: (callback: (status: McpStatus) => void) => () => void;
-      };
-      aiModel: AiModelApi;
     };
   }
 }

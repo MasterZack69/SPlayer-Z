@@ -10,7 +10,6 @@ const fixture = await vi.hoisted(async () => {
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
     preset: fixture,
-    lyric: { lyricSourcePreference: "auto" },
     player: { showPlaybackSource: false },
   }),
 }));
@@ -38,7 +37,6 @@ it("filters every Music capitalization in Now Playing and restores original labe
     global: {
       stubs: {
         SMarquee: { template: "<div><slot /></div>" },
-        SPopselect: true,
         IconLucideDisc3: true,
         IconLucideGuitar: true,
         IconLucideLink2: true,

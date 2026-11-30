@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => {
   const status = {
     state: "playing" as PlayerState,
     playIndex: 0,
-    fmMode: false,
     repeatMode: "list",
     shuffleMode: "off",
     trackLoading: false,
@@ -54,15 +53,12 @@ const mocks = vi.hoisted(() => {
     play: vi.fn(),
     pause: vi.fn(),
     stopAfterEnd: false,
-    fmStart: vi.fn(),
-    fmNext: vi.fn(),
     transition: vi.fn(),
     toast: vi.fn(),
     alert: vi.fn(),
   };
 });
 
-vi.mock("./fm", () => ({ start: mocks.fmStart, next: mocks.fmNext }));
 vi.mock("./stats", () => ({ installPlayStats: vi.fn(), onTrackEnded: vi.fn() }));
 vi.mock("@/stores/status", () => ({ useStatusStore: () => mocks.status }));
 vi.mock("@/stores/media", () => ({ useMediaStore: () => mocks.media }));
@@ -73,7 +69,6 @@ vi.mock("@/stores/settings", () => ({
   }),
 }));
 vi.mock("@/stores/streaming", () => ({ useStreamingStore: vi.fn() }));
-vi.mock("@/stores/plugins", () => ({ usePluginsStore: vi.fn() }));
 vi.mock("@/stores/history", () => ({ useHistoryStore: () => ({ record: vi.fn() }) }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: vi.fn() }));
 vi.mock("@/stores/queue", () => ({
@@ -105,7 +100,6 @@ vi.mock("@/services/playback", () => ({
   reset: vi.fn(),
 }));
 vi.mock("@/services/lyric/loader", () => ({ beginLoad: vi.fn(), loadForTrack: vi.fn() }));
-vi.mock("@/services/coverLoader", () => ({ loadCoverForTrack: vi.fn() }));
 vi.mock("@/services/abLoop", () => ({ reset: vi.fn() }));
 vi.mock("@/services/autoClose", () => ({
   onTrackEnded: () => mocks.stopAfterEnd,
@@ -130,7 +124,6 @@ beforeEach(() => {
   Object.assign(mocks.status, {
     state: "playing",
     playIndex: 0,
-    fmMode: false,
     repeatMode: "list",
     trackLoading: false,
     currentSource: null,
@@ -420,14 +413,5 @@ describe("单曲失败自动跳曲", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(mocks.load).toHaveBeenCalledTimes(3);
     expect(mocks.status.state).toBe("stopped");
-  });
-
-  it("已移除的私人 FM 入口不会加载音源或发起推荐请求", async () => {
-    const { playPersonalFm, dislikeFmTrack } = await import("./index");
-    expect(await playPersonalFm()).toBe(false);
-    await dislikeFmTrack();
-    expect(mocks.fmStart).not.toHaveBeenCalled();
-    expect(mocks.fmNext).not.toHaveBeenCalled();
-    expect(mocks.load).not.toHaveBeenCalled();
   });
 });

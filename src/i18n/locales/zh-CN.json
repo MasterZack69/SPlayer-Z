@@ -120,17 +120,6 @@
     "totalArtists": "共 {count} 位歌手",
     "totalPlaylists": "共 {count} 个歌单"
   },
-  "comments": {
-    "name": "歌曲评论",
-    "title": "「{name}」的评论",
-    "hot": "热门评论",
-    "new": "最新评论",
-    "loading": "评论加载中...",
-    "empty": "暂无评论",
-    "noSource": "没有可用的评论来源",
-    "location": "来自{location}",
-    "page": "第 {page} / {total} 页"
-  },
   "equalizer": {
     "title": "均衡器",
     "preamp": "前级",
@@ -191,9 +180,6 @@
     "library": "歌曲",
     "liked": "我喜欢的音乐",
     "history": "播放历史",
-    "download": "下载管理",
-    "favorites": "我的收藏",
-    "cloud": "我的云盘",
     "streaming": "媒体源",
     "stats": "统计",
     "reload": "热重载",
@@ -207,11 +193,6 @@
     "searchPlaceholder": "搜索所有音乐…",
     "searchEmpty": "输入关键词开始搜索",
     "searchGoto": "搜索「{keyword}」",
-    "searchSection": {
-      "quick": "快捷",
-      "history": "搜索历史",
-      "hot": "热搜榜"
-    },
     "searchMenu": {
       "copy": "复制",
       "paste": "粘贴",
@@ -220,48 +201,6 @@
     "menu": {
       "hideFromSidebar": "在侧边栏中隐藏",
       "customizeSidebar": "自定义侧边栏"
-    },
-    "link": {
-      "song": "直接播放「{id}」",
-      "album": "前往专辑「{id}」",
-      "artist": "前往歌手「{id}」",
-      "playlist": "前往歌单「{id}」"
-    }
-  },
-  "recognition": {
-    "title": "听歌识曲",
-    "entry": "听歌识曲",
-    "description": "识别正在播放的音乐",
-    "start": "开始识别",
-    "sourceLabel": "音频来源",
-    "hint": {
-      "system": "我们会采集系统中的一小段声音进行识别",
-      "microphone": "靠近声源并保持环境安静，识别效果会更好"
-    },
-    "source": {
-      "system": "系统声音",
-      "microphone": "麦克风"
-    },
-    "phase": {
-      "capturing": "正在收听…",
-      "fingerprinting": "正在生成指纹…",
-      "matching": "正在匹配曲库…"
-    },
-    "empty": "没有识别到歌曲，请靠近声源重试",
-    "retry": "再试一次",
-    "cancel": "取消",
-    "play": "播放",
-    "unavailable": "当前设备不支持听歌识曲",
-    "searching": "搜索此歌曲",
-    "error": {
-      "unsupported": "当前平台不支持本机采集",
-      "no-device": "未找到可用的音频设备",
-      "permission-denied": "缺少麦克风权限，请在系统设置中授权",
-      "capture-failed": "音频采集失败",
-      "silent-input": "没有采集到声音，请检查音频输出",
-      "network": "匹配服务不可用，请稍后重试",
-      "afp-unavailable": "音频指纹库不可用",
-      "unknown": "识别失败，请重试"
     }
   },
   "home": {
@@ -297,51 +236,6 @@
       "favorites": "本周新收藏了 {count} 首歌",
       "recent": "今天想听点什么？继续上次的 {count} 首最近播放吧"
     },
-    "quickActions": {
-      "luck": {
-        "title": "试试手气",
-        "desc": "随机播放一首",
-        "empty": "曲库里还没有歌曲"
-      },
-      "daily": {
-        "title": "每日推荐",
-        "desc": "每天为你精选"
-      },
-      "heartMode": {
-        "title": "心动模式",
-        "desc": "根据喜好智能播放"
-      },
-      "fm": {
-        "title": "私人 FM",
-        "desc": "为你不停推荐"
-      }
-    },
-    "continue": {
-      "repeatTitle": "反复聆听",
-      "repeatSubtitle": "你最常听的 {count} 首歌",
-      "continueTitle": "继续聆听",
-      "continueSubtitle": "你最近在听的 {count} 首歌",
-      "empty": "还没有播放记录，去听点什么吧",
-      "playCount": "播放 {count} 次"
-    },
-    "recommend": {
-      "title": "专属歌单",
-      "titleGuest": "推荐歌单",
-      "subtitle": "为你量身定制的歌单精选",
-      "subtitleGuest": "大家都在听的热门歌单"
-    },
-    "radar": {
-      "title": "雷达歌单",
-      "subtitle": "持续推荐符合你的音乐口味"
-    },
-    "artists": {
-      "title": "歌手推荐",
-      "subtitle": "发现你可能喜欢的音乐人"
-    },
-    "albums": {
-      "title": "新碟上架",
-      "subtitle": "新鲜出炉的专辑"
-    },
     "hero": {
       "play": "立即播放",
       "addQueue": "添加到队列",
@@ -363,30 +257,6 @@
         "subtitle": "你收藏的全部音乐 · {count} 首"
       }
     }
-  },
-  "login": {
-    "qrTipWaiting": "请打开 APP 扫码登录",
-    "qrTipScanned": "扫描成功，请在 APP 中确认登录",
-    "qrTipExpired": "二维码已过期，正在重试",
-    "qrTipDone": "登录成功",
-    "qrTipUnknown": "状态异常，请重试",
-    "qrRefresh": "刷新二维码",
-    "autoFetch": "自动获取",
-    "autoFetchTitle": "使用前告知",
-    "autoFetchTip": "该功能无法保证账号绝对安全，请自行判断是否使用。打开窗口后如出现白屏或无法点击，请关闭并重试",
-    "autoFetchConfirm": "我已了解",
-    "manualCookie": "手动输入",
-    "cookieHint": "只需 Cookie 中的 MUSIC_U 字段，例如：MUSIC_U=xxxx;",
-    "cookiePlaceholder": "粘贴 Cookie，至少需要 MUSIC_U=xxx;",
-    "cookieInvalid": "Cookie 无效，必须包含 MUSIC_U",
-    "cookieConfirm": "登录",
-    "success": "登录成功",
-    "failed": "登录失败，请重试",
-    "unknownUser": "未知用户",
-    "logout": "退出登录",
-    "logoutConfirmTitle": "退出登录",
-    "logoutConfirmDesc": "确认退出当前账号？",
-    "logoutDone": "已退出登录"
   },
   "search": {
     "title": "搜索",
@@ -499,24 +369,6 @@
     "prev": "上一首",
     "next": "下一首",
     "transitioning": "过渡",
-    "heartMode": {
-      "needLogin": "登录后才能使用心动模式",
-      "noSeed": "暂无可用的心动种子歌曲",
-      "loading": "正在开启心动模式…",
-      "entered": "已开启心动模式",
-      "already": "已处于心动模式",
-      "failed": "心动模式开启失败，请稍后重试"
-    },
-    "fm": {
-      "needLogin": "登录后才能使用私人 FM",
-      "loading": "正在开启私人 FM…",
-      "entered": "已开启私人 FM",
-      "already": "已处于私人 FM",
-      "failed": "私人 FM 开启失败，请稍后重试",
-      "modeSettings": "私人 FM 模式选择",
-      "modeTooltip": "FM 模式与场景",
-      "modeSettingsTip": "选择喜好的推荐模式与场景"
-    },
     "lyricOffset": {
       "title": "歌词偏移",
       "hint": "正值为歌词提前，单位毫秒"
@@ -588,21 +440,18 @@
       "copyFile": "复制歌曲文件",
       "copyPath": "复制文件路径",
       "editTags": "编辑元数据",
-      "download": "下载歌曲",
       "deleteFile": "删除文件",
       "searchSame": "同名搜索",
       "more": "更多操作",
       "analyze": "音频分析",
       "copyTitle": "复制歌曲名称",
-      "copyId": "复制歌曲 ID",
-      "copyUrl": "分享歌曲链接"
+      "copyId": "复制歌曲 ID"
     },
     "batch": {
       "manage": "批量管理",
       "selected": "已选 {count} 首",
       "invert": "反选",
       "addToQueue": "添加到播放列表",
-      "download": "批量下载",
       "exit": "退出"
     },
     "delete": {
@@ -649,15 +498,10 @@
   },
   "liked": {
     "title": "我喜欢的音乐",
-    "tabs": {
-      "local": "本地",
-      "online": "在线"
-    },
     "empty": {
       "local": "还没有收藏的本地歌曲，点击歌曲右侧的红心试试",
       "online": "还没有喜欢的在线音乐"
     },
-    "needLogin": "登录后才能查看在线喜欢的音乐",
     "toast": {
       "added": "已添加到喜欢",
       "removed": "已从喜欢中移除",
@@ -666,91 +510,12 @@
       "failed": "操作失败，请稍后重试"
     }
   },
-  "cloud": {
-    "title": "我的云盘",
-    "empty": "云盘里还没有歌曲",
-    "needLogin": "登录后才能查看云盘歌曲",
-    "removeAction": "从云盘删除",
-    "removeTitle": "删除云盘歌曲",
-    "removeConfirmOne": "确认从云盘删除「{title}」？此操作不可撤销",
-    "removeConfirm": "确认从云盘删除选中的 {count} 首歌？此操作不可撤销",
-    "upload": {
-      "button": "上传",
-      "title": "上传到云盘",
-      "selectFile": "选择文件",
-      "emptyHint": "点击「选择文件」添加要上传的歌曲",
-      "clearFinished": "清除已完成",
-      "instant": "秒传",
-      "done": "完成",
-      "reading": "读取中",
-      "retry": "重试",
-      "remove": "移除",
-      "capacityFull": "云盘空间不足",
-      "riskTip": "上传操作可能会导致账号被风控，请谨慎使用。上传完成后云端需要一段时间进行匹配，可稍后再刷新查看",
-      "error": "上传失败",
-      "errorWithCode": "上传失败（{code}）"
-    }
-  },
   "history": {
     "title": "播放历史",
     "empty": "还没有播放记录，先去随便听点什么吧",
     "clear": "清空历史",
     "clearConfirmTitle": "清空播放历史",
     "clearConfirmContent": "确认清空全部播放历史吗？此操作不可撤销！"
-  },
-  "download": {
-    "title": "下载管理",
-    "activeCount": "{count} 个进行中",
-    "clearFinished": "清空已完成",
-    "clearConfirmTitle": "清空已完成任务",
-    "clearConfirmContent": "将从列表移除所有已完成和出错的任务记录，已下载的本地文件不会被删除。确认清空？",
-    "tabActive": "待下载",
-    "tabError": "下载出错",
-    "tabDone": "已完成",
-    "colStatus": "状态",
-    "colSize": "大小",
-    "empty": "暂无下载任务",
-    "emptyDone": "还没有下载完成的歌曲",
-    "qualityDefault": "跟随默认",
-    "cancel": "取消",
-    "retry": "重试",
-    "openFolder": "打开所在文件夹",
-    "remove": "移除",
-    "deleteFile": "删除文件",
-    "deleteConfirmTitle": "删除下载文件",
-    "deleteConfirmContent": "将从磁盘永久删除该歌曲文件，此操作不可恢复。确认删除？",
-    "tagWarning": "标签写入失败，文件已保存",
-    "resolveFailed": "无法下载：{title}",
-    "alreadyQueued": "该歌曲已在下载队列",
-    "alreadyDownloaded": "该歌曲已下载",
-    "started": "已加入下载：{title}",
-    "enqueued": "已加入 {count} 首下载",
-    "status": {
-      "queued": "排队中",
-      "downloading": "下载中",
-      "done": "已完成",
-      "failed": "失败",
-      "canceled": "已取消",
-      "interrupted": "已中断"
-    }
-  },
-  "daily": {
-    "title": "每日推荐",
-    "tagline": "根据你的音乐口味",
-    "today": "今天",
-    "refresh": "刷新日推",
-    "empty": "暂无每日推荐内容",
-    "needLogin": "登录后查看每日推荐"
-  },
-  "favorites": {
-    "title": "我的收藏",
-    "empty": "这里还空空如也，去发现一些喜欢的内容吧",
-    "notLogin": "登录后才能查看收藏的内容",
-    "tabs": {
-      "playlist": "歌单",
-      "album": "专辑",
-      "artist": "歌手"
-    }
   },
   "library": {
     "title": "歌曲",
@@ -780,11 +545,8 @@
       "appearance": "外观设置",
       "hotkeys": "快捷键配置",
       "services": "网络与服务",
-      "aiIntegration": "AI 集成",
       "mediaSource": "媒体源配置",
-      "download": "下载配置",
       "localCache": "本地与缓存",
-      "plugins": "插件管理",
       "other": "其他设置",
       "about": "关于软件"
     },
@@ -812,19 +574,10 @@
       "device": "输出设备",
       "hotkeys": "快捷键",
       "musicSpectrum": "音乐频谱",
-      "lastfm": "Last.fm",
-      "externalApi": "外部 API",
-      "mcp": "MCP",
-      "aiModel": "AI 模型",
       "systemConfig": "系统配置",
-      "pluginManage": "导入插件",
-      "pluginsList": "插件管理",
       "streaming": "媒体源配置",
       "mediaServerManagement": "媒体源管理",
       "cache": "缓存管理",
-      "downloadLocation": "下载配置",
-      "downloadGeneral": "下载选项",
-      "downloadTags": "写入内容",
       "backupReset": "备份与重置",
       "debug": "调试",
       "preset": "杂项设置",
@@ -936,22 +689,6 @@
       "standard": "标准",
       "eager": "积极"
     },
-    "songLevel": {
-      "label": "在线歌曲音质",
-      "description": "在线歌曲的音质偏好，取决于账号实际可用级别",
-      "switchTitle": "音质切换",
-      "switchHint": "以账号具体权限为准",
-      "unsupportedHint": "当前歌曲不支持调节音质",
-      "lq": "标准 (LQ)",
-      "sq": "较高 (SQ)",
-      "hq": "极高 (HQ)",
-      "lossless": "无损 (Lossless)",
-      "hi-res": "高解析度无损 (Hi-Res)"
-    },
-    "allowTrialPlay": {
-      "label": "允许播放试听",
-      "description": "完整音源和插件都不可用时，允许播放平台返回的试听片段"
-    },
     "preloadNextTrack": {
       "label": "预载下一首歌曲",
       "description": "提前在内存中解码下一首本地歌曲。流媒体歌曲不进行预加载。"
@@ -1000,32 +737,10 @@
       "label": "频谱反向",
       "description": "启用后频率从中间向两侧递减，否则递增"
     },
-    "lyricSourcePreference": {
-      "label": "歌词来源偏好",
-      "description": "匹配在线歌词时的平台优先级",
-      "auto": "智能选择",
-      "qqmusic": "优先 QM",
-      "kugou": "优先 KG",
-      "netease": "优先 NCM",
-      "self": "跟随自身"
-    },
-    "lyricSourceOrder": {
-      "label": "音源排序",
-      "description": "自定义音源优先级",
-      "hint": "「智能选择」时按此顺序依次尝试匹配，未命中则跳到下一个"
-    },
     "lyricFormatOrder": {
       "label": "歌词格式优先级",
       "description": "自定义歌词格式优先级",
       "hint": "存在多个可用格式时按此顺序选择，例如本地多个外挂歌词、在线 TTML 升级等场景"
-    },
-    "smartPreferOnline": {
-      "label": "自动升级歌词格式",
-      "description": "当前歌词格式较低时，从其他平台获取更高级的格式覆盖"
-    },
-    "preferPluginLyric": {
-      "label": "优先使用插件歌词",
-      "description": "开启后同时请求插件歌词，若返回更优格式则自动替换"
     },
     "autoGenerateWordByWord": {
       "label": "自动生成逐字效果",
@@ -1057,20 +772,6 @@
       "hk2t": "香港繁体 → 繁体",
       "jp2t": "日本新字体 → 繁体",
       "t2jp": "繁体 → 日本新字体"
-    },
-    "enableOnlineTTMLLyric": {
-      "label": "启用在线 TTML 歌词",
-      "description": "从 AMLL TTML DB 获取歌词，支持逐字、翻译、音译"
-    },
-    "amllDbServer": {
-      "label": "AMLL TTML DB 地址",
-      "description": "请确保地址正确，否则将导致歌词获取失败",
-      "placeholder": "请输入 AMLL TTML DB 地址",
-      "warning": "如果你不清楚这里是做什么的，请不要修改",
-      "hint": "请确保地址正确，并且包含指定的占位符",
-      "placeholders": "%p 为平台目录，%s 为歌曲 ID",
-      "docsHint": "更多信息可前往",
-      "invalid": "请输入正确的网址，需包含指定的占位符"
     },
     "enableExcludeLyrics": {
       "label": "启用歌词排除",
@@ -1466,38 +1167,6 @@
       "label": "系统媒体控制",
       "description": "在系统媒体控制中显示当前播放信息"
     },
-    "lastfmEnabled": {
-      "label": "Last.fm",
-      "description": "连接 Last.fm 账号，记录播放并同步喜欢"
-    },
-    "lastfmScrobble": {
-      "label": "记录播放（Scrobble）",
-      "description": "播放一段时间后自动记录到 Last.fm"
-    },
-    "lastfmNowPlaying": {
-      "label": "正在播放",
-      "description": "向 Last.fm 同步当前正在播放的歌曲"
-    },
-    "lastfmLoveSync": {
-      "label": "同步喜欢",
-      "description": "点击喜欢时同步为 Last.fm 的 Love / Unlove"
-    },
-    "lastfm": {
-      "connect": "连接账号",
-      "connecting": "请在浏览器中完成授权…",
-      "cancel": "取消",
-      "disconnect": "断开连接",
-      "connectedAs": "已连接：{name}",
-      "notConnected": "尚未连接 Last.fm 账号",
-      "connectHint": "点击连接后将在浏览器中打开授权页面",
-      "toast": {
-        "connected": "已连接到 Last.fm：{name}",
-        "timeout": "授权超时，请重试",
-        "canceled": "已取消授权",
-        "failed": "连接失败，请重试",
-        "disconnected": "已断开 Last.fm 连接"
-      }
-    },
     "rememberWindowState": {
       "label": "记忆窗口状态",
       "description": "下次启动时恢复窗口的大小、位置和最大化状态"
@@ -1510,10 +1179,6 @@
       "label": "性能监视器",
       "description": "悬浮显示 FPS / 帧时间 / 内存占用，点击切换指标"
     },
-    "neteaseRealIp": {
-      "label": "使用真实IP地址",
-      "description": "在海外或部分地区可能会受到限制，可开启此处尝试解决"
-    },
     "orpheusProtocol": {
       "label": "通过 Orpheus 协议唤起本应用",
       "description": "该协议通常用于官方网页端唤起官方客户端，启用后可能导致官方客户端无法被唤起"
@@ -1521,85 +1186,6 @@
     "streamingEnabled": {
       "label": "启用流媒体",
       "description": "关闭后将隐藏侧边栏的媒体源入口"
-    },
-    "externalApiEnabled": {
-      "label": "允许外部控制",
-      "description": "允许外部应用通过 API 控制播放器"
-    },
-    "externalApiWs": {
-      "label": "启用 WebSocket",
-      "description": "外部应用可订阅播放事件并发送控制指令"
-    },
-    "externalApiAllowLan": {
-      "label": "允许局域网访问",
-      "description": "开启后局域网内的其他设备可通过本机 IP 访问，关闭时仅本机可访问"
-    },
-    "externalApiPort": {
-      "label": "监听端口",
-      "description": "外部 API 服务监听的端口（1024–65535）"
-    },
-    "externalApi": {
-      "restart": "重启服务",
-      "restarted": "服务已重启",
-      "portInUse": "端口 {port} 已被占用，请换一个",
-      "running": "服务运行中",
-      "stopped": "服务未运行"
-    },
-    "mcpEnabled": {
-      "label": "启用 MCP 服务",
-      "description": "启用本地 MCP 服务，让 AI Agent 接入应用生态，按需扩展能力"
-    },
-    "aiModelConfig": {
-      "label": "AI 模型",
-      "description": "配置应用使用的 AI 模型"
-    },
-    "aiModel": {
-      "hint": "AI 模型配置",
-      "hintDetail": "可为项目中的部分 AI 功能提供支持",
-      "add": "添加模型",
-      "editModel": "编辑模型",
-      "empty": "暂未配置 AI 模型",
-      "emptyHint": "添加一个 AI 模型配置以供应用使用",
-      "protocol": "接口协议",
-      "name": "配置名称",
-      "namePlaceholder": "例如：OpenAI",
-      "baseUrl": "API 地址",
-      "apiKey": "API Key",
-      "apiKeyPlaceholder": "输入 API Key",
-      "apiKeySavedPlaceholder": "已保存，留空则保持不变",
-      "model": "模型 ID",
-      "added": "模型已添加",
-      "updated": "模型已更新",
-      "removed": "模型已删除",
-      "activated": "已切换启用模型",
-      "deleteConfirmTitle": "删除 AI 模型？",
-      "deleteConfirm": "确定删除“{name}”吗？保存的 API Key 也会一并移除。",
-      "errors": {
-        "nameEmpty": "请填写配置名称",
-        "urlInvalid": "请输入以 http:// 或 https:// 开头的 API 地址",
-        "modelEmpty": "请填写模型 ID",
-        "apiKeyEmpty": "请填写 API Key"
-      }
-    },
-    "mcpPort": {
-      "label": "监听端口",
-      "description": "修改端口后需要点击“重启服务”生效（1024–65535）"
-    },
-    "mcpConfigDetails": {
-      "label": "MCP 配置详情",
-      "description": "查看并复制 AI Agent 连接所需的 MCP 配置"
-    },
-    "mcp": {
-      "restart": "重启服务",
-      "restarted": "MCP 服务已重启",
-      "portInUse": "端口 {port} 已被占用，请换一个",
-      "running": "MCP 服务运行中",
-      "stopped": "MCP 服务未运行",
-      "detectHint": "检测到以下 AI Agent 应用，支持的平台可一键写入 MCP 配置",
-      "inject": "一键配置",
-      "notSupported": "暂不支持",
-      "injected": "已配置",
-      "injectSuccess": "配置成功"
     },
     "closeAction": {
       "label": "关闭按钮行为",
@@ -1654,97 +1240,6 @@
       "confirmDesc": "将清空全部歌单、登录状态、缓存并重置设置，操作不可恢复",
       "done": "全部数据已清除"
     },
-    "plugins": {
-      "securityWarningTitle": "安装前请注意安全风险",
-      "securityWarning": "插件为第三方代码，软件已尽可能做了沙箱隔离，但仍无法完全杜绝风险，恶意插件可能访问你的数据或执行危险操作。请仅安装来自可信来源的插件。",
-      "hint": "从本地或在线安装",
-      "hintDetail": "通过插件扩展软件功能，详见",
-      "docs": "插件文档",
-      "importLocal": "本地导入",
-      "importFromUrl": "在线导入",
-      "importUrlTitle": "从 URL 导入插件",
-      "importUrlPlaceholder": "粘贴 .js 脚本的 https:// 链接",
-      "importUrlSubmit": "导入",
-      "importUrlInvalid": "请输入合法的 http 或 https 链接",
-      "market": "插件市场",
-      "install": "安装",
-      "installed": "已安装",
-      "marketEmpty": "暂无插件",
-      "marketError": "加载失败",
-      "publishHint": "想分享你的插件？",
-      "publishAction": "前往发布",
-      "importSuccess": "插件导入成功",
-      "importFailed": "插件导入失败",
-      "empty": "暂无已安装的插件",
-      "emptyHint": "从本地或在线导入插件以启用扩展能力",
-      "uninstall": "卸载",
-      "configSubtitle": "插件配置",
-      "uninstallConfirmTitle": "卸载插件",
-      "uninstallConfirm": "确定要卸载插件「{name}」吗？此操作不可撤销。",
-      "uninstallSuccess": "插件已卸载",
-      "uninstallFailed": "卸载失败",
-      "by": "作者",
-      "sources": "支持源",
-      "pendingUpdate": "待更新",
-      "noChangelog": "暂无更新说明",
-      "openUpdateUrl": "查看更新",
-      "checkUpdate": "检查更新",
-      "checkUpdateFailed": "检查更新失败",
-      "updateFound": "发现新版本",
-      "updateLatest": "已是最新版本",
-      "update": "更新",
-      "updateSuccess": "插件已更新",
-      "updateFailed": "更新失败，可点「查看更新」手动安装",
-      "status": {
-        "ready": "已就绪",
-        "loading": "加载中",
-        "error": "错误",
-        "disabled": "已禁用",
-        "unloaded": "未加载"
-      },
-      "sectionSource": "音源插件",
-      "sectionControl": "控制插件",
-      "detail": {
-        "title": "插件详情",
-        "intro": "简介",
-        "grants": "权限",
-        "contributes": "能力",
-        "info": "信息",
-        "noDescription": "暂无简介",
-        "grantNone": "该插件未声明任何权限",
-        "autoGranted": "自动授予",
-        "sources": "音源",
-        "events": "事件",
-        "controls": "反向控制",
-        "controlsYes": "是",
-        "settingsCount": "设置项",
-        "menus": "菜单项",
-        "id": "ID",
-        "author": "作者",
-        "apiLevel": "API 级别",
-        "installed": "安装",
-        "updated": "更新",
-        "homepage": "主页"
-      },
-      "grant": {
-        "network": {
-          "label": "联网",
-          "desc": "插件可发起网络请求"
-        },
-        "control": {
-          "label": "控制",
-          "desc": "插件可控制播放器"
-        },
-        "ui": {
-          "label": "界面",
-          "desc": "插件可扩展或修改应用界面"
-        }
-      }
-    },
-    "pluginManager": {
-      "label": "插件管理",
-      "description": "导入、启用或卸载扩展脚本"
-    },
     "fileCacheManager": {
       "label": "缓存管理",
       "description": "查看缓存占用并清理"
@@ -1773,68 +1268,6 @@
       "backgrounds": "背景图",
       "songs": "歌曲文件"
     },
-    "downloadEnabled": {
-      "label": "启用下载功能"
-    },
-    "downloadDir": {
-      "label": "下载目录",
-      "change": "更换"
-    },
-    "downloadQuality": {
-      "label": "下载音质",
-      "description": "下载时优先使用的音质，实际可用受平台与账号权限限制"
-    },
-    "downloadUsePlayback": {
-      "label": "模拟播放下载",
-      "description": "下载时优先使用播放链接作为音频来源"
-    },
-    "downloadFileTemplate": {
-      "label": "文件名格式",
-      "description": "下载文件的命名方式",
-      "titleOnly": "歌曲名",
-      "artistTitle": "歌手 - 歌曲名",
-      "titleArtist": "歌曲名 - 歌手"
-    },
-    "downloadFolderScheme": {
-      "label": "文件智能分类",
-      "description": "下载时按规则归入子文件夹",
-      "none": "不分文件夹",
-      "artist": "按歌手分文件夹",
-      "artistAlbum": "按歌手 / 专辑分文件夹"
-    },
-    "downloadOverwrite": {
-      "label": "重名处理",
-      "description": "目标文件已存在时的处理方式",
-      "rename": "保留两者（加序号）",
-      "overwrite": "覆盖",
-      "skip": "跳过"
-    },
-    "downloadEmbedCover": {
-      "label": "内嵌封面",
-      "description": "将封面写入下载的音频文件"
-    },
-    "downloadEmbedMeta": {
-      "label": "内嵌元信息",
-      "description": "将标题、艺术家、专辑写入文件标签"
-    },
-    "downloadEmbedLyric": {
-      "label": "内嵌歌词",
-      "description": "将歌词写入文件标签"
-    },
-    "downloadWriteLrc": {
-      "label": "同时保存歌词文件",
-      "description": "下载歌曲时在同目录额外保存一份歌词文件"
-    },
-    "downloadLyricFormat": {
-      "label": "歌词文件格式",
-      "description": "保存及内嵌到标签的歌词格式",
-      "lrc": "LRC（逐行）",
-      "enhanced": "增强 LRC（逐字）"
-    },
-    "downloadSaveTtml": {
-      "label": "同时保存为 TTML",
-      "description": "额外导出一份 TTML，单文件含原文、翻译与音译"
-    },
     "cacheCategoryClear": {
       "label": "清除",
       "confirmTitle": "清除「{name}」？",
@@ -1850,9 +1283,6 @@
     "keepScreenAwake": {
       "label": "播放时保持屏幕常亮",
       "description": "仅在音乐播放时防止屏幕自动关闭，暂停或停止后释放。"
-    },
-    "lastfmAccount": {
-      "label": "Last.fm 账号"
     },
     "streamingServerList": {
       "label": "媒体源管理"
@@ -1889,9 +1319,7 @@
       "online": "在线"
     },
     "my": "我的{type}",
-    "subscribed": "收藏的{type}",
     "localPlaylist": "本地歌单",
-    "onlinePlaylist": "在线歌单",
     "playlistNamePlaceholder": "输入歌单名称",
     "create": "新建{type}",
     "name": "{type}名称",
@@ -1903,11 +1331,6 @@
     "tracksAdded": "添加成功，共 {count} 首",
     "alreadyInPlaylist": "歌曲已在歌单中",
     "edit": "编辑{type}",
-    "subscribe": "收藏",
-    "unsubscribe": "取消收藏",
-    "privacy": {
-      "private": "设为私密"
-    },
     "context": {
       "more": "更多操作",
       "album": {
@@ -1929,11 +1352,6 @@
         "copyTitle": "复制电台名称",
         "copyId": "复制电台 ID",
         "copyUrl": "分享电台链接"
-      },
-      "cloud": {
-        "copyTitle": "复制云盘名称",
-        "copyId": "复制云盘 ID",
-        "copyUrl": "分享云盘链接"
       }
     }
   },

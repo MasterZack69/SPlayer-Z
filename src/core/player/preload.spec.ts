@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => {
       playIndex: 0,
       shuffleMode: "off",
       repeatMode: "off",
-      fmMode: false,
       abLoop: { enable: false },
       duration: 10000,
       position: 0,
@@ -43,7 +42,6 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("./events", () => ({ handleEvent: vi.fn() }));
-vi.mock("./fm", () => ({}));
 vi.mock("./stats", () => ({ installPlayStats: vi.fn(), onTrackEnded: mocks.onTrackEnded }));
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
@@ -61,7 +59,6 @@ vi.mock("@/stores/media", () => ({
   }),
 }));
 vi.mock("@/stores/streaming", () => ({ useStreamingStore: vi.fn() }));
-vi.mock("@/stores/plugins", () => ({ usePluginsStore: vi.fn() }));
 vi.mock("@/stores/history", () => ({ useHistoryStore: () => ({ record: vi.fn() }) }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: vi.fn() }));
 vi.mock("@/stores/queue", () => ({
@@ -80,7 +77,6 @@ vi.mock("@/services/playback", () => ({
   setSeeking: vi.fn(),
 }));
 vi.mock("@/services/lyric/loader", () => ({ beginLoad: vi.fn(), loadForTrack: vi.fn() }));
-vi.mock("@/services/coverLoader", () => ({ loadCoverForTrack: vi.fn() }));
 vi.mock("@/services/abLoop", () => ({ reset: vi.fn() }));
 vi.mock("@/services/deviceVolume", () => ({ getDeviceVolume: vi.fn(), setDeviceVolume: vi.fn() }));
 vi.mock("@/services/audioSource", () => ({ resolveTrackSource: mocks.resolve }));
@@ -109,23 +105,19 @@ vi.mock("@/utils/preset/skipKeywords", () => ({ shouldSkipKeywordTrack: () => fa
 vi.mock("@/i18n", () => ({ default: { global: { t: (value: string) => value } } }));
 
 describe("external mode synchronization", () => {
-  it("echoes unchanged or locked modes without changing the queue", async () => {
+  it("echoes unchanged modes without changing the queue", async () => {
     vi.resetModules();
     const sync = vi.fn();
     Object.assign(window, { api: { player: { syncPlayMode: sync } } });
-    Object.assign(mocks.status, { repeatMode: "list", shuffleMode: "off", heartMode: false });
+    Object.assign(mocks.status, { repeatMode: "list", shuffleMode: "off" });
     const { setRepeatMode, setShuffleMode } = await import("./index");
     setRepeatMode("list", true);
     setShuffleMode("off", true);
-    Object.assign(mocks.status, { heartMode: true });
-    setShuffleMode("on", true);
     expect(sync.mock.calls).toEqual([
-      ["list", "off"],
       ["list", "off"],
       ["list", "off"],
     ]);
     expect(mocks.status.shuffleMode).toBe("off");
-    Object.assign(mocks.status, { heartMode: false });
   });
 });
 
@@ -352,7 +344,6 @@ describe("交叉过渡的队列交接", () => {
     mocks.status.trackLoading = false;
     mocks.status.repeatMode = "off";
     mocks.status.abLoop.enable = false;
-    mocks.status.fmMode = false;
     mocks.transitionPreference = "standard";
     mocks.peek.mockReturnValue({
       preparedId: "next-slot",
@@ -642,16 +633,12 @@ describe("列表播放起点", () => {
     const { playFrom, setShuffleMode } = await import("./index");
     const status = useStatusStore();
     status.shuffleMode = "off";
-    status.heartMode = true;
-    status.fmMode = true;
     queue.setQueue([{ ...tracks[0], id: "previous" }]);
     vi.spyOn(Math, "random").mockReturnValue(0.5);
 
     await playFrom(tracks, { shuffle: true, context });
 
     expect(status.shuffleMode).toBe("on");
-    expect(status.heartMode).toBe(false);
-    expect(status.fmMode).toBe(false);
     expect(window.api.player.syncPlayMode).toHaveBeenCalledOnce();
     expect(status.currentTrack?.id).toBe("b");
     expect(queue.queue.value[0].id).toBe("b");

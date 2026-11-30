@@ -6,7 +6,6 @@ import { shouldSkipKeywordTrack } from "@/utils/preset/skipKeywords";
 export interface CandidateContext {
   playIndex: number;
   queue: readonly Track[];
-  fmMode: boolean;
   skipKeywordsSongs: boolean;
   skipTrackKeywords: readonly string[];
   shuffleMode: ShuffleMode;
@@ -24,7 +23,6 @@ export interface CandidateResult {
  * @returns 候选 Track 及位置，不存在则返回 null
  */
 export const getNextTrackCandidate = (ctx: CandidateContext): CandidateResult | null => {
-  if (ctx.fmMode) return null;
   const len = ctx.queue.length;
   if (len <= 1) return null;
   // 随机模式到达队尾时不缓存

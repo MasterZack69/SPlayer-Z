@@ -19,7 +19,6 @@ vi.mock("@main/store", () => ({
 vi.mock("@main/utils/powerBlocker", () => ({ refreshPowerBlocker: mocks.refresh }));
 vi.mock("@main/utils/logger", () => ({ systemLog: {} }));
 vi.mock("@main/services/media", () => ({}));
-vi.mock("@main/services/lastfm", () => ({}));
 vi.mock("@main/services/engine", () => ({}));
 vi.mock("@main/window", () => ({}));
 vi.mock("@main/services/orpheus", () => ({}));

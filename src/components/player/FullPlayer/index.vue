@@ -34,8 +34,6 @@ const {
   isPlayerExpanded,
   repeatMode,
   shuffleMode,
-  heartMode,
-  fmMode,
   showLyric,
 } = storeToRefs(status);
 
@@ -607,7 +605,7 @@ const toggleLyric = (): void => {
               </template>
             </SButton>
             <SButton
-              v-if="displayTrack?.source === 'local' || displayTrack?.source === 'netease'"
+              v-if="displayTrack?.source === 'local'"
               type="cover"
               variant="ghost"
               size="large"
@@ -623,18 +621,10 @@ const toggleLyric = (): void => {
                 type="cover"
                 variant="ghost"
                 circle
-                @click="
-                  fmMode
-                    ? player.dislikeFmTrack()
-                    : heartMode
-                      ? player.exitHeartMode()
-                      : player.toggleShuffleMode()
-                "
+                @click="player.toggleShuffleMode()"
               >
                 <template #icon>
-                  <IconLucideHeartOff v-if="fmMode" />
-                  <IconSpHeartMode v-else-if="heartMode" />
-                  <IconLucideShuffle v-else-if="shuffleMode === 'on'" />
+                  <IconLucideShuffle v-if="shuffleMode === 'on'" />
                   <IconSpPlayOrder v-else />
                 </template>
               </SButton>
@@ -642,7 +632,7 @@ const toggleLyric = (): void => {
                 type="cover"
                 variant="ghost"
                 circle
-                :disabled="!hasTrack || fmMode"
+                :disabled="!hasTrack"
                 @click="player.prevTrack()"
               >
                 <template #icon><IconLucideSkipBack /></template>
@@ -676,13 +666,10 @@ const toggleLyric = (): void => {
                 type="cover"
                 variant="ghost"
                 circle
-                :disabled="fmMode"
-                :class="fmMode ? 'opacity-40' : 'opacity-100'"
                 @click="player.cycleRepeatMode()"
               >
                 <template #icon>
-                  <IconLucideInfinity v-if="fmMode" />
-                  <IconLucideRepeat1 v-else-if="repeatMode === 'one'" />
+                  <IconLucideRepeat1 v-if="repeatMode === 'one'" />
                   <IconLucideRepeat v-else />
                 </template>
               </SButton>

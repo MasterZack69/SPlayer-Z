@@ -190,7 +190,6 @@ export const scheduleNextTrackPreload = (): void => {
   const candidateResult = getNextTrackCandidate({
     playIndex: status.playIndex,
     queue: queue.queue.value,
-    fmMode: status.fmMode,
     skipKeywordsSongs: settings.preset.skipKeywordsSongs,
     skipTrackKeywords: settings.preset.skipTrackKeywords,
     shuffleMode: status.shuffleMode,
@@ -300,7 +299,6 @@ export const installNextTrackPreloadWatchers = (): void => {
       settings.player.transitionPreference,
       status.playIndex,
       status.state,
-      status.fmMode,
       status.shuffleMode,
       settings.preset.skipKeywordsSongs,
       settings.preset.skipTrackKeywords.join(","),
