@@ -68,6 +68,8 @@ pub struct JsPlayerEvent {
     /// 事件类型："stateChanged" | "ended" | "sourceError" | "position" | "transitionChanged" | "fftData" | "outputStalled" | "outputFailed" | "outputFallback"
     #[napi(js_name = "type")]
     pub event_type: String,
+    /// Playback generation captured by the event producer.
+    pub generation: f64,
     /// 状态（仅 stateChanged 时有值）
     pub state: Option<String>,
     /// 位置（秒，仅 position 时有值）

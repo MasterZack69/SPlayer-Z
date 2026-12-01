@@ -186,6 +186,8 @@ export interface MediaInfo {
 
 /** 播放器加载后返回的完整数据 */
 export interface LoadResult {
+  /** Native generation committed with this load so early terminal notifications can be checked. */
+  generation?: number;
   detail: TrackDetail;
   /** 交接完成时的真实播放锚点，避免将已经播放的新曲重置到零 */
   playback?: { position: number; state: PlayerState; speed: number; timestamp: number };
@@ -199,6 +201,10 @@ export interface LoadOptions {
   preparedId?: string;
   /** 是否自动播放，默认 true */
   autoPlay?: boolean;
+  /** Start offset on the track display timeline, in milliseconds. */
+  startPosition?: number;
+  /** Keep the active playback round/intent when reloading after a source failure. */
+  preservePlayback?: boolean;
   /**
    * 渲染层下发的权威 Track 元数据，用于 SMTC/托盘/窗口标题
    * streaming/online 源应当下发；本地源缺省时主进程回退到引擎解析的 tag
@@ -232,15 +238,16 @@ export interface AudioDevice {
 export type TransitionPreference = "conservative" | "standard" | "eager";
 
 export type PlayerEvent =
-  | { type: "status"; data: PlayerStatus }
+  | { type: "status"; data: PlayerStatus; terminal?: boolean }
   | { type: "position"; data: { position: number; duration: number } }
   | { type: "transitionReady"; data: { id: string; position: number; endPosition?: number } }
   | { type: "transition"; data: { active: boolean; mode: "crossfade" } }
-  | { type: "seek"; data: { position: number } }
-  | { type: "ended" }
-  | { type: "sourceError" }
+  | { type: "seekTo"; data: { position: number; requestId?: string } }
+  | { type: "ended"; generation?: number }
+  | { type: "sourceError"; data: PlaybackFailure }
   | { type: "play" }
   | { type: "pause" }
+  | { type: "stop" }
   | { type: "next" }
   | { type: "prev" }
   | { type: "playTrack"; data: { track: Track } }
@@ -258,12 +265,23 @@ export interface FftData {
   rdata: number[];
 }
 
+/** Playback failure reported by the native engine. */
+export interface PlaybackFailure {
+  error: string;
+  position: number;
+  /** Native playback generation used to ignore stale failure events after reload/reinit. */
+  generation: number;
+  httpStatus?: number;
+}
+
 /** IPC 响应包装 */
 export interface IpcResponse<T = void> {
   success: boolean;
   data?: T;
   /** 错误码（对应 ErrorCode 枚举） */
   error?: string;
+  /** HTTP status code preserved from native source requests for session recovery. */
+  httpStatus?: number;
 }
 
 /** 真实音频流与硬件输出信息 */
@@ -397,6 +415,8 @@ export interface PlayerApi {
   syncLikeState: (liked: boolean) => void;
   /** 广播播放控制事件 */
   dispatch: (type: string) => void;
+  /** Send the result of an external seek request back to main. */
+  respondSeek: (requestId: string, success: boolean) => void;
   /** 订阅播放事件 */
   onEvent: (callback: (event: PlayerEvent) => void) => () => void;
 }

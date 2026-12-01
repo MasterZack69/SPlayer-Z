@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   transition: vi.fn(),
   load: vi.fn(),
   stop: vi.fn(),
+  pauseImmediately: vi.fn(),
   seek: vi.fn(),
   metadata: vi.fn(),
   prepareTransition: vi.fn(),
@@ -55,6 +56,8 @@ vi.mock("@main/services/engine", () => {
     load: mocks.load,
     stop: mocks.stop,
     pause: mocks.pause,
+    pauseImmediately: mocks.pauseImmediately,
+    setOutputDevice: vi.fn(),
     onEvent: (callback: typeof mocks.nativeEvent) => {
       mocks.nativeEvent = callback;
     },
@@ -63,6 +66,9 @@ vi.mock("@main/services/engine", () => {
     getPosition: () => 5,
     getSpeed: () => 1,
     getVolume: () => 1,
+    getPlaybackGeneration: () => 1,
+    supportsDeviceWatcher: () => false,
+    stopDeviceWatcher: vi.fn(),
     getCoverRaw: () => null,
     getStatus: () => ({ state: mocks.state, isFinished: mocks.finished }),
   };
@@ -95,12 +101,6 @@ vi.mock("@main/services/media", () => ({
 vi.mock("@main/services/nowPlaying", () => ({
   prepareTransition: mocks.prepareTransition,
   onPlayStateChange: vi.fn(),
-}));
-vi.mock("@main/services/device", () => ({
-  requestReinit: vi.fn(),
-  cancelPendingReinit: vi.fn(),
-  startDeviceMonitoring: vi.fn(),
-  stopDeviceMonitoring: vi.fn(),
 }));
 vi.mock("@main/utils/broadcast", () => ({ sendToMain: mocks.send }));
 vi.mock("@main/utils/encoding", () => ({}));
@@ -263,7 +263,7 @@ describe("交接响应的主进程竞态保护", () => {
     expect(await invoke("player:load", "streaming://server/song", { meta: track })).toMatchObject({
       success: true,
     });
-    expect(mocks.load).toHaveBeenCalledWith("https://server/audio", true, undefined);
+    expect(mocks.load).toHaveBeenCalledWith("https://server/audio", true, undefined, undefined);
     expect(mocks.streamingStart).toHaveBeenCalledWith(
       track,
       { url: "https://server/audio", sessionId: "new-play" },
@@ -297,16 +297,27 @@ describe("交接响应的主进程竞态保护", () => {
     expect(mocks.streamingStart).not.toHaveBeenCalled();
   });
 
+  it("pauses immediately and notifies renderer when switching output devices if enabled", async () => {
+    expect(await invoke("player:setOutputDevice", "speakers", false)).toEqual({ success: true });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(await invoke("player:setOutputDevice", "headphones", true)).toEqual({ success: true });
+    expect(mocks.pauseImmediately).toHaveBeenCalledOnce();
+    expect(mocks.releasePower).toHaveBeenCalled();
+    expect(mocks.send).toHaveBeenCalledWith("player:event", { type: "pause" });
+  });
+
   it.each([
     ["[DecodeFailed] invalid audio data", "FILE_DECODE_ERROR"],
     ["[SourceNotFound] HTTP 404", "FILE_NOT_FOUND"],
     ["[NetworkUnreachable] connection refused", "NETWORK_ERROR"],
     ["[Device] output unavailable", "DEVICE_NOT_FOUND"],
     ["[Cancelled] superseded", "LOAD_SUPERSEDED"],
-    ["unclassified remote error", "NETWORK_ERROR"],
+    ["[HttpStatus:403] rejected by server", "PLAYBACK_FAILED"],
+    ["[NetworkTimeout] reconnect exhausted", "NETWORK_TIMEOUT"],
+    ["unclassified remote error", "UNKNOWN"],
   ])("远程音源保留原生错误分类 %s", async (message, error) => {
     mocks.load.mockRejectedValueOnce(new Error(message));
-    expect(await invoke("player:load", "https://music/song.flac", {})).toEqual({
+    expect(await invoke("player:load", "https://music/song.flac", {})).toMatchObject({
       success: false,
       error,
     });

@@ -80,6 +80,7 @@ pub struct InnerPlayer {
     /// commit_loaded 比对 token 与最新值，不一致则该次加载已被新加载取代，需丢弃
     /// 用于防止快速切歌时旧 IO 完成后覆盖新音频的竞态
     load_token: Arc<AtomicU64>,
+    pause_revision: u64,
     /// 当前输出流代次；错误回调仅允许上报与此值一致的输出，避免旧流销毁后的迟到事件重建新流
     output_generation: Arc<AtomicU64>,
     /// 当前音频源的原始采样率
@@ -110,9 +111,13 @@ impl InnerPlayer {
             return std::sync::Arc::new(|| {});
         };
         let active_generation = Arc::clone(&self.output_generation);
+        let load_token = Arc::clone(&self.load_token);
         std::sync::Arc::new(move || {
             if active_generation.load(Ordering::Acquire) == generation {
-                cb(PlayerEvent::OutputFailed);
+                cb(
+                    PlayerEvent::OutputFailed,
+                    load_token.load(Ordering::Acquire),
+                );
             }
         })
     }
@@ -164,6 +169,7 @@ impl InnerPlayer {
                 initial_rate,
             ))),
             load_token: Arc::new(AtomicU64::new(0)),
+            pause_revision: 0,
             output_generation: Arc::new(AtomicU64::new(0)),
             original_sample_rate: decoder::DEFAULT_TARGET_SAMPLE_RATE,
             original_bits: 16,
@@ -193,7 +199,7 @@ impl InnerPlayer {
     /// 发射事件
     fn emit(&self, event: PlayerEvent) {
         if let Some(cb) = &self.event_callback {
-            cb(event);
+            cb(event, self.playback_generation());
         }
     }
 
@@ -211,9 +217,23 @@ impl InnerPlayer {
         });
     }
 
-    /// 对外发 SourceError：供 NAPI 绑定层在远端源重开失败时通知 JS 重新解析
-    pub fn emit_source_error(&self) {
-        self.emit(PlayerEvent::SourceError);
+    /// Return the current load/seek generation so consumers can drop stale events.
+    /// @returns Current monotonic playback generation counter.
+    pub fn playback_generation(&self) -> u64 {
+        self.load_token.load(Ordering::Acquire)
+    }
+
+    /// Return the pause revision so async load commits honor pauses issued in flight.
+    /// @returns Current monotonic pause revision counter.
+    pub fn pause_revision(&self) -> u64 {
+        self.pause_revision
+    }
+
+    /// Emit `SourceError` with the classified failure reason and last playback position.
+    /// @param reason - Classified NAPI failure reason string.
+    /// @param position - Playback position in seconds at failure time.
+    pub fn emit_source_error(&self, reason: String, position: f64) {
+        self.emit(PlayerEvent::SourceError { reason, position });
     }
 
     /// 设置封面缓存目录
@@ -282,6 +302,7 @@ impl InnerPlayer {
 
     /// 暂停播放（非阻塞渐出，渐出完成后 sink.pause）
     pub fn pause(&mut self) {
+        self.pause_revision = self.pause_revision.wrapping_add(1);
         if self.state != PlayerState::Playing {
             return;
         }
@@ -312,6 +333,7 @@ impl InnerPlayer {
 
     /// 立即暂停播放，用于切换输出设备前阻止短暂串音
     pub fn pause_immediately(&mut self) {
+        self.pause_revision = self.pause_revision.wrapping_add(1);
         if self.state != PlayerState::Playing {
             return;
         }

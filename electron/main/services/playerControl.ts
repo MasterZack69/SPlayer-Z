@@ -1,36 +1,57 @@
 /**
- * 播放控制聚合入口
- *
- * 把"外部来源"（系统媒体、HTTP/WS 外部 API、控制类插件）发起的播放控制
- * 收敛到一处：引擎直控 + 必要时通知渲染层补记账。
+ * Unified external playback-control entry point (MPRIS / system media keys).
+ * Delegates play, pause, stop, and seek intents to the renderer while direct
+ * volume and position queries read from the native engine.
  */
 
+import { randomUUID } from "node:crypto";
+import { getMainWindow } from "@main/window";
 import { getPlayer } from "@main/services/engine";
 import { sendToMain } from "@main/utils/broadcast";
 import { toMs } from "@main/utils/time";
-import type { ShuffleMode, RepeatMode, Track } from "@shared/types/player";
+import type { ShuffleMode, RepeatMode, Track, PlayerEvent } from "@shared/types/player";
 
 /**
- * 跳转（毫秒）
- *
- * 返回的 Promise 透传引擎结果：WS/REST 等外部入口据此反馈失败；插件侧即发即忘，自行忽略即可。
- * @param positionMs - 目标位置（毫秒）
+ * Route external seek requests through the renderer so source recovery is shared.
+ * @param positionMs - Target position in milliseconds.
+ * @returns Resolves when the renderer completes the seek or rejects on failure/timeout.
  */
-const seek = (positionMs: number): Promise<void> => {
-  sendToMain("player:event", { type: "seek", data: { position: positionMs } });
-  return getPlayer().seek(positionMs / 1000);
+const seek = async (positionMs: number): Promise<void> => {
+  const window = getMainWindow();
+  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+    throw new Error("Playback window is unavailable");
+  }
+  const requestId = randomUUID();
+  const channel = `player:seek-response:${requestId}`;
+  const ipc = window.webContents.ipc;
+  const success = await new Promise<boolean>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ipc.removeListener(channel, receive);
+      reject(new Error("Playback seek timed out"));
+    }, 60000);
+    /**
+     * Resolve the pending external seek request when the renderer replies.
+     * @param _event - Main window IPC event.
+     * @param result - Whether the seek succeeded.
+     */
+    const receive = (_event: Electron.IpcMainEvent, result: boolean): void => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    ipc.once(channel, receive);
+    const event: PlayerEvent = { type: "seekTo", data: { position: positionMs, requestId } };
+    window.webContents.send("player:event", event);
+  });
+  if (!success) throw new Error("Playback seek failed");
 };
 
 export const playerControl = {
-  play: (): void =>
-    void getPlayer()
-      .play()
-      .catch(() => {}),
-  pause: (): void => getPlayer().pause(),
-  /** Stop playback. */
-  stop: (): void => {
-    getPlayer().stop();
-  },
+  /** Delegate external play to renderer recovery flow. */
+  play: (): void => sendToMain("player:event", { type: "play" }),
+  /** Delegate external pause so in-flight recovery updates pause intent. */
+  pause: (): void => sendToMain("player:event", { type: "pause" }),
+  /** Delegate external stop to cancel any in-flight loading or recovery. */
+  stop: (): void => sendToMain("player:event", { type: "stop" }),
   next: (): void => sendToMain("player:event", { type: "next" }),
   prev: (): void => sendToMain("player:event", { type: "prev" }),
   setShuffle: (mode: ShuffleMode): void =>

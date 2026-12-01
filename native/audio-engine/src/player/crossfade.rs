@@ -160,7 +160,9 @@ impl InnerPlayer {
         self.playback.as_ref()?.drain_retired();
         self.transitioning.store(false, Ordering::Release);
         self.transition_dsp = None;
+        self.load_token.fetch_add(1, Ordering::AcqRel);
         self.start_position_timer();
+        self.start_fft_timer();
         Some(transition.ready.metadata.clone())
     }
 }

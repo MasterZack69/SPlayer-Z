@@ -2,21 +2,50 @@ use super::*;
 
 #[napi]
 impl AudioPlayer {
-    /// 加载音频源并返回完整元信息
-    /// 文件读取和开流在工作线程完成，提交时校验代次以防过期任务恢复播放
-    /// @param source - 音频文件路径或网络地址
-    /// @param autoPlay - 是否自动播放，false 时加载后立即暂停
-    /// @param preparedId - 待消费的预载任务标识，未命中或不兼容时执行普通加载
-    /// @returns 音频元信息，复用预载时额外返回预载起点
+    /// Load an audio source at an optional starting position and return full metadata.
+    /// File reading and stream opening run on a blocking thread, checking generation on commit.
+    /// @param source - Local file path or HTTP(S) URL.
+    /// @param autoPlay - Whether to start playing immediately (defaults to true).
+    /// @param preparedId - Optional prepared preload slot ID.
+    /// @param startPosition - Optional decoding start offset in seconds.
+    /// @returns Decoded metadata and optional prepared start position.
     #[napi]
     pub async fn load(
         &self,
         source: String,
         #[napi(ts_arg_type = "boolean")] auto_play: Option<bool>,
         prepared_id: Option<String>,
+        start_position: Option<f64>,
     ) -> Result<JsMusicMetadata> {
-        let auto_play = auto_play.unwrap_or(true);
-        info!(source = %source, auto_play, "加载音频源");
+        self.load_at(
+            source,
+            auto_play.unwrap_or(true),
+            prepared_id,
+            start_position,
+            None,
+        )
+        .await
+    }
+
+    /// 设置封面缓存目录（在 load 前调用一次即可）
+    #[napi]
+    pub fn set_cover_cache_dir(&self, dir: String) {
+        self.inner.lock().set_cover_cache_dir(dir);
+    }
+}
+
+impl AudioPlayer {
+    /// Prepare decoding at an optional start position and commit atomically.
+    /// When recovering a previous source, requires `expected_generation` to still be current.
+    pub(super) async fn load_at(
+        &self,
+        source: String,
+        auto_play: bool,
+        prepared_id: Option<String>,
+        start_position: Option<f64>,
+        expected_generation: Option<u64>,
+    ) -> Result<JsMusicMetadata> {
+        info!(auto_play, remote = source.starts_with("http"), "加载音频源");
 
         let handle = HttpCancelHandle::new();
         let (
@@ -32,9 +61,19 @@ impl AudioPlayer {
             fft,
             equalizer,
             tempo,
+            pause_revision,
         ) = {
             let mut player = self.inner.lock();
-            let prepared_playback = player.take_prepared(prepared_id.as_deref(), &source);
+            if expected_generation
+                .is_some_and(|generation| !player.is_load_token_current(generation))
+            {
+                return Err(Error::from_reason(LOAD_SUPERSEDED_REASON));
+            }
+            let prepared_playback = player
+                .take_prepared(prepared_id.as_deref(), &source)
+                .filter(|prepared| {
+                    start_position.is_none_or(|start| start == prepared.start_position)
+                });
             let (old_threads, token) = player.take_for_async_load(handle.clone());
             let output_generation = player.reserve_output_generation();
             let failure_callback = player.make_failure_callback(output_generation);
@@ -51,6 +90,7 @@ impl AudioPlayer {
                 player.fft_handle(),
                 player.equalizer_handle(),
                 player.tempo_handle(),
+                player.pause_revision(),
             )
         };
 
@@ -117,6 +157,9 @@ impl AudioPlayer {
                         handle,
                     )?);
                 }
+                if let (Some(prepared), Some(position)) = (&mut prepared, start_position) {
+                    prepared.seek_start(position)?;
+                }
                 equalizer
                     .lock()
                     .set_output_format(output.sample_rate(), output.channels());
@@ -140,7 +183,7 @@ impl AudioPlayer {
                     cancel,
                     equalizer,
                     tempo,
-                    None,
+                    start_position,
                 ))
             })();
 
@@ -162,6 +205,7 @@ impl AudioPlayer {
                         return Err(Error::from_reason(LOAD_SUPERSEDED_REASON));
                     }
                     player.clear_pending_load(token);
+                    player.enter_paused_for_recovery();
                     return Err(error).into_napi();
                 }
             };
@@ -171,6 +215,7 @@ impl AudioPlayer {
                 if player.is_load_token_current(token) {
                     player.replace_dsp(equalizer, tempo);
                 }
+                let auto_play = auto_play && pause_revision == player.pause_revision();
                 player
                     .commit_loaded(
                         token,
@@ -229,11 +274,5 @@ impl AudioPlayer {
                 .collect(),
             cover: meta.cover,
         }
-    }
-
-    /// 设置封面缓存目录（在 load 前调用一次即可）
-    #[napi]
-    pub fn set_cover_cache_dir(&self, dir: String) {
-        self.inner.lock().set_cover_cache_dir(dir);
     }
 }

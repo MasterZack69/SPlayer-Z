@@ -20,6 +20,7 @@ import { fetchBytes } from "@main/utils/fetchBytes";
 import { getPlayer, resetPlayer, onPlayerCreated, onPlayerReset } from "@main/services/engine";
 import {
   cancelPendingReinit,
+  pauseForDeviceSwitch,
   setPauseOnDeviceSwitch,
   startDeviceMonitoring,
   stopDeviceMonitoring,
@@ -101,8 +102,19 @@ const isNativeNetworkError = (error: unknown): boolean =>
   String(error).includes("[NetworkUnreachable]");
 const isNativeCancelledError = (error: unknown): boolean => String(error).includes("[Cancelled]");
 
-/** 根据原生错误特征和音源类型，将异常分类为标准 ErrorCode */
-const classifyLoadError = (error: unknown, source: string): ErrorCode => {
+/** Extract HTTP status preserved across the native boundary. */
+const httpStatusFromError = (error: unknown): number | undefined => {
+  const msg = error instanceof Error ? error.message : String(error);
+  const status = /^\[HttpStatus:(\d{3})\]/.exec(msg)?.[1];
+  return status ? Number(status) : undefined;
+};
+
+/**
+ * Map native playback errors to standard ErrorCode values for UI and recovery.
+ * @param error - Native error or runtime failure reason.
+ * @returns Classified playback ErrorCode.
+ */
+const classifyPlaybackError = (error: unknown): ErrorCode => {
   const msg = error instanceof Error ? error.message : String(error);
   if (isNativeCancelledError(error)) {
     return ErrorCode.LOAD_SUPERSEDED;
@@ -113,13 +125,25 @@ const classifyLoadError = (error: unknown, source: string): ErrorCode => {
   if (isNativeSourceNotFoundError(error)) {
     return ErrorCode.FILE_NOT_FOUND;
   }
-  if (msg.includes("[DecodeFailed]")) {
-    return ErrorCode.FILE_DECODE_ERROR;
+  const httpStatus = httpStatusFromError(error);
+  if (httpStatus === 401 || httpStatus === 403) {
+    return ErrorCode.PLAYBACK_FAILED;
   }
-  if (isNativeNetworkError(error) || /^https?:\/\//i.test(source)) {
+  if (httpStatus === 404 || httpStatus === 410) return ErrorCode.FILE_NOT_FOUND;
+  if (httpStatus === 416 || msg.startsWith("[RangeUnavailable]")) {
+    return ErrorCode.PLAYBACK_FAILED;
+  }
+  if (httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500)) {
     return ErrorCode.NETWORK_ERROR;
   }
-  return ErrorCode.FILE_DECODE_ERROR;
+  if (msg.startsWith("[NetworkTimeout]")) return ErrorCode.NETWORK_TIMEOUT;
+  if (msg.startsWith("[DecodeFailed]") || msg.startsWith("[SourceReadFailed]")) {
+    return ErrorCode.FILE_DECODE_ERROR;
+  }
+  if (isNativeNetworkError(error) || httpStatus !== undefined) {
+    return ErrorCode.NETWORK_ERROR;
+  }
+  return ErrorCode.UNKNOWN;
 };
 
 let eventPlayer: InstanceType<AudioEngineModule["AudioPlayer"]> | null = null;
@@ -131,26 +155,36 @@ let eventPlayer: InstanceType<AudioEngineModule["AudioPlayer"]> | null = null;
 const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"]>): void => {
   eventPlayer = inst;
   inst.onEvent((event: JsPlayerEvent) => {
-    if (eventPlayer !== inst) return;
+    if (
+      eventPlayer !== inst ||
+      (event.generation != null && event.generation !== inst.getPlaybackGeneration())
+    ) {
+      return;
+    }
     switch (event.type) {
-      case "stateChanged": {
-        const state = (event.state ?? "idle") as PlayerState;
-        // Native callbacks are queued; an old Playing event must not undo a later pause.
-        const current = inst.getStatus();
-        updatePowerBlocker(current.state === "playing" && !current.isFinished);
-        // 更新缩略图工具栏和托盘菜单
+      case "stateChanged":
+      case "ended":
+      case "sourceError": {
+        const terminal = event.type !== "stateChanged";
+        const state = terminal ? "stopped" : ((event.state ?? "idle") as PlayerState);
+        if (terminal) {
+          releasePowerBlocker();
+        } else {
+          // Native callbacks are queued; an old Playing event must not undo a later pause.
+          const current = inst.getStatus();
+          updatePowerBlocker(current.state === "playing" && !current.isFinished);
+        }
         setTrayPlayState(state === "playing" ? "playing" : "paused");
         if (state === "playing") {
           mediaService.setPlayState({ status: "Playing" });
-        } else if (state === "paused") {
-          mediaService.setPlayState({ status: "Paused" });
-        } else if (state === "stopped") {
+        } else if (state === "paused" || state === "stopped") {
           mediaService.setPlayState({ status: "Paused" });
         }
         nowPlaying.onPlayStateChange(state);
         streamingPlayback.onStreamingState(state);
         const statusEvent = {
           type: "status",
+          terminal,
           data: {
             state,
             position: toDisplayPositionMs(toMs(inst.getPosition())),
@@ -161,21 +195,24 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
           },
         };
         sendToMain("player:event", statusEvent);
-        break;
-      }
-      case "ended": {
-        releasePowerBlocker();
-        sendToMain("player:event", { type: "ended" });
-        mediaService.setPlayState({ status: "Paused" });
-        void streamingPlayback.stopStreamingPlayback();
-        break;
-      }
-      case "sourceError": {
-        releasePowerBlocker();
-        // 音源失效（网络中断 / URL 过期）
-        sendToMain("player:event", { type: "sourceError" });
-        mediaService.setPlayState({ status: "Paused" });
-        void streamingPlayback.stopStreamingPlayback();
+        if (event.type === "sourceError") {
+          const httpStatus = httpStatusFromError(event.reason);
+          if (httpStatus === 401 && streamingServerId) {
+            invalidateStreamingSession(streamingServerId);
+          }
+          sendToMain("player:event", {
+            type: "sourceError",
+            data: {
+              error: classifyPlaybackError(event.reason),
+              position: toDisplayPositionMs(toMs(event.position ?? inst.getPosition())),
+              generation: event.generation,
+              httpStatus,
+            },
+          });
+        }
+        if (event.type === "ended") {
+          sendToMain("player:event", { type: "ended", generation: event.generation });
+        }
         break;
       }
       case "position": {
@@ -337,6 +374,7 @@ const completeTrackLoad = (
   return {
     success: true as const,
     data: {
+      generation: getPlayer().getPlaybackGeneration(),
       detail: {
         quality,
         embeddedLyric: meta.embeddedLyric,
@@ -539,13 +577,18 @@ export const registerPlayerIpc = (): void => {
         applyDisplay(source.split(/[/\\]/).pop() || source, [], "", undefined, 0);
       }
       const meta = await (async () => {
+        const start =
+          cueRange || options.startPosition != null
+            ? toEnginePositionMs(options.startPosition ?? 0) / 1000
+            : undefined;
         try {
-          return await inst.load(source, cueRange ? false : autoPlay, options.preparedId);
+          return await inst.load(source, autoPlay, options.preparedId, start);
         } catch (error) {
           if (
             !streamingSource ||
             !authoritative?.serverId ||
-            !/401|Unauthorized/i.test(String(error)) ||
+            options.preservePlayback ||
+            httpStatusFromError(error) !== 401 ||
             seq !== loadSeq
           )
             throw error;
@@ -553,35 +596,44 @@ export const registerPlayerIpc = (): void => {
           streamingSource = await streamingPlayback.prepareStreamingPlayback(authoritative, source);
           if (seq !== loadSeq) throw new Error("[Cancelled]");
           source = streamingSource!.url;
-          return inst.load(source, cueRange ? false : autoPlay);
+          return inst.load(source, autoPlay, undefined, start);
         }
       })().finally(() => {
         if (options.preparedId) cancelPreparedTrack(options.preparedId);
       });
       if (seq !== loadSeq || inst !== getPlayer()) return fail(ErrorCode.LOAD_SUPERSEDED);
-      if (cueRange) {
-        if (meta.preparedPosition !== cueRange.startMs / 1000)
-          await inst.seek(cueRange.startMs / 1000);
-        if (seq !== loadSeq || inst !== getPlayer()) return fail(ErrorCode.LOAD_SUPERSEDED);
-        if (autoPlay) await inst.play();
-      }
-      if (seq !== loadSeq || inst !== getPlayer()) return fail(ErrorCode.LOAD_SUPERSEDED);
       playerLog.debug(`加载成功: ${authoritative?.title ?? meta.title ?? source}`);
-      const result = completeTrackLoad(source, options, meta, seq);
+      const state = inst.getStatus().state as PlayerState;
+      const result = completeTrackLoad(
+        source,
+        { ...options, autoPlay: state === "playing" },
+        meta,
+        seq,
+      );
       streamingPlayback.startStreamingPlayback(
         options.meta,
         streamingSource,
         result.data.mediaInfo.duration,
-        inst.getStatus().state === "playing",
+        state === "playing",
       );
-      return result;
+      return {
+        ...result,
+        data: {
+          ...result.data,
+          playback: {
+            position: toDisplayPositionMs(toMs(inst.getPosition())),
+            state,
+            speed: inst.getSpeed(),
+            timestamp: Date.now(),
+          },
+        },
+      };
     } catch (error) {
-      if (seq === loadSeq) {
-        activeCueRange = null;
-        releasePowerBlocker();
-      }
-      const code = classifyLoadError(error, source);
-      return fail(code, error);
+      if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
+      activeCueRange = null;
+      releasePowerBlocker();
+      const code = classifyPlaybackError(error);
+      return { ...fail(code, error), httpStatus: httpStatusFromError(error) };
     }
   });
 
@@ -592,7 +644,9 @@ export const registerPlayerIpc = (): void => {
       return { success: true };
     } catch (error) {
       releasePowerBlocker();
-      return fail(ErrorCode.DEVICE_NOT_FOUND, error);
+      const httpStatus = httpStatusFromError(error);
+      if (httpStatus === 401 && streamingServerId) invalidateStreamingSession(streamingServerId);
+      return { ...fail(classifyPlaybackError(error), error), httpStatus };
     }
   });
 
@@ -631,7 +685,7 @@ export const registerPlayerIpc = (): void => {
       const enginePositionMs = toEnginePositionMs(positionMs);
       const positionSecs = enginePositionMs / 1000;
       await getPlayer().seek(positionSecs);
-      if (seq !== loadSeq) return { success: false };
+      if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
       streamingPlayback.onStreamingSeek(positionMs);
       mediaService.setTimeline({
         currentMs: positionMs,
@@ -640,7 +694,10 @@ export const registerPlayerIpc = (): void => {
       });
       return { success: true };
     } catch (error) {
-      return fail(ErrorCode.UNKNOWN, error);
+      if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
+      const httpStatus = httpStatusFromError(error);
+      if (httpStatus === 401 && streamingServerId) invalidateStreamingSession(streamingServerId);
+      return { ...fail(classifyPlaybackError(error), error), httpStatus };
     }
   });
 
@@ -870,7 +927,7 @@ export const registerPlayerIpc = (): void => {
     async (_event, deviceId: string | null, pauseBeforeSwitch = false) => {
       try {
         cancelPendingReinit();
-        if (pauseBeforeSwitch) getPlayer().pauseImmediately();
+        if (pauseBeforeSwitch) pauseForDeviceSwitch(getPlayer());
         await getPlayer().setOutputDevice(deviceId ?? undefined);
         return { success: true };
       } catch (error) {
@@ -927,34 +984,21 @@ export const registerPlayerIpc = (): void => {
       const inst = getPlayer();
       switch (event.type) {
         case "Play":
-          void inst.play().catch(() => releasePowerBlocker());
+          playerControl.play();
           break;
         case "Pause":
           releasePowerBlocker();
-          inst.pause();
+          playerControl.pause();
           break;
         case "Stop":
           releasePowerBlocker();
           loadSeq++;
-          void streamingPlayback.stopStreamingPlayback();
-          cancelPreparedTrack();
-          setCurrentTransitionRange();
-          inst.stop();
+          playerControl.stop();
           break;
         case "Seek":
           if (event.positionMs != null) {
-            const seq = ++loadSeq;
-            const targetMs = event.positionMs;
-            sendToMain("player:event", { type: "seek", data: { position: targetMs } });
-            void inst.seek(toEnginePositionMs(targetMs) / 1000).then(() => {
-              if (seq !== loadSeq || inst !== getPlayer()) return;
-              streamingPlayback.onStreamingSeek(targetMs);
-              mediaService.setTimeline({
-                currentMs: targetMs,
-                totalMs: toMs(inst.getDuration()),
-                seeked: true,
-              });
-            });
+            loadSeq++;
+            sendToMain("player:event", { type: "seekTo", data: { position: event.positionMs } });
           }
           break;
         case "SetVolume":
@@ -1009,11 +1053,12 @@ export const registerPlayerIpc = (): void => {
       }
     } catch {}
   });
-  // 系统进入睡眠时暂停播放
+  // Pause native playback and sync renderer intent when entering system suspend.
   powerMonitor.on("suspend", () => {
     releasePowerBlocker();
     try {
       getPlayer().pause();
+      playerControl.pause();
       playerLog.info("系统进入睡眠，已暂停播放");
     } catch (error) {
       playerLog.warn("睡眠时暂停播放失败:", error);

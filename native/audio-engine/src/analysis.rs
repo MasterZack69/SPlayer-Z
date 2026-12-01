@@ -100,7 +100,7 @@ pub(crate) fn analyze(
         }
         *active = Some((generation, handle.clone()));
     }
-    let (mut reader, _cancel) = open_source(source, handle)?;
+    let (mut reader, _cancel, _) = open_source(source, handle)?;
     let info = reader.source_info().clone();
     let rate = info.sample_rate.max(0) as u32;
     ensure!(rate > 0 && info.channels > 0, "Audio stream has no samples");

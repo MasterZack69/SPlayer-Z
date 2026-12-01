@@ -14,10 +14,9 @@ pub use player::*;
 pub use scanner::*;
 pub use tags::*;
 
-/// anyhow::Error → napi::Error 统一转换。
+/// anyhow::Error -> napi::Error unified conversion.
 ///
-/// 经 `AudioEngineError::classify` 启发式分类，错误消息附带 `[CODE]` 前缀，
-/// JS 侧可解析 code 走分支（网络中断 vs 解码失败 vs 取消等）
+/// Classified via `AudioErrorKind::classify` and tagged with `[CODE]` so JS can branch on errors.
 trait IntoNapiResult<T> {
     fn into_napi(self) -> napi::Result<T>;
 }
@@ -25,8 +24,8 @@ trait IntoNapiResult<T> {
 impl<T> IntoNapiResult<T> for anyhow::Result<T> {
     fn into_napi(self) -> napi::Result<T> {
         self.map_err(|err| {
-            let classified = crate::error::AudioEngineError::classify(&err);
-            Error::from_reason(format!("[{}] {classified}", classified.code()))
+            let classified = crate::error::AudioErrorKind::classify(&err);
+            Error::from_reason(classified.napi_reason(format_args!("{err:#}")))
         })
     }
 }

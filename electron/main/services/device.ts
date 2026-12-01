@@ -87,10 +87,23 @@ const runReinit = (player: PlayerInstance, attempt: number): void => {
     });
 };
 
-/** 串行重建音频输出，合并重建期间到达的设备变化 / 输出流错误 */
+/**
+ * Pause native output immediately and synchronize pause intent to the renderer
+ * so an in-flight source recovery does not resume playback.
+ * @param player - Active native player switching output devices.
+ */
+export const pauseForDeviceSwitch = (player: PlayerInstance): void => {
+  player.pauseImmediately();
+  releasePowerBlocker();
+  sendToMain("player:event", { type: "pause" });
+};
+
+/**
+ * Serialize output device reinitialization while coalescing device-change and stream-error bursts.
+ * @param player - Player needing output reinitialization.
+ */
 export const requestReinit = (player: PlayerInstance): void => {
-  // 流错误触发的重建
-  if (pauseOnDeviceSwitch) player.pauseImmediately();
+  if (pauseOnDeviceSwitch) pauseForDeviceSwitch(player);
   if (reinitPromise !== null || retryTimer !== null) {
     pendingReinitPlayer = player;
     return;
@@ -101,7 +114,11 @@ export const requestReinit = (player: PlayerInstance): void => {
   }, REINIT_DELAY_MS);
 };
 
-/** 处理一次设备变化信号 */
+/**
+ * Handle a debounced device-change signal.
+ * @param notifyListChange - Whether to notify the renderer that the device list changed.
+ * @param defaultChanged - Whether the platform reported a default-device switch.
+ */
 const handleDeviceChange = (notifyListChange: boolean, defaultChanged: boolean): void => {
   const player = activePlayer;
   if (player === null) return;
@@ -138,10 +155,9 @@ const handleDeviceChange = (notifyListChange: boolean, defaultChanged: boolean):
     const shouldReinit = defaultSwitched && currentDefaultId !== null && selectedDevice === null;
     if (shouldReinit || (outputBroken && currentDefault !== null && selectedDevice === null)) {
       requestReinit(player);
-    }
-    // Linux 的 cpal PipeWire 后端默认设备名恒为哨兵值，上面判不出切换
-    if (defaultChanged && selectedDevice === null && pauseOnDeviceSwitch) {
-      player.pauseImmediately();
+    } else if (defaultChanged && selectedDevice === null && pauseOnDeviceSwitch) {
+      // PipeWire reports a constant sentinel name for the default sink, so honor its change notification directly.
+      pauseForDeviceSwitch(player);
     }
   } catch (error) {
     playerLog.warn("检查音频设备变化失败:", error);

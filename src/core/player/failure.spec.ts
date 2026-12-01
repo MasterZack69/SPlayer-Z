@@ -212,10 +212,10 @@ describe("单曲失败自动跳曲", () => {
       await handleEvent({ type: "ended" });
       expect(mocks.load).toHaveBeenCalledExactlyOnceWith(
         source,
-        expect.objectContaining({ meta: track, autoPlay: false }),
+        expect.objectContaining({ meta: track, autoPlay: true }),
       );
       expect(mocks.seek).not.toHaveBeenCalled();
-      expect(mocks.play).toHaveBeenCalledOnce();
+      expect(mocks.play).not.toHaveBeenCalled();
       expect(mocks.status.playIndex).toBe(0);
       expect(mocks.status.state).toBe("playing");
     },
@@ -412,6 +412,23 @@ describe("单曲失败自动跳曲", () => {
     await nextTrack();
     await vi.advanceTimersByTimeAsync(10000);
     expect(mocks.load).toHaveBeenCalledTimes(3);
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith("errors.PLAYBACK_FAILED");
+    expect(mocks.status.state).toBe("stopped");
+  });
+
+  it("caps consecutive auto-skips when tracks load without advancing audio position", async () => {
+    const { nextTrack } = await import("./index");
+    const { handleEvent } = await import("./events");
+    await nextTrack();
+    for (let generation = 1; generation <= 3; generation++) {
+      await handleEvent({
+        type: "sourceError",
+        data: { error: ErrorCode.FILE_DECODE_ERROR, position: 0, generation },
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(mocks.load).toHaveBeenCalledTimes(3);
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith("errors.PLAYBACK_FAILED");
     expect(mocks.status.state).toBe("stopped");
   });
 });

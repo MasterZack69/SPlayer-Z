@@ -10,13 +10,14 @@ import { setDeviceVolume } from "@/services/deviceVolume";
 import * as playStats from "./stats";
 import {
   applySavedVolumeForActiveDevice,
+  confirmPlaybackProgress,
+  deferTrackEnd,
   getActiveDeviceId,
   hasReachedSeekTarget,
   insertManyToQueue,
   invalidatePlaybackOperation,
   isSmartTransitionActive,
   isSeeking,
-  markSeek,
   nextTrack,
   pause,
   play,
@@ -25,19 +26,33 @@ import {
   recoverFromSourceFailure,
   refreshDevices,
   restartCurrentTrack,
+  seek,
   setRepeatMode,
   setShuffleMode,
+  shouldContinuePlayback,
+  stop,
   trySmartTransition,
 } from "./index";
 
-/** 防止 ended 事件重入 */
-let endedGuard = false;
+/** Active ending generation being settled; null marks CUE timeline completion. */
+let endingGeneration: number | null | undefined;
 
-/** Settle the completed track and follow the configured repeat mode. */
-const finishCurrentTrack = async (): Promise<void> => {
+/**
+ * Settle the completed track and follow the configured repeat mode, allowing
+ * a new generation's completion even before the previous transition settles.
+ * @param generation - Native playback generation that emitted completion.
+ */
+const finishCurrentTrack = async (generation?: number): Promise<void> => {
   const status = useStatusStore();
-  if (endedGuard) return;
-  endedGuard = true;
+  if (!shouldContinuePlayback()) return;
+  if (
+    endingGeneration !== undefined &&
+    (generation === undefined || endingGeneration === generation)
+  ) {
+    return;
+  }
+  const round = generation ?? null;
+  endingGeneration = round;
   try {
     const stopByTimer = autoClose.onTrackEnded();
     const repeatOne = status.repeatMode === "one";
@@ -51,7 +66,7 @@ const finishCurrentTrack = async (): Promise<void> => {
       await nextTrack(true, "automatic");
     }
   } finally {
-    endedGuard = false;
+    if (endingGeneration === round) endingGeneration = undefined;
   }
 };
 
@@ -65,8 +80,9 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
     case "status":
       // 歌曲加载中或 loading 事件不更新 UI，保持当前封面/进度/播放状态平滑过渡
       if (event.data.state === "loading" || status.trackLoading) break;
-      /** 失败路径已置为空闲时，迟到的停止通知不能取消待执行的自动跳曲 */
+      /** Keep pending auto-skip alive when a terminal failure already stopped playback. */
       if (
+        !event.terminal &&
         (event.data.state === "idle" || event.data.state === "stopped") &&
         status.state !== "idle" &&
         status.state !== "stopped"
@@ -94,9 +110,16 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       playback.setDuration(event.data.duration);
       playback.setPlaying(event.data.state === "playing");
       break;
-    case "seek":
-      markSeek(event.data.position);
+    case "seekTo": {
+      const { position, requestId } = event.data;
+      let success = false;
+      try {
+        success = await seek(position);
+      } finally {
+        if (requestId) window.api.player.respondSeek(requestId, success);
+      }
       break;
+    }
     case "transition":
       status.transitioning = event.data.active;
       if (event.data.active) console.info("[player:transition] 实际淡化开始");
@@ -109,6 +132,7 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       if (status.trackLoading) break;
       // seek 后丢弃旧位置，直到后端推送的位置到达 seek 目标附近
       if (!hasReachedSeekTarget(event.data.position)) break;
+      confirmPlaybackProgress(event.data.position, status.position);
       const adjusted = playback.setCurrentTime(event.data.position);
       status.position = adjusted;
       if (event.data.duration > 0) {
@@ -133,13 +157,12 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       playback.setFftFrame(event.data.ldata, event.data.rdata);
       break;
     case "ended": {
-      if (isSmartTransitionActive()) break;
-      await finishCurrentTrack();
+      if (status.trackLoading) deferTrackEnd(event.generation);
+      else if (!isSmartTransitionActive()) await finishCurrentTrack(event.generation);
       break;
     }
     case "sourceError":
-      // 音源失效（网络中断 / URL 过期）
-      await recoverFromSourceFailure();
+      await recoverFromSourceFailure(event.data);
       break;
     case "play":
       await play();
@@ -149,6 +172,9 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       break;
     case "pause":
       await pause();
+      break;
+    case "stop":
+      await stop();
       break;
     case "next":
       await nextTrack();
