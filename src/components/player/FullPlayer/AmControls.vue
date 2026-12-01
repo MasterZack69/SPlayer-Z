@@ -81,7 +81,7 @@ const setVolume = (value: number): void => {
                 <IconSpExplicit
                   v-if="track?.explicit && !settings.preset.hideExplicitTag"
                   :aria-label="t('songList.explicitTagLabel')"
-                  class="inline-block align-[-0.12em] ml-1 size-[0.85em] text-cover/70"
+                  class="shrink-0 ml-1 size-[0.85em] translate-y-[0.05em] text-cover/70"
                 />
               </SMarquee>
             </button>
@@ -247,10 +247,7 @@ const setVolume = (value: number): void => {
         :aria-label="t('settings.hotkeys.actions.cycleRepeat')"
         @click="player.cycleRepeatMode()"
       >
-        <IconSpAmRepeatOne
-          v-if="status.repeatMode === 'one'"
-          class="size-[clamp(24px,4vh,48px)]"
-        />
+        <IconSpAmRepeatOne v-if="status.repeatMode === 'one'" class="size-[clamp(24px,4vh,48px)]" />
         <IconSpAmRepeatActive v-else class="size-[clamp(24px,4vh,48px)]" />
       </SButton>
     </div>
