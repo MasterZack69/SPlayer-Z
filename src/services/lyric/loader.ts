@@ -3,7 +3,7 @@ import type { LyricData, LyricFormat, LyricInput } from "@shared/types/lyrics";
 import { useMediaStore } from "@/stores/media";
 import { useSettingsStore } from "@/stores/settings";
 import { DEFAULT_LYRIC_FORMAT_ORDER } from "@/types/settings";
-import { embeddedLyricFromDetail, resolveStreamingLyric } from "./resolve";
+import { embeddedLyricFromDetail, resolveLocalRepoLyric, resolveStreamingLyric } from "./resolve";
 import { consumePreloadedLyric } from "./preload";
 
 let currentToken = 0;
@@ -73,8 +73,8 @@ export const beginLoad = (): number => {
 };
 
 /**
- * Load sidecar files, embedded lyrics, or lyrics from the configured media server
- * @param detail - 当前歌曲详情
+ * Load local lyric library matches, media-server lyrics, sidecar files, or embedded lyrics.
+ * @param detail - Track details with sidecars and embedded lyrics.
  */
 export const loadForTrack = async (detail: TrackDetail | null): Promise<void> => {
   const token = beginLoad();
@@ -85,10 +85,20 @@ export const loadForTrack = async (detail: TrackDetail | null): Promise<void> =>
     return;
   }
   try {
+    const preloaded = await consumePreloadedLyric(track);
+    if (token !== currentToken) return;
+    if (preloaded.hit) {
+      commit(token, preloaded.lyric.source, preloaded.lyric.input);
+      return;
+    }
+    const repoHit = await resolveLocalRepoLyric(track, () => token === currentToken);
+    if (token !== currentToken) return;
+    if (repoHit) {
+      commit(token, repoHit.source, repoHit.input);
+      return;
+    }
     if (track.source === "streaming") {
-      const preloaded = await consumePreloadedLyric(track);
-      if (token !== currentToken) return;
-      const resolved = preloaded.hit ? preloaded.lyric : await resolveStreamingLyric(track);
+      const resolved = await resolveStreamingLyric(track);
       if (token !== currentToken) return;
       if (resolved) {
         commit(token, resolved.source, resolved.input);
@@ -105,11 +115,16 @@ export const loadForTrack = async (detail: TrackDetail | null): Promise<void> =>
   }
 };
 
-/** 仅监听仍受支持的本地歌词设置 */
+/** Watch lyric display and local lyric library preferences and reload current lyrics. */
 export const watchLyricPreference = (): void => {
   const settings = useSettingsStore();
   watch(
-    () => [settings.lyric.lyricFormatOrder.join(","), settings.lyric.detectBackgroundLyrics],
+    () => [
+      settings.lyric.lyricFormatOrder.join(","),
+      settings.lyric.detectBackgroundLyrics,
+      settings.system?.localLyric?.enableLocalLyricOverride ?? false,
+      (settings.system?.localLyric?.repoDirs ?? []).join(","),
+    ],
     () => {
       void loadForTrack(useMediaStore().detail);
     },

@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
       transitionMode: "crossfade",
       transitionPreference: "standard",
     },
-    system: {},
+    system: {
+      localLyric: { enableLocalLyricOverride: false, repoDirs: [] as string[] },
+    },
     lyric: {
       lyricFormatOrder: [],
     },

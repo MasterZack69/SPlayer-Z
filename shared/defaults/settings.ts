@@ -40,6 +40,10 @@ export const defaultSystemConfig: SystemConfig = {
   streaming: {
     enabled: true,
   },
+  localLyric: {
+    enableLocalLyricOverride: false,
+    repoDirs: [],
+  },
   system: {
     rememberWindowState: true,
     borderlessWindow: true,

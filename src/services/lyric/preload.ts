@@ -30,7 +30,12 @@ const buildTrackKey = (track: Track): string =>
 const buildContextKey = (): string => {
   const settings = useSettingsStore();
   const streaming = useStreamingStore();
-  return JSON.stringify([settings.lyric.lyricFormatOrder, streaming.activeServerId ?? ""]);
+  return JSON.stringify([
+    settings.lyric.lyricFormatOrder,
+    streaming.activeServerId ?? "",
+    settings.system?.localLyric?.enableLocalLyricOverride ?? false,
+    settings.system?.localLyric?.repoDirs ?? [],
+  ]);
 };
 
 /** 清空下一首歌词预载结果 */
@@ -44,7 +49,10 @@ export const invalidatePreloadedLyric = (): void => {
  * @param track - 候选歌曲
  */
 export const preloadLyricForTrack = (track: Track): void => {
-  if (track.source === "local") {
+  if (
+    track.source === "local" &&
+    !useSettingsStore().system?.localLyric?.enableLocalLyricOverride
+  ) {
     invalidatePreloadedLyric();
     return;
   }

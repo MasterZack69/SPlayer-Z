@@ -96,6 +96,14 @@ export interface WindowStates {
   main: MainWindowState;
 }
 
+/** Local lyric repository configuration. */
+export interface LocalLyricSettings {
+  /** Whether matches from the local lyric library override other sources. */
+  enableLocalLyricOverride: boolean;
+  /** Ordered list of directories scanned recursively for lyric files. */
+  repoDirs: string[];
+}
+
 /** 后端配置汇总 */
 export interface SystemConfig {
   /** 播放器配置 */
@@ -108,6 +116,8 @@ export interface SystemConfig {
   cache: CacheSettings;
   /** 流媒体总开关 */
   streaming: StreamingSettings;
+  /** Local lyric library settings. */
+  localLyric: LocalLyricSettings;
   /** 系统配置 */
   system: {
     /** 记忆窗口状态 */

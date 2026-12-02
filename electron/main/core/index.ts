@@ -16,6 +16,7 @@ import {
   captureOrpheusUrl,
 } from "@main/services/orpheus";
 import { extractAudioFiles, captureAudioFiles } from "@main/services/externalFile";
+import { closeLocalLyricRepos } from "@main/services/localLyricRepo";
 
 /**
  * Configure Chromium memory limits without discarding user-supplied feature switches
@@ -113,6 +114,7 @@ export const initApp = (): void => {
   /** Release resources before exiting. */
   app.on("before-quit", () => {
     coreLog.info("Application exiting; releasing resources.");
+    closeLocalLyricRepos();
     releasePowerBlocker();
     shutdownMedia();
     closeDatabase();

@@ -12,6 +12,7 @@ import { registerStatsIpc } from "./stats";
 import { registerPlaylistIpc } from "./playlist";
 import { registerOpenccIpc } from "./opencc";
 import { registerAnalysisIpc } from "./analysis";
+import { registerLyricsIpc } from "./lyrics";
 
 /**
  * 注册所有 IPC 处理
@@ -32,4 +33,5 @@ export const registerIpcHandlers = (onStartupComplete: () => void): void => {
   registerCacheIpc();
   registerStatsIpc();
   registerAnalysisIpc();
+  registerLyricsIpc();
 };

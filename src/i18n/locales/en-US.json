@@ -558,6 +558,7 @@
       "playbackTransition": "Playback Transition",
       "audioSource": "Audio Source",
       "lyricContent": "Lyric Content",
+      "lyricExtensions": "Lyric Extensions",
       "lyricExclude": "Metadata Stripping",
       "lyricGeneral": "Content & Style",
       "lyricDisplay": "Display Effects",
@@ -740,7 +741,20 @@
     "lyricFormatOrder": {
       "label": "Lyric Format Priority",
       "description": "Customize lyric format priority",
-      "hint": "Picks the highest-ranked when multiple formats are available — e.g. multiple external lyric files, or TTML upgrade"
+      "hint": "Picks the highest-ranked when multiple formats are available — e.g. sidecar files or the local lyric library"
+    },
+    "enableLocalLyricOverride": {
+      "label": "Local Lyric Library",
+      "description": "Use your local lyric library as the primary lyric source when matched"
+    },
+    "localLyricRepoDirs": {
+      "label": "Local Lyric Folders",
+      "description": "Scan folders recursively for .ttml, .lrc, .lys, .ass, and .srt files, matched by metadata, filename, or numeric song ID",
+      "button": "Manage",
+      "choose": "Add Folder",
+      "clear": "Remove",
+      "unset": "No folder added",
+      "hint": "Priority follows the list order from top to bottom. Matched files take priority over sidecars, embedded tags, and media-server lyrics."
     },
     "autoGenerateWordByWord": {
       "label": "Auto-generate Word Effect",

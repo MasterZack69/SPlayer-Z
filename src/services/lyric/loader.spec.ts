@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   },
   settings: {
     lyric: { lyricFormatOrder: ["ttml", "lrc"] },
-    system: { localLyric: { enableLocalTTMLOverride: false, repoDir: "/lyrics" } },
+    system: { localLyric: { enableLocalLyricOverride: false, repoDirs: ["/lyrics"] } },
   },
   repo: vi.fn(),
   server: vi.fn(),
@@ -37,13 +37,13 @@ const detail = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.media.track = local;
-  mocks.settings.system.localLyric.enableLocalTTMLOverride = false;
+  mocks.settings.system.localLyric.enableLocalLyricOverride = false;
   mocks.preloaded.mockResolvedValue({ hit: false });
   Object.assign(window, {
     api: {
       player: { readLyricFile: mocks.read },
       lyrics: {
-        matchLocalTTML: mocks.repo,
+        matchLocalLyric: mocks.repo,
         matchById: mocks.online,
         matchByQuery: mocks.online,
         fetchTTMLOverlay: mocks.online,
@@ -94,21 +94,31 @@ describe("本地及自托管歌词加载", () => {
     );
     expect(mocks.online).not.toHaveBeenCalled();
   });
-  it("loads TTML sidecar files without consulting a library", async () => {
-    mocks.settings.system.localLyric.enableLocalTTMLOverride = true;
+  it("prefers local lyric library over sidecar files when enabled and falls back when unmatched", async () => {
+    mocks.settings.system.localLyric.enableLocalLyricOverride = true;
     const ttml =
-      '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s">Local lyrics</p></div></body></tt>';
-    mocks.read.mockResolvedValue({ success: true, data: ttml });
+      '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s">Repo</p></div></body></tt>';
+    mocks.repo.mockResolvedValueOnce({ ok: true, data: ttml });
     await loadForTrack({
       ...detail,
-      externalLyrics: [{ path: "/music/song.ttml", format: "ttml" }],
+      externalLyrics: [{ path: "/music/song.lrc", format: "lrc" }],
     });
     expect(mocks.media.setLyric).toHaveBeenLastCalledWith(
       { source: "external", format: "ttml" },
       { content: ttml },
     );
-    expect(mocks.repo).not.toHaveBeenCalled();
-    expect(mocks.server).not.toHaveBeenCalled();
+    expect(mocks.read).not.toHaveBeenCalled();
+
+    mocks.repo.mockResolvedValueOnce({ ok: true, data: null });
+    mocks.read.mockResolvedValueOnce({ success: true, data: "[00:01.00]Sidecar" });
+    await loadForTrack({
+      ...detail,
+      externalLyrics: [{ path: "/music/song.lrc", format: "lrc" }],
+    });
+    expect(mocks.media.setLyric).toHaveBeenLastCalledWith(
+      { source: "external", format: "lrc" },
+      { content: "[00:01.00]Sidecar" },
+    );
   });
   it("preserves embedded TTML support", async () => {
     const ttml =

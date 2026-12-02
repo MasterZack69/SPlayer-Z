@@ -558,6 +558,7 @@
       "playbackTransition": "播放过渡",
       "audioSource": "播放音源",
       "lyricContent": "歌词内容",
+      "lyricExtensions": "歌词扩展",
       "lyricExclude": "歌词排除",
       "lyricGeneral": "内容样式",
       "lyricDisplay": "显示效果",
@@ -740,7 +741,20 @@
     "lyricFormatOrder": {
       "label": "歌词格式优先级",
       "description": "自定义歌词格式优先级",
-      "hint": "存在多个可用格式时按此顺序选择，例如本地多个外挂歌词、在线 TTML 升级等场景"
+      "hint": "存在多个可用格式时按此顺序选择，例如本地旁挂歌词或本地歌词库"
+    },
+    "enableLocalLyricOverride": {
+      "label": "启用本地歌词库",
+      "description": "命中本地歌词库中的歌词时优先使用本地版本"
+    },
+    "localLyricRepoDirs": {
+      "label": "本地歌词目录",
+      "description": "递归扫描目录中的 .ttml、.lrc、.lys、.ass、.srt 歌词文件，按元信息、文件名或歌曲 ID 匹配",
+      "button": "管理",
+      "choose": "添加目录",
+      "clear": "移除",
+      "unset": "尚未添加目录",
+      "hint": "从上到下依次优先。命中时优先于旁挂歌词、内嵌歌词与媒体服务器歌词。"
     },
     "autoGenerateWordByWord": {
       "label": "自动生成逐字效果",

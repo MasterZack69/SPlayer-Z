@@ -4,7 +4,7 @@
 
 Now Playing uses **AMLL** for lyric playback. There is no second engine or engine switcher. Line-synchronized lyrics and supported word-timed formats use the same rendering path.
 
-Lyrics come from local sidecar files, embedded audio metadata, or the configured media server. The client does not search public music platforms or an online TTML database for a match. A media server can supply its own lyrics; that is distinct from public lyric lookup.
+Lyrics come from local sidecar files, the optional local lyric library, embedded audio metadata, or the configured media server. The client does not search public music platforms or an online TTML database for a match. A media server can supply its own lyrics; that is distinct from public lyric lookup.
 
 ## Player bar and estimated timing
 
@@ -16,11 +16,15 @@ Lyrics come from local sidecar files, embedded audio metadata, or the configured
 
 Choose **Export image** in the Copy Lyrics dialog to select a save location and filename. The save dialog opens in Downloads by default; canceling it does not save a file.
 
-## Local files and TTML
+## Local files, local lyric library, and TTML
 
-Keep a sidecar lyric file with its matching audio file, using the same base filename, for example `Song.flac` and `Song.lrc` or `Song.ttml`. The local loader chooses a recognized sidecar according to the lyric-format priority, then falls back to embedded lyrics if necessary.
+Keep a sidecar lyric file with its matching audio file, using the same base filename, for example `Song.flac` and `Song.lrc` or `Song.ttml`. When the local lyric library is disabled (default), the local loader chooses a recognized sidecar according to the lyric-format priority, then falls back to embedded lyrics if necessary.
 
-TTML support remains available. The separate metadata-matched **local TTML library** feature and folder setting have been removed; there is no need to configure a second lyric-library directory.
+If you maintain separate lyric files across folders, enable **Settings → Lyrics → Lyric Extensions → Local Lyric Library** (Beta) and add one or more folders:
+
+- Configured directories are scanned recursively for `.ttml`, `.lrc`, `.lys`, `.ass`, and `.srt` files and watched for changes.
+- Tracks match by `<amll:meta>` metadata (`musicName`, `artists`, platform IDs), LRC/LyS `[ti:]` / `[ar:]` headers, numeric song ID filenames (`songID.ext` or `prefix.songID.ext`), or `Title` / `Artist - Title` filenames for untagged files.
+- Ties follow artist match quality first, then **Lyric Format Priority**, then folder order from top to bottom. Matched library files take priority over sidecars, embedded lyrics, and media-server lyrics.
 
 Supported format identifiers and their default priority are defined in `shared/types/lyrics.ts`: TTML, LYS, QRC, KRC, YRC, LRC, ASS, and SRT. Actual display depends on valid timing and the supplied file contents.
 

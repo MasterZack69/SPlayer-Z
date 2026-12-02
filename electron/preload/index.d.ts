@@ -11,6 +11,7 @@ import { StatsApi } from "@shared/types/stats";
 import { PlaylistApi } from "@shared/types/playlist";
 import { OpenccApi } from "@shared/types/opencc";
 import { AnalysisApi } from "@shared/types/analysis";
+import { LyricsApi } from "@shared/types/lyrics";
 
 declare global {
   interface Window {
@@ -71,6 +72,7 @@ declare global {
       stats: StatsApi;
       hotkey: HotkeyApi;
       streaming: StreamingApi;
+      lyrics: LyricsApi;
     };
   }
 }

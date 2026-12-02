@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   clear: vi.fn(),
   replaceAll: vi.fn(),
   refresh: vi.fn(),
+  pruneLyrics: vi.fn(),
 }));
 vi.mock("electron", () => ({
   dialog: {},
@@ -22,6 +23,9 @@ vi.mock("@main/services/media", () => ({}));
 vi.mock("@main/services/engine", () => ({}));
 vi.mock("@main/window", () => ({}));
 vi.mock("@main/services/orpheus", () => ({}));
+vi.mock("@main/services/localLyricRepo", () => ({
+  pruneLocalLyricRepos: mocks.pruneLyrics,
+}));
 import { registerConfigIpc } from "./config";
 
 describe("screen-awake configuration side effects", () => {
@@ -41,5 +45,17 @@ describe("screen-awake configuration side effects", () => {
     expect(mocks[method].mock.invocationCallOrder[0]).toBeLessThan(
       mocks.refresh.mock.invocationCallOrder[0],
     );
+  });
+
+  it("prunes local lyric repository watchers when lyric directories or reset state changes", () => {
+    mocks.handlers.get("config:set")!(null, "localLyric.repoDirs", ["/lyrics"]);
+    mocks.handlers.get("config:set")!(null, "localLyric.enableLocalLyricOverride", true);
+    mocks.handlers.get("config:set")!(null, "localLyric", {
+      enableLocalLyricOverride: false,
+      repoDirs: [],
+    });
+    mocks.handlers.get("config:reset")!();
+    mocks.handlers.get("config:replaceAll")!(null, {});
+    expect(mocks.pruneLyrics).toHaveBeenCalledTimes(5);
   });
 });

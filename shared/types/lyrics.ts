@@ -1,4 +1,5 @@
 import type { Platform } from "./platform";
+import type { Track } from "./player";
 import type {
   LyricFormat,
   LyricInput,
@@ -63,3 +64,22 @@ export type LyricMatchResponse =
 
 /** TTML 抓取 IPC 响应 */
 export type LyricTTMLResponse = { ok: true; data: string | null } | { ok: false; error: string };
+
+/** Local lyric repository IPC response. */
+export type LyricTextResponse = { ok: true; data: string | null } | { ok: false; error: string };
+
+/** Lyric IPC bridge exposed to the renderer process. */
+export interface LyricsApi {
+  /**
+   * Match a track against configured local lyric directories.
+   * @param track - Track metadata used for matching.
+   * @param order - Preferred lyric format order.
+   * @returns IPC response carrying raw lyric text or null.
+   */
+  matchLocalLyric: (track: Track, order: readonly LyricFormat[]) => Promise<LyricTextResponse>;
+  /**
+   * Open a directory dialog to pick a local lyric folder.
+   * @returns Selected folder path or null when canceled.
+   */
+  pickLyricRepoDir: () => Promise<string | null>;
+}

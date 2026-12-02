@@ -47,6 +47,46 @@ export const isBetterFormat = (
   return candRank < currRank;
 };
 
+/** Build a structured-clone-safe track snapshot for main-process matching. */
+const toPlainTrack = (track: Track): Track => ({
+  id: track.id,
+  extId: track.extId,
+  source: track.source,
+  serverId: track.serverId,
+  originalId: track.originalId,
+  title: track.title,
+  artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
+  album: track.album ? { id: track.album.id, name: track.album.name } : undefined,
+  duration: track.duration,
+  path: track.path,
+});
+
+/**
+ * Match lyrics for a track from configured local lyric directories.
+ * @param track - Track metadata used for matching.
+ * @param shouldContinue - Callback checked before accepting async results.
+ * @returns Matched external lyric or null when disabled or unmatched.
+ */
+export const resolveLocalRepoLyric = async (
+  track: Track,
+  shouldContinue: () => boolean = () => true,
+): Promise<ResolvedLyric | null> => {
+  const settings = useSettingsStore();
+  if (!settings.system?.localLyric?.enableLocalLyricOverride) return null;
+  const order = settings.lyric?.lyricFormatOrder ?? DEFAULT_LYRIC_FORMAT_ORDER;
+  try {
+    const resp = await window.api.lyrics.matchLocalLyric(toPlainTrack(track), [...order]);
+    if (!resp.ok || !resp.data?.trim() || !shouldContinue()) return null;
+    return {
+      source: { source: "external", format: detectFormat(resp.data) },
+      input: { content: resp.data },
+    };
+  } catch (err) {
+    console.warn("[localLyric] matchLocalLyric failed:", err);
+    return null;
+  }
+};
+
 /**
  * 仅从曲目所属的自托管服务器读取歌词
  * @param track - 服务器曲目
@@ -74,16 +114,19 @@ export const resolveStreamingByPreference = async (
 };
 
 /**
- * 为自托管曲目预载歌词，本地曲目在音频加载后读取标签
- * @param track - 下一首歌曲
- * @param shouldContinue - 响应是否仍然有效
- * @returns Lyrics from the configured media server, or null
+ * Preload local lyric library overrides first, then configured media-server lyrics.
+ * @param track - Next track candidate.
+ * @param shouldContinue - Validity predicate checked after each async step.
+ * @returns Resolved lyric from local lyric library or media server, or null.
  */
 export const resolveLyricForPreload = async (
   track: Track,
   shouldContinue: () => boolean,
 ): Promise<ResolvedLyric | null> => {
-  if (track.source !== "streaming") return null;
+  if (track.source !== "local" && track.source !== "streaming") return null;
+  const repoLyric = await resolveLocalRepoLyric(track, shouldContinue);
+  if (repoLyric) return repoLyric;
+  if (!shouldContinue() || track.source !== "streaming") return null;
   return resolveStreamingByPreference(track, shouldContinue);
 };
 

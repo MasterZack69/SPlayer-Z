@@ -16,6 +16,7 @@ import type {
   PlaylistUpdateInput,
 } from "@shared/types/playlist";
 import type { CjkTransformMode } from "@shared/types/opencc";
+import type { LyricFormat, LyricTextResponse } from "@shared/types/lyrics";
 
 /** 订阅主进程推送的事件 */
 const subscribe = <T>(channel: string, callback: (data: T) => void): (() => void) => {
@@ -509,6 +510,11 @@ const api = {
       subscribe<HotkeyActionId>("hotkey:trigger", callback),
     onConflicts: (callback: (conflicts: HotkeyConflict[]) => void) =>
       subscribe<HotkeyConflict[]>("hotkey:conflicts", callback),
+  },
+  lyrics: {
+    matchLocalLyric: (track: Track, order: readonly LyricFormat[]): Promise<LyricTextResponse> =>
+      ipcRenderer.invoke("lyrics:matchLocalLyric", track, order),
+    pickLyricRepoDir: (): Promise<string | null> => ipcRenderer.invoke("lyrics:pickLyricRepoDir"),
   },
 };
 

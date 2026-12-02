@@ -14,6 +14,7 @@ import {
 import { applyMainWindowZoom } from "@main/window";
 
 import { setOrpheusProtocolRegistered } from "@main/services/orpheus";
+import { pruneLocalLyricRepos } from "@main/services/localLyricRepo";
 
 /**
  * Apply integration and playback changes after saving configuration.
@@ -46,6 +47,11 @@ const applyConfigChange = (keyPath: string, value: unknown): void => {
     case "system.uiZoom":
       applyMainWindowZoom();
       break;
+    case "localLyric":
+    case "localLyric.repoDirs":
+    case "localLyric.enableLocalLyricOverride":
+      pruneLocalLyricRepos();
+      break;
   }
 };
 
@@ -60,12 +66,14 @@ export const registerConfigIpc = (): void => {
   ipcMain.handle("config:reset", () => {
     store.clear();
     refreshPowerBlocker();
+    pruneLocalLyricRepos();
   });
 
   /** 替换整盘配置 */
   ipcMain.handle("config:replaceAll", (_event, payload: unknown) => {
     store.replaceAll(payload);
     refreshPowerBlocker();
+    pruneLocalLyricRepos();
   });
 
   /** 备份 */

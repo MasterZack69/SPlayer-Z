@@ -305,6 +305,8 @@ export const installNextTrackPreloadWatchers = (): void => {
       queue.queue.value,
       streaming.activeServerId,
       settings.lyric.lyricFormatOrder.join(","),
+      settings.system?.localLyric?.enableLocalLyricOverride ?? false,
+      (settings.system?.localLyric?.repoDirs ?? []).join(","),
     ],
     scheduleNextTrackPreload,
     { flush: "post" },

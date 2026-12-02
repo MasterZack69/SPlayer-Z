@@ -7,16 +7,40 @@ export interface Migration {
   migrate: (data: SystemConfig) => void;
 }
 
+interface LegacyLocalLyricConfig {
+  repoDir?: string;
+  repoDirs?: string[];
+  enableLocalTTMLOverride?: boolean;
+  enableLocalLyricOverride?: boolean;
+}
+
 /**
  * 迁移列表，按 version 递增排列
  * 新增字段已由 deepMerge 自动补全，此处仅用于字段重命名、数据转换等
  */
 export const migrations: Migration[] = [
-  // 示例：
-  // {
-  //   version: 1,
-  //   migrate: (data) => {
-  //     // 重命名字段、转换数据格式等
-  //   },
-  // },
+  {
+    version: 1,
+    migrate: (data) => {
+      const legacy = data.localLyric as LegacyLocalLyricConfig | undefined;
+      if (!legacy) return;
+      if ("repoDir" in legacy) {
+        if (
+          typeof legacy.repoDir === "string" &&
+          legacy.repoDir.trim() &&
+          !legacy.repoDirs?.length
+        ) {
+          legacy.repoDirs = [legacy.repoDir];
+        }
+        delete legacy.repoDir;
+      }
+      if ("enableLocalTTMLOverride" in legacy) {
+        if (typeof legacy.enableLocalTTMLOverride === "boolean") {
+          legacy.enableLocalLyricOverride =
+            legacy.enableLocalLyricOverride || legacy.enableLocalTTMLOverride;
+        }
+        delete legacy.enableLocalTTMLOverride;
+      }
+    },
+  },
 ];

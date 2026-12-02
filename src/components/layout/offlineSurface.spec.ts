@@ -61,11 +61,15 @@ describe("离线应用功能边界", () => {
       "streamingPlayback.onStreamingPosition",
     );
   });
-  it("removes local TTML library IPC and settings but preserves TTML files", () => {
-    expect(existsSync("electron/main/ipc/lyrics.ts")).toBe(false);
-    expect(existsSync("electron/main/services/localLyricRepo.ts")).toBe(false);
-    expect(source("src/settings/categories/lyric.ts")).not.toContain("enableLocalTTMLOverride");
-    expect(source("electron/preload/index.ts")).not.toContain("lyrics:matchLocalTTML");
+  it("keeps the multi-format local lyric library offline without restoring online TTML lookup", () => {
+    expect(existsSync("electron/main/ipc/lyrics.ts")).toBe(true);
+    expect(existsSync("electron/main/services/localLyricRepo.ts")).toBe(true);
+    expect(source("src/settings/categories/lyric.ts")).toContain("enableLocalLyricOverride");
+    expect(source("electron/preload/index.ts")).toContain("lyrics:matchLocalLyric");
+    for (const removed of ["matchById", "matchByQuery", "fetchTTMLOverlay", "searchTTML"]) {
+      expect(source("electron/main/ipc/lyrics.ts")).not.toContain(removed);
+      expect(source("electron/preload/index.ts")).not.toContain(removed);
+    }
     expect(source("native/audio-engine/src/metadata/lyrics.rs")).toContain('"ttml"');
     expect(source("src/components/modals/TagEditorDialog.vue")).not.toContain("matchById");
   });

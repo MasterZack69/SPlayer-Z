@@ -2,6 +2,7 @@ import type { SettingCategory } from "@/types/settings-schema";
 import { useSettingsStore } from "@/stores/settings";
 import LyricFormatOrderConfig from "@/components/settings/custom/LyricFormatOrderConfig.vue";
 import ExcludeLyricsConfig from "@/components/settings/custom/ExcludeLyricsConfig.vue";
+import LocalLyricRepoConfig from "@/components/settings/custom/LocalLyricRepoConfig.vue";
 import IconLucideMic2 from "~icons/lucide/mic-2";
 
 const lyricCategory: SettingCategory = {
@@ -54,6 +55,26 @@ const lyricCategory: SettingCategory = {
             { value: "t2jp", labelKey: "settings.cjkTransform.t2jp" },
           ],
           defaultValue: "none",
+        },
+      ],
+    },
+    {
+      id: "lyricExtensions",
+      items: [
+        {
+          key: "enableLocalLyricOverride",
+          type: "switch",
+          tag: { text: "Beta" },
+          binding: { store: "settings", path: "system.localLyric.enableLocalLyricOverride" },
+          defaultValue: false,
+          children: [
+            {
+              key: "localLyricRepoDirs",
+              type: "custom",
+              component: LocalLyricRepoConfig,
+              binding: { store: "settings", path: "system.localLyric.repoDirs" },
+            },
+          ],
         },
       ],
     },
