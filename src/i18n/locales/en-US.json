@@ -1480,7 +1480,6 @@
       "limited": "Limited"
     },
     "contentReaches": "Content reaches about {frequency}. Nothing points to a lossy or upsampled source.",
-    "checksumMatch": "The decoded audio matches the stored FLAC checksum.",
     "wrongExtension": "The filename ends in .{extension}, but the audio codec is {codec}.",
     "verdicts": {
       "damaged": "Damaged",

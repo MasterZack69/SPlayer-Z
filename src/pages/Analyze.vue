@@ -259,7 +259,6 @@ onBeforeUnmount(() => {
                   })
                 }}
               </p>
-              <p v-if="result.checksumVerified">{{ t("analysis.checksumMatch") }}</p>
             </div>
             <div class="verdict-evidence">
               <span v-if="result.verdict !== 'damaged' && result.cutoffHz">
