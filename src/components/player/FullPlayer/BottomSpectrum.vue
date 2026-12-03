@@ -67,21 +67,25 @@ const resizeCanvas = (): void => {
 /** 绘制频谱 */
 const draw = (): void => {
   const canvas = canvasRef.value;
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) {
+    if (!status.isPlaying) pause();
+    return;
+  }
 
-  // 检测新帧推送
-  const data = getFftFrame();
-  if (data !== lastRef) {
-    lastRef = data;
-    prev[0].set(curr[0]);
-    prev[1].set(curr[1]);
-    for (let i = 0; i < FFT_SIZE; i++) {
-      curr[0][i] = data[0][i] ?? 0;
-      curr[1][i] = data[1][i] ?? 0;
+  // Skip reading new FFT frames during pause falloff so interpolation targets 0 cleanly.
+  if (status.isPlaying) {
+    const data = getFftFrame();
+    if (data !== lastRef) {
+      lastRef = data;
+      prev[0].set(curr[0]);
+      prev[1].set(curr[1]);
+      for (let i = 0; i < FFT_SIZE; i++) {
+        curr[0][i] = data[0][i] ?? 0;
+        curr[1][i] = data[1][i] ?? 0;
+      }
+      lastUpdate = performance.now();
     }
-    lastUpdate = performance.now();
   }
 
   // 时间插值：在 prev → curr 之间按时间平滑过渡，消除 20Hz stair-step
@@ -93,7 +97,7 @@ const draw = (): void => {
   // 处理双声道
   for (let c = 0; c < 2; c++) {
     for (let i = 0; i < FFT_SIZE; i++) {
-      const target = prev[c][i] + (curr[c][i] - prev[c][i]) * t;
+      const target = status.isPlaying ? prev[c][i] + (curr[c][i] - prev[c][i]) * t : 0;
       if (target > display[c][i]) {
         display[c][i] = display[c][i] + (target - display[c][i]) * ATTACK;
       } else {
@@ -121,11 +125,19 @@ const draw = (): void => {
   const slotWidth = barWidth + BAR_GAP;
   // 能放下的 bar 数；不再限制 ≤ usableLen，允许过采样（多个相邻 bar 共用一个 bin 的均值）
   const numBars = Math.floor(cssWidth / slotWidth);
-  if (numBars === 0) return;
+  if (numBars === 0) {
+    if (!status.isPlaying) {
+      display[0].fill(0);
+      display[1].fill(0);
+      pause();
+    }
+    return;
+  }
 
   ctx.clearRect(0, 0, cssWidth, cssHeight);
   ctx.fillStyle = getComputedStyle(canvas).color;
 
+  let hasVisibleBar = false;
   for (let i = 0; i < numBars; i++) {
     // 每个 bar 覆盖一段 bin，再扩 1 个邻居做空间平滑，避免相邻 bin 方差导致的悬崖
     const startBin = Math.floor(i * (usableLen / numBars));
@@ -138,11 +150,19 @@ const draw = (): void => {
 
     const barHeight = v * cssHeight;
     if (barHeight <= 0.5) continue;
+    hasVisibleBar = true;
     const y = cssHeight - barHeight;
     const x = i * slotWidth;
     ctx.beginPath();
     ctx.roundRect(x, y, barWidth, barHeight, props.radius);
     ctx.fill();
+  }
+
+  // Stop the RAF loop completely once pause falloff leaves no visible bars.
+  if (!status.isPlaying && !hasVisibleBar) {
+    display[0].fill(0);
+    display[1].fill(0);
+    pause();
   }
 };
 
@@ -151,6 +171,14 @@ const { resume, pause } = useRafFn(draw, { immediate: false });
 // 本地持有标记，保证 acquire / release 严格配对
 let fftAcquired = false;
 
+/** Release the active FFT capture subscription held by this component. */
+const releaseCapture = (): void => {
+  if (!fftAcquired) return;
+  releaseFft();
+  fftAcquired = false;
+};
+
+/** Acquire FFT push frames and resume the spectrum animation loop. */
 const startCapture = (): void => {
   if (!fftAcquired) {
     acquireFft();
@@ -159,20 +187,27 @@ const startCapture = (): void => {
   resume();
 };
 
+/** Pause drawing immediately and release FFT capture. */
 const stopCapture = (): void => {
   pause();
-  if (fftAcquired) {
-    releaseFft();
-    fftAcquired = false;
-  }
+  releaseCapture();
 };
 
-// 暂停时停止 FFT 推送 + RAF 重绘
+// Stop immediately when hidden; release FFT on pause while letting visible bars decay to 0.
 watch(
   [() => status.isPlaying, visibility],
   ([playing, visible]) => {
-    if (playing && visible === "visible") startCapture();
-    else stopCapture();
+    if (playing && visible === "visible") {
+      startCapture();
+    } else if (visible !== "visible") {
+      stopCapture();
+    } else {
+      releaseCapture();
+      prev[0].fill(0);
+      prev[1].fill(0);
+      curr[0].fill(0);
+      curr[1].fill(0);
+    }
   },
   { immediate: true },
 );
