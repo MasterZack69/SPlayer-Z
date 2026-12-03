@@ -7,7 +7,8 @@ use parking_lot::Mutex;
 use rustfft::{num_complex::Complex, FftPlanner};
 
 use crate::analysis_verdict::{SpectrumEvidence, UpsampleScan};
-use crate::decoder::reader::open_source;
+use crate::decoder::reader::open_source_inspecting;
+use crate::flac_checksum::FlacChecksum;
 
 pub(crate) static ANALYSIS_GENERATION: AtomicU64 = AtomicU64::new(0);
 static ANALYSIS_HTTP_CANCEL: Mutex<Option<(u64, HttpCancelHandle)>> = Mutex::new(None);
@@ -49,6 +50,7 @@ pub(crate) struct AudioAnalysis {
     pub clipped_samples: f64,
     pub upper_band_hz: Option<f64>,
     pub verdict: String,
+    pub checksum_verified: Option<bool>,
     pub cutoff_hz: Option<f64>,
     pub verdict_confidence: u32,
     pub sections_judged: u32,
@@ -100,11 +102,22 @@ pub(crate) fn analyze(
         }
         *active = Some((generation, handle.clone()));
     }
-    let (mut reader, _cancel, _) = open_source(source, handle)?;
+    let mut checksum = None;
+    let (mut reader, _cancel, input_failure) = open_source_inspecting(source, handle, |input| {
+        if start_ms == 0.0 && end_ms == 0.0 {
+            checksum = FlacChecksum::read(input);
+            input.rewind()?;
+        }
+        Ok(())
+    })?;
     let info = reader.source_info().clone();
     let rate = info.sample_rate.max(0) as u32;
     ensure!(rate > 0 && info.channels > 0, "Audio stream has no samples");
     let channels = info.channels as usize;
+    checksum = checksum.filter(|header| {
+        info.codec_name.as_deref() == Some("flac") && header.channels() == channels
+    });
+    let verify_full_stream = checksum.is_some();
     let duration_ms = if end_ms > start_ms {
         end_ms - start_ms
     } else {
@@ -185,8 +198,12 @@ pub(crate) fn analyze(
             Err(error) => return Err(error.into()),
         };
         converter.process::<f32>(Some(&decoded))?;
-        for decoded_frame in converter.output_as::<f32>().chunks_exact(channels) {
-            if count >= max_samples {
+        let output = converter.output_as::<f32>();
+        if let Some(checksum) = &mut checksum {
+            checksum.update(output);
+        }
+        for decoded_frame in output.chunks_exact(channels) {
+            if !verify_full_stream && count >= max_samples {
                 break;
             }
             upsample.add(decoded_frame[0], count);
@@ -219,7 +236,7 @@ pub(crate) fn analyze(
             }
             fft.process(&mut frame);
             let window_index = window_start / HOP_SIZE as u64;
-            if window_index % auth_stride == 0 && (expected_windows > 0 || window_index < 1200) {
+            if window_index % auth_stride == 0 && window_index / auth_stride < 1200 {
                 auth_power.fill(0.0);
                 for channel in 0..channels {
                     for (index, target) in auth_frame.iter_mut().enumerate() {
@@ -261,7 +278,7 @@ pub(crate) fn analyze(
             samples.drain(..HOP_SIZE * channels);
             window_start += HOP_SIZE as u64;
         }
-        if count >= max_samples {
+        if !verify_full_stream && count >= max_samples {
             break;
         }
     }
@@ -274,6 +291,10 @@ pub(crate) fn analyze(
         upsample.effective_bits(),
         upsample.finding(rate),
     );
+    let checksum_verified = checksum
+        .filter(|_| input_failure.lock().is_none())
+        .map(FlacChecksum::matches);
+    let damaged = checksum_verified == Some(false);
     let reference = band_sum.iter().copied().fold(0.0_f64, f64::max);
     let threshold = (reference * 1e-6).max(1e-12);
     let upper_band_hz = if band_count > 0 && reference > 1e-9 {
@@ -296,9 +317,10 @@ pub(crate) fn analyze(
         crest_db: if rms > 0.0 { db(peak / rms) } else { 0.0 },
         clipped_samples: clipped as f64,
         upper_band_hz,
-        verdict: verdict.kind.to_string(),
+        verdict: if damaged { "damaged" } else { verdict.kind }.to_string(),
+        checksum_verified,
         cutoff_hz: verdict.cutoff_hz,
-        verdict_confidence: verdict.confidence,
+        verdict_confidence: if damaged { 100 } else { verdict.confidence },
         sections_judged: verdict.sections_judged,
         sections_agreeing: verdict.sections_agreeing,
         columns: COLUMNS as u32,

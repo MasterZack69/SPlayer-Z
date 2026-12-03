@@ -41,6 +41,7 @@ cpal = { version = "0.18.2", default-features = false, features = [
 ] }
 
 pipewire = { version = "0.10.0", features = ["v0_3_53"] }
+md5 = "0.8"
 
 
 [build-dependencies]

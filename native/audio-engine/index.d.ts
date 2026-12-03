@@ -193,6 +193,7 @@ export interface JsAudioAnalysis {
   clippedSamples: number
   upperBandHz?: number
   verdict: string
+  checksumVerified?: boolean
   cutoffHz?: number
   verdictConfidence: number
   sectionsJudged: number

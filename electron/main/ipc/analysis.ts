@@ -1,9 +1,21 @@
+import { extname } from "node:path";
 import { ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
 import type { AudioAnalysis } from "@shared/types/analysis";
 import { getEngine } from "@main/services/engine";
 import { resolveStreamingMediaSource } from "@main/services/streaming/mediaSource";
 import { streamingLog } from "@main/utils/logger";
+
+const extensionCodecs = new Map(
+  Object.entries({
+    flac: "flac",
+    alac: "alac",
+    wv: "wavpack",
+    ape: "ape",
+    mp3: "mp3",
+    opus: "opus",
+  }),
+);
 
 let requestGeneration = 0;
 
@@ -33,7 +45,11 @@ export const registerAnalysisIpc = (): void => {
         track.cueStartMs ?? 0,
         track.cueEndMs ?? 0,
       );
-      return { ...native, spectrogram: new Uint8Array(native.spectrogram) };
+      const extension = track.source === "local" ? extname(source).slice(1).toLowerCase() : "";
+      const expected = extensionCodecs.get(extension);
+      const wrongExtension =
+        expected && expected !== native.codec.toLowerCase() ? extension : undefined;
+      return { ...native, wrongExtension, spectrogram: new Uint8Array(native.spectrogram) };
     } catch (error) {
       streamingLog.warn("Audio analysis failed", error instanceof Error ? error.name : "unknown");
       throw new Error("Audio analysis failed");

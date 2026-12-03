@@ -14,6 +14,8 @@ export interface AudioAnalysis {
   clippedSamples: number;
   upperBandHz?: number;
   verdict: string;
+  checksumVerified?: boolean;
+  wrongExtension?: string;
   cutoffHz?: number;
   verdictConfidence: number;
   sectionsJudged: number;

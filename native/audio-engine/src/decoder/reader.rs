@@ -66,6 +66,23 @@ pub(crate) fn open_source(
     Option<HttpCancelHandle>,
     Arc<Mutex<Option<AudioErrorKind>>>,
 )> {
+    open_source_inspecting(source, cancel_handle, |_| Ok(()))
+}
+
+/// Open a decoder after inspecting the buffered input.
+/// @param source - Local path or authorized HTTP source.
+/// @param cancel_handle - Shared network cancellation handle.
+/// @param inspect - Callback that restores the input position after reading the header.
+/// @returns The reader, cancellation handle and input error slot.
+pub(crate) fn open_source_inspecting(
+    source: &str,
+    cancel_handle: HttpCancelHandle,
+    inspect: impl FnOnce(&mut dyn ffmpeg_audio::decode::io::ReadSeek) -> std::io::Result<()>,
+) -> Result<(
+    AudioReader,
+    Option<HttpCancelHandle>,
+    Arc<Mutex<Option<AudioErrorKind>>>,
+)> {
     let failure = Arc::new(Mutex::new(None));
     let remote = source.starts_with("http://") || source.starts_with("https://");
     let (reader, cancel) = if remote {
@@ -75,7 +92,9 @@ pub(crate) fn open_source(
             failure: Arc::clone(&failure),
             remote,
         };
-        let reader = AudioReader::new(AudioInput::new(input)?);
+        let mut input = AudioInput::new(input)?;
+        inspect(&mut input)?;
+        let reader = AudioReader::new(input);
         (reader, Some(cancel_handle))
     } else {
         let file = File::open(source).with_context(|| format!("打开本地文件失败: {source}"))?;
@@ -84,7 +103,9 @@ pub(crate) fn open_source(
             failure: Arc::clone(&failure),
             remote,
         };
-        let reader = AudioReader::new(AudioInput::new(input)?);
+        let mut input = AudioInput::new(input)?;
+        inspect(&mut input)?;
+        let reader = AudioReader::new(input);
         (reader, None)
     };
 

@@ -251,9 +251,18 @@ onBeforeUnmount(() => {
               <span class="eyebrow">{{ t("analysis.verdict") }}</span>
               <h2>{{ t("analysis.verdicts." + result.verdict) }}</h2>
               <p>{{ verdictDetail }}</p>
+              <p v-if="result.verdict !== 'damaged' && result.wrongExtension">
+                {{
+                  t("analysis.wrongExtension", {
+                    extension: result.wrongExtension,
+                    codec: result.codec.toUpperCase(),
+                  })
+                }}
+              </p>
+              <p v-if="result.checksumVerified">{{ t("analysis.checksumMatch") }}</p>
             </div>
             <div class="verdict-evidence">
-              <span v-if="result.cutoffHz">
+              <span v-if="result.verdict !== 'damaged' && result.cutoffHz">
                 {{
                   t(
                     result.verdict === "genuine" || result.verdict === "hiRes"
@@ -263,7 +272,11 @@ onBeforeUnmount(() => {
                 }}
                 · {{ formatFrequency(result.cutoffHz) }}
               </span>
-              <span v-if="result.verdictConfidence && result.sectionsJudged">
+              <span
+                v-if="
+                  result.verdict !== 'damaged' && result.verdictConfidence && result.sectionsJudged
+                "
+              >
                 {{ t("analysis.sections") }} · {{ result.sectionsAgreeing }}/{{
                   result.sectionsJudged
                 }}

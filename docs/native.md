@@ -22,6 +22,8 @@ Loading and cancellation use generation ownership so a late decoder result canno
 
 Track analysis uses a separate FFmpeg decoder on a Rust worker thread, leaving playback state untouched. The native worker returns a bounded linear-frequency spectrogram, level measurements, format details, and an observed upper spectral band. Its Rust verdict adapts [Specty's](https://github.com/RoTatsuLabs/Specty) fixed 4096-point authentication spectrum, section agreement, cutoff signs, quiet-passage noise floor, top-band peak hold, effective bit depth, and exact upsampling fingerprints. Following Specty's November 2026 reassurance rule, an uncorroborated cutoff or roll-off is shown as Lossless with its frequency retained as an observation; Hi-Res requires verified detail, and files with too little audible signal remain Unclear. The noise-floor and upsampling checks originate from [Mornye](https://github.com/mornyeapp/Mornye). Main-process IPC resolves authorized media-server sources and keeps authenticated URLs out of the renderer. Leaving the page cancels the analysis generation.
 
+For whole 16-bit or 24-bit mono and stereo FLAC streams, analysis compares the decoded samples with the stored MD5 when present. A mismatch takes precedence over the spectral verdict and displays **Damaged**. Analysis also flags local filenames whose extension identifies a different codec.
+
 JavaScript-facing times are milliseconds. Rust works in seconds internally; conversion occurs at the main-process boundary.
 
 ## Build prerequisites

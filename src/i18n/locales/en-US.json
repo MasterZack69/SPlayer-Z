@@ -1480,7 +1480,10 @@
       "limited": "Limited"
     },
     "contentReaches": "Content reaches about {frequency}. Nothing points to a lossy or upsampled source.",
+    "checksumMatch": "The decoded audio matches the stored FLAC checksum.",
+    "wrongExtension": "The filename ends in .{extension}, but the audio codec is {codec}.",
     "verdicts": {
+      "damaged": "Damaged",
       "inconclusive": "Unclear",
       "lossyCodec": "Lossy format",
       "genuine": "Lossless",
@@ -1492,6 +1495,7 @@
       "upsampled": "Likely upsampled"
     },
     "verdictDetails": {
+      "damaged": "The decoded audio differs from the FLAC checksum stored by the encoder.",
       "inconclusive": "There is too little audible signal to judge the source.",
       "lossyCodec": "The file uses a lossy audio codec.",
       "genuine": "Nothing in the measured audio points to a lossy or upsampled source.",

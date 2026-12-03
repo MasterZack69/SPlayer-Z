@@ -13,6 +13,7 @@ mod bindings;
 mod decoder;
 mod dsp;
 mod error;
+mod flac_checksum;
 mod logger;
 mod metadata;
 mod output;

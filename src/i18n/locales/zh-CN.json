@@ -1479,7 +1479,10 @@
       "limited": "有限"
     },
     "contentReaches": "音频内容延伸到约 {frequency}。没有证据表明音源经过有损编码或升采样。",
+    "checksumMatch": "解码后的音频与保存的 FLAC 校验和一致。",
+    "wrongExtension": "文件扩展名为 .{extension}，但音频编码为 {codec}。",
     "verdicts": {
+      "damaged": "已损坏",
       "inconclusive": "不明确",
       "lossyCodec": "有损格式",
       "genuine": "无损",
@@ -1491,6 +1494,7 @@
       "upsampled": "很可能经过升采样"
     },
     "verdictDetails": {
+      "damaged": "解码后的音频与编码器保存的 FLAC 校验和不符。",
       "inconclusive": "可听信号太少，无法判断音源。",
       "lossyCodec": "该文件使用有损音频编码。",
       "genuine": "实测音频中没有证据表明音源经过有损编码或升采样。",
