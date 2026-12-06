@@ -146,10 +146,27 @@ fn apply_text(tag: &mut Tag, key: ItemKey, value: &Option<String>) {
     }
 }
 
-/// 把写入请求应用到指定文件（直接修改该文件，调用方负责 temp + rename）
+/// Apply edits to the temporary file before atomic replacement.
+/// @param path - Temporary audio file to modify.
+/// @param request - Fields to replace or clear.
+/// @returns An error if reading or saving fails.
 fn apply_to_file(path: &Path, request: &TagWriteRequest) -> Result<()> {
     let mut tagged = open_tagged(path)?;
     let tag_type = editing_tag_type(tagged.file_type());
+    if request.lyrics.is_some() {
+        let tag_types: Vec<_> = tagged.tags().iter().map(Tag::tag_type).collect();
+        for existing_type in tag_types {
+            let existing = tagged.tag_mut(existing_type).expect("existing tag");
+            // Remove competing aliases that playback could prefer over the edited lyric.
+            existing.retain(|item| {
+                let key = match item.key() {
+                    ItemKey::Lyrics | ItemKey::UnsyncLyrics => return false,
+                    key => format!("{key:?}"),
+                };
+                !super::tag_fields::is_lyric_field_key(&super::tag_fields::normalize_tag_key(&key))
+            });
+        }
+    }
     if tagged.tag(tag_type).is_none() {
         tagged.insert_tag(Tag::new(tag_type));
     }
@@ -197,10 +214,7 @@ fn apply_to_file(path: &Path, request: &TagWriteRequest) -> Result<()> {
         Some(disk) => tag.set_disk(disk),
     }
     apply_text(tag, ItemKey::AlbumArtist, &request.album_artist);
-    // ID3v2 只认 UnsyncLyrics（USLT），其他格式两者等价；清除时两个键都清
-    if request.lyrics.as_deref() == Some("") {
-        tag.remove_key(ItemKey::Lyrics);
-    }
+    // ID3v2 requires UnsyncLyrics (USLT).
     apply_text(tag, ItemKey::UnsyncLyrics, &request.lyrics);
 
     if let Some(ref data) = request.cover {
