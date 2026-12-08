@@ -17,7 +17,8 @@ const META_KEY = "__configVersion";
 /** 读取配置文件 */
 const readFile = (): Record<string, unknown> => {
   try {
-    return JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    const raw = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
   }
@@ -27,43 +28,54 @@ const readFile = (): Record<string, unknown> => {
 const FLUSH_DEBOUNCE_MS = 200;
 let flushTimer: NodeJS.Timeout | null = null;
 
-/** 同步写盘的内部实现 */
+/**
+ * Synchronously persist configuration atomically to disk.
+ * @param config - Configuration snapshot to write.
+ */
 const writeNow = (config: SystemConfig): void => {
-  try {
-    const dir = path.dirname(configPath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    atomicWriteSync(configPath, JSON.stringify(config, null, 2));
-  } catch {}
+  const dir = path.dirname(configPath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  atomicWriteSync(configPath, JSON.stringify(config, null, 2));
 };
 
-/** 立即写盘 */
-const flushImmediate = (config: SystemConfig): void => {
+/** Cancel any queued debounced disk write. */
+const cancelFlush = (): void => {
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  writeNow(config);
 };
 
 /**
- * 将配置写入磁盘
- * @param config 配置对象
+ * Write configuration to disk immediately and clear any superseded pending write.
+ * @param config - Configuration snapshot to persist.
+ */
+const flushImmediate = (config: SystemConfig): void => {
+  writeNow(config);
+  cancelFlush();
+};
+
+/**
+ * Schedule a debounced disk write for background updates.
+ * @param config - Configuration snapshot awaiting persistence.
  */
 const flush = (config: SystemConfig): void => {
-  if (flushTimer !== null) clearTimeout(flushTimer);
+  cancelFlush();
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    writeNow(config);
+    try {
+      writeNow(config);
+    } catch {}
   }, FLUSH_DEBOUNCE_MS);
 };
 
 /**
- * 加载配置、执行迁移、回写磁盘
- * @returns 配置对象
+ * Merge defaults and apply pending migrations for startup and backup restore.
+ * @param raw - Unnormalized configuration object.
+ * @returns Normalized and migrated configuration.
  */
-const init = (): SystemConfig => {
-  const raw = readFile();
-  const data = deepMerge(defaultSystemConfig, raw);
+const loadConfig = (raw: Record<string, unknown>): SystemConfig => {
+  const data = deepMerge(structuredClone(defaultSystemConfig), raw);
 
   let currentVersion: number = (raw[META_KEY] as number) ?? 0;
   const pending = migrations
@@ -77,17 +89,29 @@ const init = (): SystemConfig => {
     (data as unknown as Record<string, unknown>)[META_KEY] = currentVersion;
   }
 
-  // 初始化立即落盘
-  flushImmediate(data);
   return data;
 };
 
 /** 配置存储 */
-let data: SystemConfig = init();
+let data: SystemConfig = loadConfig(readFile());
+try {
+  flushImmediate(data);
+} catch {}
 
 app.on("before-quit", () => {
-  flushImmediate(data);
+  try {
+    flushImmediate(data);
+  } catch {}
 });
+
+/**
+ * Atomically persist the candidate configuration before updating in-memory state.
+ * @param next - Normalized configuration snapshot to commit.
+ */
+const commit = (next: SystemConfig): void => {
+  flushImmediate(next);
+  data = next;
+};
 
 /** 配置存储 */
 export const store = {
@@ -119,17 +143,41 @@ export const store = {
     flush(data);
   },
 
-  /** 清空配置 */
-  clear(): void {
-    data = structuredClone(defaultSystemConfig);
-    flush(data);
+  /**
+   * Validate and atomically persist a single UI-submitted configuration value.
+   * @param keyPath - Dot-delimited configuration path.
+   * @param value - Value to validate and save.
+   */
+  setAndFlush(keyPath: ConfigPath | (string & {}), value: unknown): void {
+    const defaultValue = getByPath(defaultSystemConfig, keyPath);
+    if (
+      typeof defaultValue === "number" &&
+      (typeof value !== "number" || !Number.isFinite(value))
+    ) {
+      throw new Error(`Invalid numeric setting: ${keyPath}`);
+    }
+    const next = structuredClone(data);
+    setByPath(next, keyPath, value);
+    commit(next);
   },
 
-  /** 用导入的配置替换当前配置 */
+  /** Reset configuration to defaults while preserving onboarding and agreement records. */
+  clear(): void {
+    const next = loadConfig({});
+    next.system.onboardingCompleted = data.system.onboardingCompleted;
+    next.system.agreedAgreementVersion = data.system.agreedAgreementVersion;
+    commit(next);
+  },
+
+  /**
+   * Validate, migrate, and persist an imported configuration backup.
+   * @param input - Main-process configuration object from a backup.
+   */
   replaceAll(input: unknown): void {
-    const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-    data = deepMerge(defaultSystemConfig, raw);
-    flushImmediate(data);
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new Error("Invalid configuration backup");
+    }
+    commit(loadConfig(input as Record<string, unknown>));
   },
 
   /** 立即将设置写入磁盘 */

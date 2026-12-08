@@ -76,6 +76,14 @@ export const resetPlayer = (): void => {
   playerInstance = null;
 };
 
+/**
+ * Apply the saved fade duration to the active player instance.
+ * @param durationMs - Fade duration in milliseconds, or 0 to disable fading.
+ */
+export const setFadeDuration = (durationMs: number): void => {
+  playerInstance?.setFadeDuration(durationMs);
+};
+
 /** 同步音量均衡设置到播放器 */
 export const setNormalizationEnabled = (enabled: boolean): void => {
   if (playerInstance) {

@@ -2,28 +2,45 @@ import { useSettingsStore } from "@/stores/settings";
 import { useThemeStore } from "@/stores/theme";
 import { getByPath, setByPath } from "@shared/utils/path";
 import { virtualBindings } from "./virtualBindings";
-import { computed, type WritableComputedRef } from "vue";
+import type { SettingItem } from "@/types/settings-schema";
 
 /**
  * Bind a settings control to its reactive store or IPC-backed configuration.
  * @param binding - Store and property path displayed by the control.
- * @returns A writable value for the settings component.
+ * @returns Reactive value accessor and persistence-aware setter.
  */
-export const useSettingModel = (binding: {
-  store: "settings" | "theme";
-  path: string;
-}): WritableComputedRef<any> => {
+export const useSettingModel = (binding: SettingItem["binding"]) => {
+  if (!binding) {
+    const model = ref<any>();
+    return {
+      model,
+      setValue: (value: unknown) => {
+        model.value = value;
+        return true;
+      },
+    };
+  }
+
   if (binding.store === "theme") {
     const store = useThemeStore();
-    return computed({
-      get: () => getByPath(store, binding.path),
-      set: (v) => setByPath(store, binding.path, v),
-    });
+    return {
+      model: computed<any>(() => getByPath(store, binding.path)),
+      setValue: (value: unknown) => {
+        setByPath(store, binding.path, value);
+        return true;
+      },
+    };
   }
   // 虚拟 binding
   const virtual = virtualBindings[binding.path];
   if (virtual) {
-    return computed({ get: virtual.get, set: virtual.set });
+    return {
+      model: computed<any>(virtual.get),
+      setValue: (value: unknown) => {
+        virtual.set(value);
+        return true;
+      },
+    };
   }
 
   const store = useSettingsStore();
@@ -31,16 +48,17 @@ export const useSettingModel = (binding: {
   // system.* 路径需要走 IPC 持久化
   if (binding.path.startsWith("system.")) {
     const ipcPath = binding.path.slice(7);
-    return computed({
-      get: () => getByPath(store.system, ipcPath),
-      set: (v) => store.setSystem(ipcPath, v),
-    });
+    return {
+      model: computed<any>(() => getByPath(store.system, ipcPath)),
+      setValue: (value: unknown) => store.setSystem(ipcPath, value),
+    };
   }
 
-  return computed({
-    get: () => getByPath(store, binding.path),
-    set: (v) => {
-      setByPath(store, binding.path, v);
+  return {
+    model: computed<any>(() => getByPath(store, binding.path)),
+    setValue: (value: unknown) => {
+      setByPath(store, binding.path, value);
+      return true;
     },
-  });
+  };
 };

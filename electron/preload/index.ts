@@ -17,6 +17,7 @@ import type {
 } from "@shared/types/playlist";
 import type { CjkTransformMode } from "@shared/types/opencc";
 import type { LyricFormat, LyricTextResponse } from "@shared/types/lyrics";
+import type { ConfigApi } from "@shared/types/settings";
 
 /** 订阅主进程推送的事件 */
 const subscribe = <T>(channel: string, callback: (data: T) => void): (() => void) => {
@@ -41,14 +42,9 @@ const api = {
     getAll: () => ipcRenderer.invoke("config:getAll"),
     reset: () => ipcRenderer.invoke("config:reset"),
     replaceAll: (config: unknown) => ipcRenderer.invoke("config:replaceAll", config),
-    exportToFile: (
-      payload: unknown,
-    ): Promise<{ ok: boolean; reason?: "canceled" | "writeFailed" }> =>
-      ipcRenderer.invoke("config:exportToFile", payload),
-    importFromFile: (): Promise<
-      { ok: true; data: unknown } | { ok: false; reason: "canceled" | "readFailed" | "parseFailed" }
-    > => ipcRenderer.invoke("config:importFromFile"),
-  },
+    exportToFile: (payload: unknown) => ipcRenderer.invoke("config:exportToFile", payload),
+    importFromFile: () => ipcRenderer.invoke("config:importFromFile"),
+  } satisfies ConfigApi,
   player: {
     /**
      * 请求主进程准备下一曲的原生槽位

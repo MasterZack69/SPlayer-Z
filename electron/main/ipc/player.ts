@@ -42,6 +42,7 @@ import {
   artistNames,
 } from "@main/utils/metadata";
 import { playerLog } from "@main/utils/logger";
+import { store } from "@main/store";
 import { updatePowerBlocker, releasePowerBlocker } from "@main/utils/powerBlocker";
 import { ErrorCode } from "@shared/types/errors";
 import type {
@@ -496,6 +497,11 @@ export const registerPlayerIpc = (): void => {
   // 注册实例创建/重建时的回调
   onPlayerCreated(registerNativeEvents);
   onPlayerCreated(startDeviceMonitoring);
+  // Sync main-managed fade duration when creating or recreating the player instance.
+  onPlayerCreated((inst) => {
+    const { fadeEnabled, fadeDuration } = store.get("player");
+    inst.setFadeDuration(fadeEnabled ? fadeDuration : 0);
+  });
   // 加载音频文件
   ipcMain.handle("player:load", async (_event, source: string, options: LoadOptions = {}) => {
     cancelPendingReinit();

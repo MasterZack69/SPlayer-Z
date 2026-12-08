@@ -36,7 +36,7 @@ jobs:
       matrix:
         include:
           - name: Linux x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             target: linux-x64
           - name: Linux arm64
             runner: ubuntu-24.04-arm
@@ -102,4 +102,5 @@ jobs:
             dist/*.rpm
             dist/*.tar.gz
             dist/*.pacman
-          if-no-files-found: ignore
+          compression-level: 0
+          if-no-files-found: error

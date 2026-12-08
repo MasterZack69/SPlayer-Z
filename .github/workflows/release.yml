@@ -30,7 +30,7 @@ jobs:
       matrix:
         include:
           - name: Linux x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             target: linux-x64
           - name: Linux arm64
             runner: ubuntu-24.04-arm
@@ -117,6 +117,8 @@ jobs:
         with:
           name: SPlayer-Z-${{ matrix.name }}
           path: dist/*.*
+          compression-level: 0
+          if-no-files-found: error
   release:
     name: Create GitHub Release
     needs: build

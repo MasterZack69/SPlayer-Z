@@ -18,8 +18,9 @@ const media = reactive<{
 });
 const status = reactive({ audioInfoOpen: true, state: "playing", outputDevices: [], speed: 1 });
 const settings = {
+  player: { outputDevice: null as string | null },
   system: {
-    player: { outputDevice: "", equalizer: { enabled: false }, loudnessNormalization: false },
+    player: { equalizer: { enabled: false }, loudnessNormalization: false },
   },
 };
 vi.mock("@/stores/media", () => ({ useMediaStore: () => media }));

@@ -115,15 +115,15 @@ export const loadForTrack = async (detail: TrackDetail | null): Promise<void> =>
   }
 };
 
-/** Watch lyric display and local lyric library preferences and reload current lyrics. */
+/** Reload current lyrics only when preference fields affecting lyric resolution change. */
 export const watchLyricPreference = (): void => {
   const settings = useSettingsStore();
   watch(
-    () => [
-      settings.lyric.lyricFormatOrder.join(","),
-      settings.lyric.detectBackgroundLyrics,
-      settings.system?.localLyric?.enableLocalLyricOverride ?? false,
-      (settings.system?.localLyric?.repoDirs ?? []).join(","),
+    [
+      () => settings.lyric.lyricFormatOrder.join(","),
+      () => settings.lyric.detectBackgroundLyrics,
+      () => settings.system?.localLyric?.enableLocalLyricOverride ?? false,
+      () => JSON.stringify(settings.system?.localLyric?.repoDirs ?? []),
     ],
     () => {
       void loadForTrack(useMediaStore().detail);

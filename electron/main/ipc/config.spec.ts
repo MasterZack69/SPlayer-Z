@@ -1,26 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultSystemConfig } from "@shared/defaults/settings";
+import { store } from "@main/store";
+
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  set: vi.fn(),
-  clear: vi.fn(),
-  replaceAll: vi.fn(),
+  write: vi.fn(),
   refresh: vi.fn(),
   pruneLyrics: vi.fn(),
+  eqBands: vi.fn(),
+  eqPreamp: vi.fn(),
+  eqEnabled: vi.fn(),
+  fadeDuration: vi.fn(),
 }));
 vi.mock("electron", () => ({
+  app: { on: vi.fn() },
   dialog: {},
   ipcMain: {
     handle: (name: string, handler: (...args: unknown[]) => unknown) =>
       mocks.handlers.set(name, handler),
   },
 }));
-vi.mock("@main/store", () => ({
-  store: { set: mocks.set, clear: mocks.clear, replaceAll: mocks.replaceAll },
+vi.mock("node:fs", () => ({
+  default: { existsSync: () => true, readFileSync: () => "{}" },
 }));
+vi.mock("atomically", () => ({ writeFileSync: mocks.write }));
+vi.mock("@main/utils/paths", () => ({ configDir: "config" }));
 vi.mock("@main/utils/powerBlocker", () => ({ refreshPowerBlocker: mocks.refresh }));
-vi.mock("@main/utils/logger", () => ({ systemLog: {} }));
+vi.mock("@main/utils/logger", () => ({ systemLog: { error: vi.fn() } }));
 vi.mock("@main/services/media", () => ({}));
-vi.mock("@main/services/engine", () => ({}));
+vi.mock("@main/services/engine", () => ({
+  setFadeDuration: mocks.fadeDuration,
+  setNormalizationEnabled: vi.fn(),
+  setEqualizerEnabled: mocks.eqEnabled,
+  setEqualizerBands: mocks.eqBands,
+  setPreampGain: mocks.eqPreamp,
+}));
 vi.mock("@main/window", () => ({}));
 vi.mock("@main/services/orpheus", () => ({}));
 vi.mock("@main/services/localLyricRepo", () => ({
@@ -32,17 +46,22 @@ describe("screen-awake configuration side effects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.handlers.clear();
+    store.replaceAll({});
+    mocks.write.mockClear();
     registerConfigIpc();
   });
+
   it.each([
-    ["config:set", [null, "player.keepScreenAwake", true], "set"],
+    ["config:set", [null, "player.keepScreenAwake", false], "setAndFlush"],
     ["config:reset", [], "clear"],
     ["config:replaceAll", [null, { player: { keepScreenAwake: false } }], "replaceAll"],
-  ] as const)("%s refreshes inhibitors after saving", (channel, args, method) => {
-    mocks.handlers.get(channel)!(...args);
-    expect(mocks[method]).toHaveBeenCalledOnce();
+  ] as const)("%s persists to disk before refreshing inhibitors", (channel, args, method) => {
+    const invoke = mocks.handlers.get(channel)!;
+    const persist = vi.spyOn(store, method);
+    invoke(...args);
+    expect(persist).toHaveBeenCalledOnce();
     expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(mocks[method].mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.write.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.refresh.mock.invocationCallOrder[0],
     );
   });
@@ -57,5 +76,68 @@ describe("screen-awake configuration side effects", () => {
     mocks.handlers.get("config:reset")!();
     mocks.handlers.get("config:replaceAll")!(null, {});
     expect(mocks.pruneLyrics).toHaveBeenCalledTimes(5);
+  });
+
+  it("rejects empty numeric inputs and invalid backups without overwriting existing config", () => {
+    const set = mocks.handlers.get("config:set")!;
+    const replace = mocks.handlers.get("config:replaceAll")!;
+    expect(() => set(null, "system.uiZoom", null)).toThrow("Invalid numeric setting");
+    expect(() => replace(null, [])).toThrow("Invalid configuration backup");
+    expect(store.get("system.uiZoom")).toBe(defaultSystemConfig.system.uiZoom);
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps old config and skips side effects on write failure, then applies on retry", () => {
+    const invoke = mocks.handlers.get("config:set")!;
+    mocks.write.mockImplementationOnce(() => {
+      throw new Error("read-only disk");
+    });
+    expect(() => invoke(null, "player.keepScreenAwake", false)).toThrow("read-only disk");
+    expect(store.get("player.keepScreenAwake")).toBe(true);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+
+    invoke(null, "player.keepScreenAwake", false);
+    expect(store.get("player.keepScreenAwake")).toBe(false);
+    expect(JSON.parse(mocks.write.mock.lastCall![1]).player.keepScreenAwake).toBe(false);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("flushes defaults on reset, preserves onboarding/agreement flags, and cancels pending debounced writes", () => {
+    vi.useFakeTimers();
+    try {
+      store.set("system.onboardingCompleted", true);
+      store.set("system.agreedAgreementVersion", 9);
+      store.get("library.scanDirs").push("/music");
+      store.set("player.autoPlay", true);
+      const reset = mocks.handlers.get("config:reset")!;
+      const snapshot = reset();
+      vi.runAllTimers();
+      expect(mocks.write).toHaveBeenCalledOnce();
+      expect(JSON.parse(mocks.write.mock.lastCall![1])).toEqual(snapshot);
+      expect(snapshot).toMatchObject({
+        player: { autoPlay: false },
+        library: { scanDirs: [] },
+        system: { onboardingCompleted: true, agreedAgreementVersion: 9 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("applies only changed equalizer fields when saving the equalizer group", () => {
+    const set = mocks.handlers.get("config:set")!;
+    const initial = structuredClone(store.get("player.equalizer"));
+    set(null, "player.equalizer", { ...initial, enabled: true });
+    expect(mocks.eqEnabled).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.eqBands).not.toHaveBeenCalled();
+    expect(mocks.eqPreamp).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    const updatedBands = [...initial.bands];
+    updatedBands[0] = 4;
+    set(null, "player.equalizer", { ...initial, enabled: true, bands: updatedBands });
+    expect(mocks.eqBands).toHaveBeenCalledExactlyOnceWith(updatedBands);
+    expect(mocks.eqEnabled).not.toHaveBeenCalled();
+    expect(mocks.eqPreamp).not.toHaveBeenCalled();
   });
 });

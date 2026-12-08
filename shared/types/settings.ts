@@ -143,14 +143,14 @@ export interface SystemConfig {
 export interface ConfigApi {
   /** 获取单个配置项（点号路径，如 "player.fadeDuration"） */
   get: (keyPath: string) => Promise<unknown>;
-  /** 写入单个配置项 */
+  /** Return after the single setting has been atomically persisted to disk. */
   set: (keyPath: string, value: unknown) => Promise<void>;
   /** 获取全部配置 */
   getAll: () => Promise<SystemConfig>;
-  /** 重置为默认值 */
-  reset: () => Promise<void>;
-  /** 整盘替换主进程配置 */
-  replaceAll: (config: unknown) => Promise<void>;
+  /** Reset configuration to defaults and return the persisted snapshot. */
+  reset: () => Promise<SystemConfig>;
+  /** Restore an imported backup and return the migrated, persisted snapshot. */
+  replaceAll: (config: unknown) => Promise<SystemConfig>;
   /** 写入用户选择的备份文件 */
   exportToFile: (payload: unknown) => Promise<{ ok: boolean; reason?: "canceled" | "writeFailed" }>;
   /** 读取用户选择的备份文件 */

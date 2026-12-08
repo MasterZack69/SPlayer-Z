@@ -6,11 +6,13 @@ import type { ConfigPath } from "@main/store/types";
 import { systemLog } from "@main/utils/logger";
 import { enable as enableMedia, disable as disableMedia } from "@main/services/media";
 import {
+  setFadeDuration,
   setNormalizationEnabled,
   setEqualizerEnabled,
   setEqualizerBands,
   setPreampGain,
 } from "@main/services/engine";
+import type { EqualizerSettings } from "@shared/types/settings";
 import { applyMainWindowZoom } from "@main/window";
 
 import { setOrpheusProtocolRegistered } from "@main/services/orpheus";
@@ -20,8 +22,13 @@ import { pruneLocalLyricRepos } from "@main/services/localLyricRepo";
  * Apply integration and playback changes after saving configuration.
  * @param keyPath - Updated configuration path.
  * @param value - Saved configuration value.
+ * @param previousEqualizer - Previous equalizer settings when replacing the whole equalizer group.
  */
-const applyConfigChange = (keyPath: string, value: unknown): void => {
+const applyConfigChange = (
+  keyPath: string,
+  value: unknown,
+  previousEqualizer?: EqualizerSettings,
+): void => {
   switch (keyPath) {
     case "player.keepScreenAwake":
       refreshPowerBlocker();
@@ -29,9 +36,24 @@ const applyConfigChange = (keyPath: string, value: unknown): void => {
     case "media.systemMediaControls":
       value ? enableMedia() : disableMedia();
       break;
+    case "player.fadeEnabled":
+    case "player.fadeDuration": {
+      const { fadeEnabled, fadeDuration } = store.get("player");
+      setFadeDuration(fadeEnabled ? fadeDuration : 0);
+      break;
+    }
     case "player.loudnessNormalization":
       setNormalizationEnabled(value as boolean);
       break;
+    case "player.equalizer": {
+      const { enabled, bands, preamp } = store.get("player.equalizer");
+      if (bands.some((gain, index) => gain !== previousEqualizer?.bands[index])) {
+        setEqualizerBands(bands);
+      }
+      if (preamp !== previousEqualizer?.preamp) setPreampGain(preamp);
+      if (enabled !== previousEqualizer?.enabled) setEqualizerEnabled(enabled);
+      break;
+    }
     case "player.equalizer.enabled":
       setEqualizerEnabled(value as boolean);
       break;
@@ -59,14 +81,21 @@ const applyConfigChange = (keyPath: string, value: unknown): void => {
 export const registerConfigIpc = (): void => {
   ipcMain.handle("config:get", (_event, keyPath: string) => store.get(keyPath as ConfigPath));
   ipcMain.handle("config:set", (_event, keyPath: string, value: unknown) => {
-    store.set(keyPath, value);
-    applyConfigChange(keyPath, value);
+    const previousEqualizer =
+      keyPath === "player.equalizer" ? store.get("player.equalizer") : undefined;
+    store.setAndFlush(keyPath, value);
+    try {
+      applyConfigChange(keyPath, value, previousEqualizer);
+    } catch (error) {
+      systemLog.error(`[config] Failed to apply saved setting: ${keyPath}`, error);
+    }
   });
   ipcMain.handle("config:getAll", () => store.store);
   ipcMain.handle("config:reset", () => {
     store.clear();
     refreshPowerBlocker();
     pruneLocalLyricRepos();
+    return store.store;
   });
 
   /** 替换整盘配置 */
@@ -74,6 +103,7 @@ export const registerConfigIpc = (): void => {
     store.replaceAll(payload);
     refreshPowerBlocker();
     pruneLocalLyricRepos();
+    return store.store;
   });
 
   /** 备份 */

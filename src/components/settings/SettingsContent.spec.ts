@@ -18,7 +18,9 @@ vi.mock("@/settings/useSettingsDialog", () => ({
   }),
 }));
 vi.mock("@/stores/settings", () => ({ useSettingsStore: () => ({ syncSystem: vi.fn() }) }));
-vi.mock("@/settings/useSettingModel", () => ({ useSettingModel: vi.fn() }));
+vi.mock("@/settings/useSettingModel", () => ({
+  useSettingModel: () => ({ model: { value: undefined }, setValue: vi.fn(() => true) }),
+}));
 vi.mock("@/composables/useDialog", () => ({ dialog: { confirm: vi.fn() } }));
 vi.mock("@/utils/url", () => ({ openExternal: vi.fn() }));
 vi.mock("@/utils/config", () => ({

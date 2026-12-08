@@ -58,6 +58,7 @@ vi.mock("@main/services/engine", () => {
     pause: mocks.pause,
     pauseImmediately: mocks.pauseImmediately,
     setOutputDevice: vi.fn(),
+    setFadeDuration: vi.fn(),
     onEvent: (callback: typeof mocks.nativeEvent) => {
       mocks.nativeEvent = callback;
     },
@@ -129,7 +130,11 @@ vi.mock("@main/services/tray", () => ({
 }));
 vi.mock("@main/services/thumbnail", () => ({ setTaskbarThumbnailCover: vi.fn() }));
 vi.mock("@main/window", () => ({ getMainWindow: () => null }));
-vi.mock("@main/store", () => ({ store: { get: () => false } }));
+vi.mock("@main/store", () => ({
+  store: {
+    get: (key: string) => (key === "player" ? { fadeEnabled: true, fadeDuration: 200 } : false),
+  },
+}));
 
 const meta = { title: "Next", duration: 10, artist: "", album: "" };
 const options = { meta: { id: "next", title: "Next", source: "local", artists: [] } };

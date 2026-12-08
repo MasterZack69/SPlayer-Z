@@ -26,6 +26,9 @@ const props = withDefaults(defineProps<SColorProps>(), {
 });
 
 const emit = defineEmits<{
+  /** Live color preview while dragging. */
+  change: [value: string];
+  /** Commit color when releasing drag, picking a swatch, or confirming input. */
   "update:modelValue": [value: string];
 }>();
 
@@ -62,6 +65,7 @@ const s = ref(0);
 const v = ref(0);
 /** 不透明度 0-1 */
 const a = ref(1);
+let activePointer: number | undefined;
 
 /** 将外部颜色字符串解析为 HSV + alpha，s=0 时保持原 hue 避免漂移 */
 const syncFromModel = (input: string): void => {
@@ -79,6 +83,7 @@ syncFromModel(props.modelValue);
 watch(
   () => props.modelValue,
   (val) => {
+    if (activePointer !== undefined) return;
     if (
       colord(val).isValid() &&
       colord(val).toRgbString() === colord(currentValue.value).toRgbString()
@@ -138,7 +143,12 @@ const commitInput = (): void => {
   textInput.value = currentValue.value;
 };
 
-/** 生成一组 pointer 事件处理器 */
+/**
+ * Handle pointer input on a picker track, emitting only preview changes during drag.
+ * @param targetRef - Track element reference.
+ * @param apply - Callback mapping normalized coordinates to color channels.
+ * @returns Pointer down and move handlers.
+ */
 const useTrackPointer = (
   targetRef: Ref<HTMLElement | undefined>,
   apply: (ratioX: number, ratioY: number) => void,
@@ -152,19 +162,30 @@ const useTrackPointer = (
     const x = clamp(event.clientX - rect.left, 0, rect.width) / rect.width;
     const y = clamp(event.clientY - rect.top, 0, rect.height) / rect.height;
     apply(x, y);
-    emitUpdate();
+    if (currentValue.value !== props.modelValue) emit("change", currentValue.value);
   };
   return {
     onDown: (event) => {
-      if (props.disabled) return;
+      if (props.disabled || event.button !== 0 || activePointer !== undefined) return;
+      activePointer = event.pointerId;
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
       run(event);
     },
     onMove: (event) => {
-      if ((event.buttons & 1) === 0) return;
+      if (activePointer !== event.pointerId || (event.buttons & 1) === 0) return;
       run(event);
     },
   };
+};
+
+/**
+ * Commit the dragged color once on release, pointer cancellation, or popover close.
+ * @param event - Optional pointer event ending the active drag.
+ */
+const finishDrag = (event?: PointerEvent): void => {
+  if (activePointer === undefined || (event && event.pointerId !== activePointer)) return;
+  activePointer = undefined;
+  emitUpdate();
 };
 
 const svRef = ref<HTMLElement>();
@@ -199,7 +220,7 @@ const isSwatchActive = (swatch: string): boolean => {
 
 <template>
   <div class="inline-flex items-center gap-2">
-    <SPopover :side-offset="8" align="end">
+    <SPopover :side-offset="8" align="end" @update:open="!$event && finishDrag()">
       <template #trigger>
         <div
           class="inline-block p-1 rounded-lg border border-solid border-on-surface/20 shadow-sm transition-colors duration-200 hover:border-primary"
@@ -209,7 +230,12 @@ const isSwatchActive = (swatch: string): boolean => {
         </div>
       </template>
 
-      <div class="flex flex-col gap-2.5 w-44">
+      <div
+        class="flex flex-col gap-2.5 w-44"
+        @pointerup="finishDrag"
+        @pointercancel="finishDrag"
+        @lostpointercapture="finishDrag"
+      >
         <div
           ref="svRef"
           class="relative w-full aspect-square rounded-lg overflow-hidden cursor-crosshair select-none touch-none"

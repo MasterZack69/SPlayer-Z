@@ -1,3 +1,4 @@
+import { effectScope, nextTick, reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track, TrackDetail } from "@shared/types/player";
 const mocks = vi.hoisted(() => ({
@@ -7,9 +8,12 @@ const mocks = vi.hoisted(() => ({
     setLyric: vi.fn(),
     resetLyricState: vi.fn(),
   },
-  settings: {
-    lyric: { lyricFormatOrder: ["ttml", "lrc"] },
-    system: { localLyric: { enableLocalLyricOverride: false, repoDirs: ["/lyrics"] } },
+  settings: null as unknown as {
+    lyric: { lyricFormatOrder: string[]; detectBackgroundLyrics: boolean };
+    system: {
+      player: { fadeDuration: number };
+      localLyric: { enableLocalLyricOverride: boolean; repoDirs: string[] };
+    };
   },
   repo: vi.fn(),
   server: vi.fn(),
@@ -21,7 +25,7 @@ vi.mock("@/stores/media", () => ({ useMediaStore: () => mocks.media }));
 vi.mock("@/stores/settings", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("./preload", () => ({ consumePreloadedLyric: mocks.preloaded }));
 vi.mock("./request", () => ({ requestStreamingLyric: mocks.server }));
-import { loadForTrack } from "./loader";
+import { loadForTrack, watchLyricPreference } from "./loader";
 const local: Track = {
   id: "1",
   source: "local",
@@ -37,7 +41,13 @@ const detail = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.media.track = local;
-  mocks.settings.system.localLyric.enableLocalLyricOverride = false;
+  mocks.settings = reactive({
+    lyric: { lyricFormatOrder: ["ttml", "lrc"], detectBackgroundLyrics: true },
+    system: {
+      player: { fadeDuration: 200 },
+      localLyric: { enableLocalLyricOverride: false, repoDirs: ["/lyrics"] },
+    },
+  });
   mocks.preloaded.mockResolvedValue({ hit: false });
   Object.assign(window, {
     api: {
@@ -53,6 +63,28 @@ beforeEach(() => {
   });
 });
 describe("本地及自托管歌词加载", () => {
+  it("does not reload lyrics for identical directory lists or unrelated settings, and reloads on directory changes", async () => {
+    mocks.settings.system.localLyric.enableLocalLyricOverride = true;
+    mocks.repo.mockResolvedValue({ ok: true, data: null });
+    const scope = effectScope();
+    try {
+      scope.run(() => watchLyricPreference());
+      mocks.settings.system.player.fadeDuration = 300;
+      mocks.settings.system.localLyric.repoDirs = ["/lyrics"];
+      await nextTick();
+      expect(mocks.repo).not.toHaveBeenCalled();
+
+      const directories = [["/lyrics", "/more"], ["/more", "/lyrics"], ["/lyrics"]];
+      for (const [index, dirs] of directories.entries()) {
+        mocks.settings.system.localLyric.repoDirs = dirs;
+        await nextTick();
+        await vi.waitFor(() => expect(mocks.repo).toHaveBeenCalledTimes(index + 1));
+      }
+    } finally {
+      scope.stop();
+    }
+  });
+
   it("内嵌歌词无需在线请求", async () => {
     await loadForTrack(detail);
     expect(mocks.media.setLyric).toHaveBeenLastCalledWith(

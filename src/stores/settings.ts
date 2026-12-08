@@ -24,6 +24,8 @@ import { ALL_PLATFORMS } from "@shared/types/platform";
 import { defaultSystemConfig } from "@shared/defaults/settings";
 import { setByPath } from "@shared/utils/path";
 import { DEFAULT_SKIP_TRACK_KEYWORDS } from "@/utils/preset/skipKeywords";
+import { toast } from "@/composables/useToast";
+import i18n from "@/i18n";
 
 /**
  * 对账有序集合：保留存档中仍有效的项（顺序不变），
@@ -285,17 +287,41 @@ export const useSettingsStore = defineStore(
       amllResetLineTimestamps: true,
     });
 
+    const defaultPreferences = structuredClone({
+      locale: locale.value,
+      appearance: toRaw(appearance),
+      player: toRaw(player),
+      preset: toRaw(preset),
+      lyric: toRaw(lyric),
+    });
+
+    /** Reset renderer preferences while keeping main-managed system settings separate. */
+    const $reset = (): void => {
+      const defaults = structuredClone(defaultPreferences);
+      locale.value = defaults.locale;
+      Object.assign(appearance, defaults.appearance);
+      Object.assign(player, defaults.player);
+      Object.assign(preset, defaults.preset);
+      Object.assign(lyric, defaults.lyric);
+    };
+
     /** 系统配置 - 传递主进程 */
     const system = reactive<SystemConfig>(structuredClone(defaultSystemConfig));
 
     /**
-     * 深合并：嵌套对象原地 mutate，叶子值不变就不写
-     * 避免浅 Object.assign 替换嵌套引用，导致依赖路径的 watcher 误触
+     * Reconcile a reactive settings mirror with a main-process snapshot without replacing equal fields.
+     * @param target - Current reactive mirror object.
+     * @param source - Authoritative configuration object or section from main.
      */
-    const deepAssign = (target: Record<string, unknown>, source: Record<string, unknown>): void => {
-      for (const key of Object.keys(source)) {
-        const next = source[key];
-        const cur = target[key];
+    const deepAssign = (target: object, source: object): void => {
+      const current = target as Record<string, unknown>;
+      const incoming = source as Record<string, unknown>;
+      for (const key of Object.keys(current)) {
+        if (!Object.hasOwn(incoming, key)) delete current[key];
+      }
+      for (const key of Object.keys(incoming)) {
+        const next = incoming[key];
+        const cur = current[key];
         if (
           next &&
           typeof next === "object" &&
@@ -304,40 +330,94 @@ export const useSettingsStore = defineStore(
           typeof cur === "object" &&
           !Array.isArray(cur)
         ) {
-          deepAssign(cur as Record<string, unknown>, next as Record<string, unknown>);
-        } else if (cur !== next) {
-          target[key] = next;
+          deepAssign(cur, next);
+        } else if (
+          Array.isArray(next) && Array.isArray(cur)
+            ? JSON.stringify(cur) !== JSON.stringify(next)
+            : cur !== next
+        ) {
+          current[key] = next;
         }
       }
     };
 
-    /** 从主进程拉取后端配置 */
-    const syncSystem = async (): Promise<void> => {
-      try {
-        deepAssign(
-          system as unknown as Record<string, unknown>,
-          (await window.api.config.getAll()) as unknown as Record<string, unknown>,
-        );
-      } catch {}
+    let pendingWrites = Promise.resolve();
+    let readSequence = 0;
+    let latestApplied = 0;
+
+    /**
+     * Serialize main-process configuration writes so rapid edits apply in order.
+     * @param write - Persisting write operation to run after prior writes settle.
+     * @returns Result of the queued write operation.
+     */
+    const queueWrite = <T>(write: () => Promise<T>): Promise<T> => {
+      const result = pendingWrites.then(write);
+      pendingWrites = result.then(
+        () => {},
+        () => {},
+      );
+      return result;
     };
 
     /**
-     * 写入后端配置并同步本地
-     * 先就地 mutate 叶子保证 UI 即时反馈，IPC 落盘异步执行
+     * Apply a confirmed configuration snapshot while ignoring stale reads.
+     * @param target - Reactive mirror to update.
+     * @param snapshot - Authoritative snapshot from main.
+     * @param revision - Sequence captured when initiating an async read.
      */
-    const setSystem = async (keyPath: string, value: unknown): Promise<void> => {
-      setByPath(system, keyPath, value);
+    const applySystemConfig = <T extends object>(
+      target: T,
+      snapshot: NoInfer<T>,
+      revision = ++readSequence,
+    ): void => {
+      if (revision < latestApplied) return;
+      latestApplied = revision;
+      deepAssign(target, snapshot);
+    };
+
+    /** Fetch main-process configuration after all queued writes have settled. */
+    const syncSystem = async (): Promise<void> => {
+      await pendingWrites;
+      const request = ++readSequence;
       try {
-        await window.api.config.set(keyPath, value);
-      } catch (err) {
-        console.error("[settings] config.set failed", keyPath, err);
-      }
-      if (keyPath === "player.fadeEnabled" || keyPath === "player.fadeDuration") {
-        await window.api.player.setFadeDuration(
-          system.player.fadeEnabled ? system.player.fadeDuration : 0,
-        );
+        applySystemConfig(system, await window.api.config.getAll(), request);
+      } catch (error) {
+        console.error("[settings] config.getAll failed", error);
       }
     };
+
+    /**
+     * Persist a main-process setting and update the local mirror after disk flush succeeds.
+     * @param keyPath - Dot-delimited path in SystemConfig.
+     * @param value - Value to persist.
+     * @returns Whether saving succeeded.
+     */
+    const setSystem = async (keyPath: string, value: unknown): Promise<boolean> => {
+      try {
+        const next = structuredClone(toRaw(value));
+        await queueWrite(async () => {
+          await window.api.config.set(keyPath, next);
+          latestApplied = ++readSequence;
+          setByPath(system, keyPath, next);
+        });
+        return true;
+      } catch (error) {
+        console.error("[settings] config.set failed", keyPath, error);
+        toast.error(i18n.global.t("settings.saveFailed"));
+        return false;
+      }
+    };
+
+    /** Reset main-process configuration and apply the persisted defaults snapshot. */
+    const resetSystem = (): Promise<void> =>
+      queueWrite(async () => applySystemConfig(system, await window.api.config.reset()));
+
+    /**
+     * Restore a main-process configuration backup and apply the migrated snapshot.
+     * @param config - Main-process configuration object from backup.
+     */
+    const restoreSystem = (config: unknown): Promise<void> =>
+      queueWrite(async () => applySystemConfig(system, await window.api.config.replaceAll(config)));
 
     return {
       locale,
@@ -349,12 +429,15 @@ export const useSettingsStore = defineStore(
       system,
       syncSystem,
       setSystem,
+      resetSystem,
+      restoreSystem,
+      $reset,
     };
   },
   {
     persist: {
       storage: localStorage,
-      omit: ["system"],
+      pick: ["locale", "appearance", "player", "preset", "lyric"],
       afterHydrate: ({ store }) => {
         const { lyric, appearance, preset, player } = store as unknown as {
           lyric: LyricSettings;

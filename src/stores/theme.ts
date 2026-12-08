@@ -11,6 +11,8 @@ import {
 /** 主题模式循环顺序 */
 const MODE_CYCLE: ThemeMode[] = ["light", "dark", "system"];
 
+const defaultImageBackground: ImageBackgroundConfig = { src: "", blur: 0, dim: 0.4, scale: 1.2 };
+
 export const useThemeStore = defineStore(
   "theme",
   () => {
@@ -27,12 +29,7 @@ export const useThemeStore = defineStore(
     /** 外观风格 */
     const appearanceStyle = ref<AppearanceStyle>("solid");
     /** 图片背景配置 */
-    const imageBackground = reactive<ImageBackgroundConfig>({
-      src: "",
-      blur: 0,
-      dim: 0.4,
-      scale: 1.2,
-    });
+    const imageBackground = reactive<ImageBackgroundConfig>({ ...defaultImageBackground });
     /** 从背景图提取的主色 */
     const imageBackgroundColor = ref<string | null>(null);
 
@@ -104,9 +101,24 @@ export const useThemeStore = defineStore(
       source.value = newSource;
     };
 
-    /** 重新提取背景图主色 */
+    /** Reset theme preferences and custom background settings to defaults. */
+    const $reset = (): void => {
+      mode.value = "system";
+      source.value = "default";
+      customColor.value = DEFAULT_PRIMARY;
+      globalTint.value = false;
+      appearanceStyle.value = "solid";
+      Object.assign(imageBackground, defaultImageBackground);
+      imageBackgroundColor.value = null;
+    };
+
+    /**
+     * Extract dominant color from the active background image, ignoring stale results.
+     * @param src - Active background image path or URL.
+     */
     const refreshImageColor = async (src: string): Promise<void> => {
-      imageBackgroundColor.value = src ? await extractColorFromImageUrl(src) : null;
+      const color = src ? await extractColorFromImageUrl(src) : null;
+      if (src === imageBackground.src) imageBackgroundColor.value = color;
     };
 
     /** 初始化 */
@@ -146,6 +158,7 @@ export const useThemeStore = defineStore(
       setCustomColor,
       setSource,
       init,
+      $reset,
     };
   },
   {

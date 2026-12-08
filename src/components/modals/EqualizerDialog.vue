@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EqualizerPreset } from "@shared/types/settings";
+import type { EqualizerPreset, EqualizerSettings } from "@shared/types/settings";
 import { useSettingsStore } from "@/stores/settings";
 
 const EQ_PRESETS: Record<Exclude<EqualizerPreset, "custom">, number[]> = {
@@ -58,62 +58,75 @@ const BAND_MAX = 15;
 const PREAMP_MIN = -12;
 const PREAMP_MAX = 12;
 
-const localBands = ref<number[]>([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-const localPreamp = ref(0);
-
-watchEffect(() => {
-  const eq = settings.system.player.equalizer;
-  if (!eq) return;
-  localBands.value = [...eq.bands];
-  localPreamp.value = eq.preamp ?? 0;
-});
+const pendingEqualizer = shallowRef<EqualizerSettings>();
+const equalizer = computed(() => pendingEqualizer.value ?? settings.system.player.equalizer);
+const bandPreview = reactive<Partial<Record<number, number>>>({});
+const preampPreview = ref<number>();
+const localBands = computed(() =>
+  equalizer.value.bands.map((gain, index) => bandPreview[index] ?? gain),
+);
+const localPreamp = computed(() => preampPreview.value ?? equalizer.value.preamp);
 
 const enabled = computed({
-  get: () => settings.system.player.equalizer?.enabled ?? false,
-  set: (value: boolean) => settings.setSystem("player.equalizer.enabled", value),
+  get: () => equalizer.value.enabled,
+  set: (value: boolean) => void saveEqualizer({ enabled: value }),
 });
 
-const currentPreset = computed(
-  () => (settings.system.player.equalizer?.preset ?? "flat") as EqualizerPreset,
-);
+const currentPreset = computed(() => equalizer.value.preset);
 
+/**
+ * Save bands, preset, and preamp atomically while keeping the latest user choice visible.
+ * @param changes - Partial equalizer fields updated by this action.
+ */
+const saveEqualizer = async (changes: Partial<EqualizerSettings>): Promise<void> => {
+  const next = {
+    ...equalizer.value,
+    ...changes,
+    bands: [...(changes.bands ?? equalizer.value.bands)],
+  };
+  pendingEqualizer.value = next;
+  try {
+    await settings.setSystem("player.equalizer", next);
+  } finally {
+    if (pendingEqualizer.value === next) pendingEqualizer.value = undefined;
+  }
+};
+
+/**
+ * Switch equalizer preset and apply its bands in one save.
+ * @param key - Selected preset identifier.
+ */
 const applyPreset = (key: EqualizerPreset): void => {
   if (!enabled.value) return;
-  if (key === "custom") {
-    settings.setSystem("player.equalizer.preset", "custom");
-    return;
-  }
-  const bands = [...EQ_PRESETS[key]];
-  localBands.value = bands;
-  settings.setSystem("player.equalizer.bands", bands);
-  settings.setSystem("player.equalizer.preset", key);
+  void saveEqualizer(key === "custom" ? { preset: key } : { preset: key, bands: EQ_PRESETS[key] });
 };
 
-const onBandChange = (index: number, value: number): void => {
-  localBands.value[index] = value;
+/**
+ * Commit a band gain on release while leaving any concurrently dragged bands in preview.
+ * @param index - Frequency band index.
+ * @param value - Committed band gain in dB.
+ */
+const onBandCommit = (index: number, value: number): void => {
+  const bands = [...equalizer.value.bands];
+  bands[index] = value;
+  void saveEqualizer({ bands, preset: matchPreset(bands) });
+  delete bandPreview[index];
 };
 
-const onBandCommit = (): void => {
-  const bands = [...localBands.value];
-  const matched = matchPreset(bands);
-  settings.setSystem("player.equalizer.bands", bands);
-  settings.setSystem("player.equalizer.preset", matched);
-};
-
-const onPreampChange = (value: number): void => {
-  localPreamp.value = value;
-};
-
-const onPreampCommit = (): void => {
-  settings.setSystem("player.equalizer.preamp", localPreamp.value);
+/**
+ * Commit the preamp gain on release.
+ * @param value - Committed preamp gain in dB.
+ */
+const onPreampCommit = (value: number): void => {
+  void saveEqualizer({ preamp: value });
+  preampPreview.value = undefined;
 };
 
 const formatDb = (value: number): string => `${value > 0 ? "+" : ""}${value}dB`;
 
+/** Restore flat equalizer bands and zero preamp together. */
 const handleReset = (): void => {
-  applyPreset("flat");
-  localPreamp.value = 0;
-  settings.setSystem("player.equalizer.preamp", 0);
+  if (enabled.value) void saveEqualizer({ preset: "flat", bands: EQ_PRESETS.flat, preamp: 0 });
 };
 </script>
 
@@ -159,8 +172,8 @@ const handleReset = (): void => {
               center-fill
               :thumb-size="16"
               :track-height="5"
-              @change="onPreampChange"
-              @drag-end="onPreampCommit"
+              @change="preampPreview = $event"
+              @update:model-value="onPreampCommit"
             >
               <template #popover="{ value }">{{ formatDb(value) }}</template>
             </SSlider>
@@ -189,8 +202,8 @@ const handleReset = (): void => {
               center-fill
               :thumb-size="16"
               :track-height="5"
-              @change="onBandChange(index, $event)"
-              @drag-end="onBandCommit"
+              @change="bandPreview[index] = $event"
+              @update:model-value="onBandCommit(index, $event)"
             >
               <template #popover="{ value }">{{ formatDb(value) }}</template>
             </SSlider>
