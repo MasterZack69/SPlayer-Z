@@ -3,7 +3,7 @@
 
 /** 音频播放器，通过 napi-rs 暴露给 Node.js */
 export declare class AudioPlayer {
-  /** 恢复播放；如果已停止或播放结束，自动从头重新加载 */
+  /** Resume playback or atomically reload from the current source and position when stopped or finished. */
   play(): Promise<void>
   /** 暂停播放 */
   pause(): void
@@ -89,7 +89,10 @@ export declare class AudioPlayer {
   getSelectedDeviceName(): string | null
   /** 注册事件回调，Rust 侧会在状态变化、位置更新、播放结束时主动调用 */
   onEvent(callback: (event: JsPlayerEvent) => void): void
-  /** Return the current playback generation so pending native queue events can be validated. */
+  /**
+   * Return the current playback generation so pending native queue events can be validated.
+   * @returns Current playback generation number.
+   */
   getPlaybackGeneration(): number
   /** 当前平台是否支持原生音频设备监听 */
   supportsDeviceWatcher(): boolean
@@ -101,13 +104,13 @@ export declare class AudioPlayer {
   /** 停止系统音频设备变化监听 */
   stopDeviceWatcher(): void
   /**
-   * 加载音频源并返回完整元信息
-   * 文件读取和开流在工作线程完成，提交时校验代次以防过期任务恢复播放
-   * @param source - 音频文件路径或网络地址
-   * @param autoPlay - 是否自动播放，false 时加载后立即暂停
-   * @param preparedId - 待消费的预载任务标识，未命中或不兼容时执行普通加载
-   * @param startPosition - 指定解码起点，单位为秒
-   * @returns 音频元信息，复用预载时额外返回预载起点
+   * Load an audio source at an optional starting position and return full metadata.
+   * File reading and stream opening run on a blocking thread, checking generation on commit.
+   * @param source - Local file path or HTTP(S) URL.
+   * @param autoPlay - Whether to start playing immediately (defaults to true).
+   * @param preparedId - Optional prepared preload slot ID.
+   * @param startPosition - Optional decoding start offset in seconds.
+   * @returns Decoded metadata and optional prepared start position.
    */
   load(source: string, autoPlay?: boolean, preparedId?: string | undefined | null, startPosition?: number | undefined | null): Promise<JsMusicMetadata>
   /** 设置封面缓存目录（在 load 前调用一次即可） */
@@ -121,8 +124,8 @@ export declare class AudioPlayer {
    */
   prepareNext(id: string, source: string, startPosition?: number | undefined | null): Promise<boolean>
   /**
-   * 仅取消指定预载代次，避免迟到的取消操作清除新的下一曲
-   * @param id - 要取消的预载任务标识
+   * Cancel only the matching prepared slot or armed transition generation.
+   * @param id - Prepared task identifier to cancel.
    */
   cancelPrepared(id: string): void
   /**
@@ -140,16 +143,17 @@ export declare class AudioPlayer {
    */
   analyzeTail(startSeconds: number, endSeconds: number): Promise<number | null>
   /**
-   * 在当前输出流中交叉切换到已准备的下一曲
-   * @param id - 预载槽位标识
-   * @param source - 预载音源路径
-   * @param remainingSeconds - 当前曲目距离有效结束的墙钟秒数
-   * @param preference - 曲尾交接时机与淡化时长偏好
-   * @param nextEndSeconds - 下一曲的 CUE 结束位置
-   * @param currentEndSeconds - 当前曲目的 CUE 结束位置
-   * @returns 成功交接时返回下一曲元信息，槽位失效时返回空值
+   * Switch to the prepared next track within the active output stream.
+   * @param id - Standby slot identifier.
+   * @param source - Preloaded audio source path.
+   * @param remainingSeconds - Wall-clock seconds remaining until effective track end.
+   * @param preference - Transition timing and crossfade duration preference.
+   * @param nextEndSeconds - Optional CUE end offset for the next track.
+   * @param currentEndSeconds - Optional CUE end offset for the current track.
+   * @param gapless - Concatenate seamlessly at the active source EOF without fading.
+   * @returns Metadata for the next track on success, or `null` if cancelled or stale.
    */
-  transitionToPrepared(id: string, source: string, remainingSeconds: number, preference: string, nextEndSeconds?: number | undefined | null, currentEndSeconds?: number | undefined | null): Promise<JsMusicMetadata | null>
+  transitionToPrepared(id: string, source: string, remainingSeconds: number, preference: string, nextEndSeconds?: number | undefined | null, currentEndSeconds?: number | undefined | null, gapless?: boolean | undefined | null): Promise<JsMusicMetadata | null>
   /** 创建新的播放器实例 */
   constructor()
 }
@@ -302,6 +306,8 @@ export interface JsPlayerEvent {
   duration?: number
   /** 实际交叉淡化状态（仅 transitionChanged 时有值） */
   transitionActive?: boolean
+  /** Transition mode reported when `transitionChanged` fires (`crossfade` or `gapless`). */
+  transitionMode?: string
   /** 交接点来源（仅 transitionChanged 开始时有值） */
   transitionReason?: string
   /** 计划交叉淡化时长（秒，仅 transitionChanged 开始时有值） */
