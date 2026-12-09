@@ -1,4 +1,4 @@
-import type { HotkeyConfig } from "./hotkey";
+import type { HotkeyBindingsMap } from "./hotkey";
 
 /** 支持的语言代码 */
 export type LocaleCode = "zh-CN" | "en-US";
@@ -135,8 +135,11 @@ export interface SystemConfig {
   };
   /** 窗口几何状态（运行时自动记录，非用户主动配置） */
   windowStates: WindowStates;
-  /** 快捷键配置（独立于其他配置，由 hotkey 模块独占） */
-  hotkeys: HotkeyConfig;
+  /** Shortcut overrides (owned by the hotkey module). */
+  hotkeys: {
+    globalEnabled: boolean;
+    bindings: Partial<HotkeyBindingsMap>;
+  };
 }
 
 /** 配置 API */

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HotkeyConfig } from "@shared/types/hotkey";
 import { defaultHotkeyConfig } from "@shared/defaults/hotkeys";
+import { defaultSystemConfig } from "@shared/defaults/settings";
+import { deepMerge } from "@main/store/utils";
 
 const mocks = vi.hoisted(() => ({
   saved: undefined as Partial<HotkeyConfig> | undefined,
@@ -9,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   broadcast: vi.fn(),
   isRegistered: vi.fn(() => false),
   unregister: vi.fn(),
+  setAndFlush: vi.fn(),
 }));
 vi.mock("electron", () => ({
   app: { on: vi.fn() },
@@ -25,6 +28,10 @@ vi.mock("@main/store", () => ({
     set: (_key: string, config: HotkeyConfig) => {
       mocks.saved = config;
     },
+    setAndFlush: (_key: string, config: HotkeyConfig) => {
+      mocks.setAndFlush(_key, config);
+      mocks.saved = config;
+    },
   },
 }));
 vi.mock("@main/utils/broadcast", () => ({ broadcast: mocks.broadcast }));
@@ -32,6 +39,7 @@ vi.mock("@main/utils/logger", () => ({ coreLog: { warn: vi.fn() } }));
 import {
   initGlobalHotkey,
   getHotkeyConfig,
+  setBinding,
   setGlobalEnabled,
   resetBindings,
   probeAccelerator,
@@ -71,6 +79,19 @@ describe("global shortcut defaults", () => {
     mocks.register.mockClear();
     expect(resetBindings().globalEnabled).toBe(false);
     expect(mocks.register).not.toHaveBeenCalled();
+  });
+  it("preserves explicit null unbindings across flush and deepMerge restarts", () => {
+    setBinding("player.togglePlay", { inApp: null, global: null });
+    expect(mocks.setAndFlush).toHaveBeenCalledOnce();
+    const persisted = mocks.saved!;
+    const merged = deepMerge(structuredClone(defaultSystemConfig), { hotkeys: persisted });
+    mocks.saved = merged.hotkeys as HotkeyConfig;
+    const config = getHotkeyConfig();
+    expect(config.bindings["player.togglePlay"]).toEqual({ inApp: null, global: null });
+    expect(config.bindings["view.closePlayer"]).toEqual({
+      inApp: "CommandOrControl+Shift+X",
+      global: null,
+    });
   });
 });
 

@@ -61,5 +61,9 @@ export const defaultSystemConfig: SystemConfig = {
       maximized: false,
     },
   },
-  hotkeys: defaultHotkeyConfig,
+  // Persist only user overrides so explicit null unbindings are preserved.
+  hotkeys: {
+    globalEnabled: defaultHotkeyConfig.globalEnabled,
+    bindings: {},
+  },
 };
