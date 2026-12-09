@@ -1,6 +1,6 @@
 import { getPlayer, onPlayerReset } from "@main/services/engine";
 import { playerLog } from "@main/utils/logger";
-import type { TransitionPreference } from "@shared/types/player";
+import type { PlaybackTransitionMode, TransitionPreference } from "@shared/types/player";
 import { TRANSITION_LOOKAHEAD_MS } from "@shared/constants/playback";
 
 let prepared: {
@@ -8,6 +8,7 @@ let prepared: {
   player: ReturnType<typeof getPlayer>;
   ready: boolean;
   preference?: TransitionPreference;
+  gapless: boolean;
 } | null = null;
 let notifiedId: string | null = null;
 let currentRange: { startMs: number; endMs: number; analyzed: boolean; tailEndMs?: number } | null =
@@ -23,14 +24,14 @@ export const setCurrentTransitionRange = (startMs?: number, endMs?: number): voi
 };
 
 /**
- * 返回当前曲目确认的交接终点，播放进度和媒体时长仍使用原始值。
- * @param fallbackMs - 原始终点
- * @param positionMs - 当前源时间
- * @param speed - 播放倍速
- * @returns 包含交接余量的源时间终点
+ * Return the confirmed transition endpoint for the active track while preserving true duration for UI display.
+ * @param fallbackMs - Full track or CUE end offset in milliseconds.
+ * @param positionMs - Current playback position in milliseconds.
+ * @param speed - Active playback speed multiplier.
+ * @returns Effective source endpoint in milliseconds.
  */
 export const getTransitionEndMs = (fallbackMs: number, positionMs = 0, speed = 1): number => {
-  if (currentRange?.tailEndMs == null) return fallbackMs;
+  if (prepared?.gapless || currentRange?.tailEndMs == null) return fallbackMs;
   // 分析完成时可能已经进入静音，仍留出短暂交接时间，避免错过提前切换。
   return Math.min(
     Math.max(currentRange.tailEndMs, positionMs + 1500 * Math.max(1, speed)),
@@ -39,16 +40,23 @@ export const getTransitionEndMs = (fallbackMs: number, positionMs = 0, speed = 1
 };
 
 /**
- * 曲尾只通知一次就绪槽位，隐藏窗口也能安排交接
- * @param remainingMs - 当前曲目剩余的源时间
- * @param speed - 当前播放倍速，用于转换成墙钟时间
- * @returns 尚未通知的就绪槽位标识
+ * Notify the renderer at most once per track end when a prepared standby slot enters the handoff window.
+ * @param remainingMs - Remaining source milliseconds on the active track.
+ * @param speed - Active playback speed multiplier for wall-clock conversion.
+ * @returns Prepared slot identifier when ready to hand off, or `null`.
  */
 export const takeTransitionReady = (remainingMs: number, speed = 1): string | null => {
   const remainingWallMs = remainingMs / speed;
   const lookahead = TRANSITION_LOOKAHEAD_MS[prepared?.preference ?? "standard"];
   if (remainingWallMs > lookahead) notifiedId = null;
-  if (remainingWallMs < 1000 || remainingWallMs > lookahead || !prepared?.ready) return null;
+  if (
+    !Number.isFinite(remainingWallMs) ||
+    remainingWallMs <= 0 ||
+    (!prepared?.gapless && remainingWallMs < 1000) ||
+    remainingWallMs > lookahead ||
+    !prepared?.ready
+  )
+    return null;
   if (notifiedId === prepared.id) return null;
   notifiedId = prepared.id;
   return prepared.id;
@@ -73,6 +81,7 @@ onPlayerReset(cancelPreparedTrack);
  * @param source - Local audio file path.
  * @param startMs - Start position in milliseconds, including the CUE segment offset.
  * @param preference - Transition preference; omit to skip tail analysis.
+ * @param options - Optional handoff mode (`{ mode: "gapless" }`) preserving the full track tail.
  * @returns Whether the task is still current and its audio is ready.
  */
 export const prepareNextTrack = async (
@@ -80,10 +89,12 @@ export const prepareNextTrack = async (
   source: string,
   startMs = 0,
   preference?: TransitionPreference,
+  options?: { mode?: PlaybackTransitionMode },
 ): Promise<boolean> => {
   cancelPreparedTrack();
   const player = getPlayer();
-  prepared = { id, player, ready: false, preference };
+  const gapless = options?.mode === "gapless";
+  prepared = { id, player, ready: false, preference, gapless };
   try {
     const ready = await player.prepareNext(id, source, startMs / 1000);
     if (!ready || prepared?.id !== id) {
@@ -93,7 +104,7 @@ export const prepareNextTrack = async (
     }
     prepared.ready = true;
     const range = currentRange;
-    if (preference && range && !range.analyzed) {
+    if (!gapless && preference && range && !range.analyzed) {
       range.analyzed = true;
       const began = performance.now();
       void player

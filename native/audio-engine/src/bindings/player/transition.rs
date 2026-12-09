@@ -2,6 +2,8 @@ use super::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::decoder::transition_source::transition_reason;
+
 /// 只对持续无播放进展的输出计时，倍速变化和暂停不会耗尽交接预算。
 struct TransitionWatchdog {
     position: f64,
@@ -36,15 +38,17 @@ impl TransitionWatchdog {
 
 #[napi]
 impl AudioPlayer {
-    /// 在当前输出流中交叉切换到已准备的下一曲
-    /// @param id - 预载槽位标识
-    /// @param source - 预载音源路径
-    /// @param remainingSeconds - 当前曲目距离有效结束的墙钟秒数
-    /// @param preference - 曲尾交接时机与淡化时长偏好
-    /// @param nextEndSeconds - 下一曲的 CUE 结束位置
-    /// @param currentEndSeconds - 当前曲目的 CUE 结束位置
-    /// @returns 成功交接时返回下一曲元信息，槽位失效时返回空值
+    /// Switch to the prepared next track within the active output stream.
+    /// @param id - Standby slot identifier.
+    /// @param source - Preloaded audio source path.
+    /// @param remainingSeconds - Wall-clock seconds remaining until effective track end.
+    /// @param preference - Transition timing and crossfade duration preference.
+    /// @param nextEndSeconds - Optional CUE end offset for the next track.
+    /// @param currentEndSeconds - Optional CUE end offset for the current track.
+    /// @param gapless - Concatenate seamlessly at the active source EOF without fading.
+    /// @returns Metadata for the next track on success, or `null` if cancelled or stale.
     #[napi]
+    #[allow(clippy::too_many_arguments)]
     pub async fn transition_to_prepared(
         &self,
         id: String,
@@ -53,9 +57,11 @@ impl AudioPlayer {
         preference: String,
         next_end_seconds: Option<f64>,
         current_end_seconds: Option<f64>,
+        gapless: Option<bool>,
     ) -> Result<Option<JsMusicMetadata>> {
         let inner = Arc::clone(&self.inner);
         let expected_token = inner.lock().load_token_handle().load(Ordering::Acquire);
+        let slot_id = id.clone();
         // 网络解码器持有阻塞 HTTP 客户端，交接及取消时必须在阻塞线程释放
         tokio::task::spawn_blocking(move || {
             let (armed, token_handle) = {
@@ -69,6 +75,7 @@ impl AudioPlayer {
                         &source,
                         remaining_seconds,
                         &preference,
+                        gapless.unwrap_or(false),
                         next_end_seconds,
                         current_end_seconds,
                     )
@@ -80,6 +87,7 @@ impl AudioPlayer {
             };
             let started = Arc::clone(&armed.started);
             let completed = Arc::clone(&armed.completed);
+            let cancelled = Arc::clone(&armed.cancelled);
             let decision = Arc::clone(&armed.decision);
             let fade_seconds = armed.fade_seconds;
             let token = armed.token;
@@ -101,13 +109,7 @@ impl AudioPlayer {
                         break (0_u8, announced);
                     }
                     if !announced && started.load(Ordering::Acquire) {
-                        let reason = if decision.load(Ordering::Acquire)
-                            == crate::decoder::transition_source::TRANSITION_DECISION_QUIET
-                        {
-                            "quiet"
-                        } else {
-                            "deadline"
-                        };
+                        let reason = transition_reason(decision.load(Ordering::Acquire));
                         let player = inner.lock();
                         if !player.is_load_token_current(token) {
                             break (0_u8, announced);
@@ -117,6 +119,9 @@ impl AudioPlayer {
                     }
                     if completed.load(Ordering::Acquire) {
                         break (1_u8, announced);
+                    }
+                    if cancelled.load(Ordering::Acquire) {
+                        break (0_u8, announced);
                     }
                     if shared.is_decode_failed()
                         || shared.is_all_consumed()
@@ -135,7 +140,10 @@ impl AudioPlayer {
                 player.emit_transition_state(false, None, None);
             }
             match outcome.0 {
-                0 => return Ok(None),
+                0 => {
+                    player.cancel_prepared(&slot_id);
+                    return Ok(None);
+                }
                 2 => {
                     player.stop();
                     return Err(Error::from_reason("播放过渡未能完成，已停止失效输出"));

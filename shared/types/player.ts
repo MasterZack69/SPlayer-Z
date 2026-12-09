@@ -237,11 +237,14 @@ export interface AudioDevice {
 /** 曲尾交接时机与淡化时长偏好 */
 export type TransitionPreference = "conservative" | "standard" | "eager";
 
+/** Native output handoff strategy used when switching tracks. */
+export type PlaybackTransitionMode = "gapless" | "crossfade";
+
 export type PlayerEvent =
   | { type: "status"; data: PlayerStatus; terminal?: boolean }
   | { type: "position"; data: { position: number; duration: number } }
   | { type: "transitionReady"; data: { id: string; position: number; endPosition?: number } }
-  | { type: "transition"; data: { active: boolean; mode: "crossfade" } }
+  | { type: "transition"; data: { active: boolean; mode: PlaybackTransitionMode } }
   | { type: "seekTo"; data: { position: number; requestId?: string } }
   | { type: "ended"; generation?: number }
   | { type: "sourceError"; data: PlaybackFailure }
@@ -315,17 +318,20 @@ export interface AudioStreamInfo {
 /** 播放器 API */
 export interface PlayerApi {
   /**
-   * 在原生备用槽位中准备本地音源，不影响当前播放
-   * @param id - 预载任务标识，用于取消或在加载时消费该槽位
-   * @param source - 本地音频文件或已完成下载的缓存文件路径
-   * @param startMs - 预载起点，单位为毫秒，默认为 0
-   * @returns 预载就绪时返回 true，任务被取消或取代时返回 false
+   * Prepare a local track in the native standby decoder slot without disturbing playback.
+   * @param id - Preparation task identifier used to cancel or claim the slot.
+   * @param source - Local audio file path.
+   * @param startMs - Start offset in milliseconds, including CUE segment start.
+   * @param preference - Transition preference for crossfades; omit to skip tail analysis.
+   * @param options - Optional transition mode options (`{ mode: "gapless" }`).
+   * @returns Whether preparation completed while the task remained current.
    */
   prepareNext(
     id: string,
     source: string,
     startMs?: number,
     preference?: TransitionPreference,
+    options?: { mode?: PlaybackTransitionMode },
   ): Promise<boolean>;
   /**
    * 取消指定预载任务并释放缓存租约，不影响其他代次的任务
@@ -333,13 +339,14 @@ export interface PlayerApi {
    */
   cancelPrepared(id: string): Promise<void>;
   /**
-   * 在现有输出流中交叉切换到已准备的下一曲
-   * @param id - 预载槽位标识
-   * @param source - 下一曲缓存音源路径
-   * @param remainingMs - 当前曲目剩余的墙钟时间
-   * @param preference - 曲尾交接时机与淡化时长偏好
-   * @param options - 下一曲的权威元数据和播放上下文
-   * @returns 交接成功时返回下一曲信息，未命中时返回失败响应
+   * Hand off playback within the active output stream to a prepared next track.
+   * @param id - Standby slot identifier.
+   * @param source - Preloaded audio source path.
+   * @param remainingMs - Remaining wall-clock milliseconds until effective end.
+   * @param preference - Transition timing and crossfade preference.
+   * @param options - Authoritative metadata and playback context for the next track.
+   * @param mode - Native handoff mode (`gapless` or `crossfade`).
+   * @returns Next track load payload when handoff succeeds, or failure response.
    */
   transitionPrepared(
     id: string,
@@ -347,6 +354,7 @@ export interface PlayerApi {
     remainingMs: number,
     preference: TransitionPreference,
     options: LoadOptions,
+    mode?: PlaybackTransitionMode,
   ): Promise<IpcResponse<LoadResult>>;
   /** 加载音频（本地路径或网络地址）；可选下发权威 meta 用于 SMTC/托盘 */
   load: (source: string, options?: LoadOptions) => Promise<IpcResponse<LoadResult>>;

@@ -78,6 +78,8 @@ pub struct JsPlayerEvent {
     pub duration: Option<f64>,
     /// 实际交叉淡化状态（仅 transitionChanged 时有值）
     pub transition_active: Option<bool>,
+    /// Transition mode reported when `transitionChanged` fires (`crossfade` or `gapless`).
+    pub transition_mode: Option<String>,
     /// 交接点来源（仅 transitionChanged 开始时有值）
     pub transition_reason: Option<String>,
     /// 计划交叉淡化时长（秒，仅 transitionChanged 开始时有值）

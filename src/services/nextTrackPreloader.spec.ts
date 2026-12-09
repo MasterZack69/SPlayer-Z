@@ -88,6 +88,36 @@ describe("下一曲真实预载", () => {
     );
   });
 
+  it("No-transition mode preloads with gapless flag so native keeps full tail", async () => {
+    mocks.settings.player.transitionMode = "none";
+    mocks.resolve.mockResolvedValueOnce({
+      source: "/music/next.flac",
+      provider: "local",
+      fromCache: false,
+    });
+    const preloader = await import("./nextTrackPreloader");
+    preloader.scheduleNextTrackPreload();
+    await flushPromises();
+    expect(mocks.prepare).toHaveBeenCalledWith(
+      expect.any(String),
+      "/music/next.flac",
+      undefined,
+      undefined,
+      { mode: "gapless" },
+    );
+  });
+
+  it("No-transition mode respects disabled preloadNextTrack setting", async () => {
+    mocks.settings.player.transitionMode = "none";
+    mocks.settings.player.preloadNextTrack = false;
+    const preloader = await import("./nextTrackPreloader");
+    preloader.scheduleNextTrackPreload();
+    await flushPromises();
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.prepare).not.toHaveBeenCalled();
+    expect(mocks.settings.player.preloadNextTrack).toBe(false);
+  });
+
   it("解析返回空值后允许同一候选重新预载", async () => {
     mocks.resolve.mockResolvedValueOnce(null).mockResolvedValueOnce({
       source: "/music/next.flac",

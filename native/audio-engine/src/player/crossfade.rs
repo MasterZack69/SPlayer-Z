@@ -11,36 +11,70 @@ use crate::dsp::{equalizer::Equalizer, tempo::StretchProcessor};
 use crate::metadata::AudioMetadata;
 use parking_lot::Mutex;
 
-/// 在途过渡的第二路 DSP，供用户调整音效时同步两路参数
+/// Kind of armed transition on the output stream.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TransitionKind {
+    Crossfade,
+    Gapless,
+}
+
+impl TransitionKind {
+    /// Return the stable event label reported to JS.
+    /// @returns Transition mode string (`crossfade` or `gapless`).
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Crossfade => "crossfade",
+            Self::Gapless => "gapless",
+        }
+    }
+}
+
+/// Secondary DSP pipeline armed for an in-flight transition so runtime changes mirror across both decks.
 pub(super) struct TransitionDsp {
+    pub id: String,
     pub initial_speed: f32,
     pub shared: Arc<Shared>,
     pub equalizer: Arc<Mutex<Equalizer>>,
     pub tempo: Arc<Mutex<StretchProcessor>>,
+    pub kind: TransitionKind,
 }
 
-/// 已交给输出回调、等待音频边界完成的备用槽位
+/// Armed transition waiting for the real-time output callback to switch tracks.
 pub struct ArmedTransition {
     pub ready: PreparedPlayback,
     pub started: Arc<AtomicBool>,
     pub completed: Arc<AtomicBool>,
+    pub cancelled: Arc<AtomicBool>,
     pub decision: Arc<AtomicU8>,
     pub fade_seconds: f64,
     pub token: u64,
 }
 
 impl InnerPlayer {
-    /// 校验备用槽位并在现有输出流中安排帧级交叉过渡
+    /// Validate the standby slot and arm either a frame-accurate crossfade or EOF gapless handoff.
+    /// @param id - Standby slot identifier.
+    /// @param source - Standby audio source path.
+    /// @param remaining_secs - Remaining wall-clock seconds on the active track.
+    /// @param preference - Crossfade timing and duration preference.
+    /// @param gapless - Whether to concatenate seamlessly at the active source EOF without fading.
+    /// @param next_end_seconds - Optional CUE end offset for the next track.
+    /// @param current_end_seconds - Optional CUE end offset for the current track.
+    /// @returns Armed transition handle, or `Ok(None)` when preconditions are not met.
+    #[allow(clippy::too_many_arguments)]
     pub fn arm_prepared_transition(
         &mut self,
         id: &str,
         source: &str,
         remaining_secs: f64,
         preference: &str,
+        gapless: bool,
         next_end_seconds: Option<f64>,
         current_end_seconds: Option<f64>,
     ) -> Result<Option<ArmedTransition>> {
-        if self.state != PlayerState::Playing || self.transitioning.load(Ordering::Acquire) {
+        if self.state != PlayerState::Playing
+            || self.is_finished()
+            || self.transitioning.load(Ordering::Acquire)
+        {
             return Ok(None);
         }
         let Some(output) = &self.output else {
@@ -52,7 +86,10 @@ impl InnerPlayer {
         let Some(playback) = self.playback.as_ref().map(Arc::clone) else {
             return Ok(None);
         };
-        if !remaining_secs.is_finite() || remaining_secs < 1.0 {
+        if !remaining_secs.is_finite()
+            || remaining_secs <= 0.0
+            || (!gapless && remaining_secs < 1.0)
+        {
             return Ok(None);
         }
         let Some(ready) = self.take_prepared(Some(id), source) else {
@@ -63,13 +100,16 @@ impl InnerPlayer {
             .unwrap_or(ready.metadata.duration_secs)
             .min(ready.metadata.duration_secs);
         let next_remaining = next_end - ready.start_position;
-        if !next_remaining.is_finite() || next_remaining < 2.0 {
+        if !next_remaining.is_finite()
+            || next_remaining <= 0.0
+            || (!gapless && next_remaining < 2.0)
+        {
             return Ok(None);
         }
         let current_end = current_end_seconds.unwrap_or(self.duration());
         let remaining_secs =
             remaining_secs.min((current_end - self.position()).max(0.0) / f64::from(self.speed()));
-        if remaining_secs < 1.0 {
+        if remaining_secs <= 0.0 || (!gapless && remaining_secs < 1.0) {
             return Ok(None);
         }
         if current_end_seconds.is_some() {
@@ -80,10 +120,14 @@ impl InnerPlayer {
         if next_end_seconds.is_some() {
             ready.shared.set_end_position(next_remaining);
         }
-        let (fade_limit, quiet_threshold, quiet_windows_required, search_secs) = match preference {
-            "conservative" => (3.0_f64, 0.04_f32, 4_u8, 1.0_f64),
-            "eager" => (5.0, 0.06, 3, 3.0),
-            _ => (3.6, 0.04, 4, 2.0),
+        let (fade_limit, quiet_threshold, quiet_windows_required, search_secs) = if gapless {
+            (0.0_f64, 0.04_f32, 4_u8, 0.0_f64)
+        } else {
+            match preference {
+                "conservative" => (3.0_f64, 0.04_f32, 4_u8, 1.0_f64),
+                "eager" => (5.0, 0.06, 3, 3.0),
+                _ => (3.6, 0.04, 4, 2.0),
+            }
         };
         let fade_secs = fade_limit
             .min(remaining_secs)
@@ -103,6 +147,7 @@ impl InnerPlayer {
                 fade_samples,
                 quiet_threshold,
                 quiet_windows_required,
+                gapless,
             },
         );
         let signals = match signals {
@@ -113,15 +158,22 @@ impl InnerPlayer {
             }
         };
         self.transition_dsp = Some(TransitionDsp {
+            id: id.to_owned(),
             initial_speed: ready.config.speed,
             shared: Arc::clone(&ready.shared),
             equalizer: Arc::clone(&ready.equalizer),
             tempo: Arc::clone(&ready.tempo),
+            kind: if gapless {
+                TransitionKind::Gapless
+            } else {
+                TransitionKind::Crossfade
+            },
         });
         Ok(Some(ArmedTransition {
             ready,
             started: signals.started,
             completed: signals.completed,
+            cancelled: signals.cancelled,
             decision: signals.decision,
             fade_seconds: fade_secs,
             token: self.load_token.load(Ordering::Acquire),

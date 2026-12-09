@@ -2,7 +2,12 @@ import os from "os";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import type { HotkeyActionId, HotkeyBinding, HotkeyConflict } from "@shared/types/hotkey";
-import type { LoadOptions, Track, TransitionPreference } from "@shared/types/player";
+import type {
+  LoadOptions,
+  PlaybackTransitionMode,
+  Track,
+  TransitionPreference,
+} from "@shared/types/player";
 import type {
   StreamingServerInput,
   StreamingFavoriteChange,
@@ -47,33 +52,36 @@ const api = {
   } satisfies ConfigApi,
   player: {
     /**
-     * 请求主进程准备下一曲的原生槽位
-     * @param id - 预载任务标识
-     * @param source - 本地音频文件或缓存文件路径
-     * @param startMs - 预载起点，单位为毫秒
-     * @param preference - 交接偏好，省略时只预载音频
-     * @returns 音频就绪时返回 true，取消或失效时返回 false
+     * Prepare the next track in the native standby decoder slot.
+     * @param id - Preparation task identifier.
+     * @param source - Local audio file path.
+     * @param startMs - Start offset in milliseconds.
+     * @param preference - Crossfade preference; omit to skip tail analysis.
+     * @param options - Optional handoff mode options.
+     * @returns True if audio became ready while the task remained current.
      */
     prepareNext: (
       id: string,
       source: string,
       startMs?: number,
       preference?: TransitionPreference,
+      options?: { mode?: PlaybackTransitionMode },
     ): Promise<boolean> =>
-      ipcRenderer.invoke("player:prepareNext", id, source, startMs, preference),
+      ipcRenderer.invoke("player:prepareNext", id, source, startMs, preference, options),
     /**
      * 请求主进程取消预载并释放对应的缓存租约
      * @param id - 要取消的预载任务标识
      */
     cancelPrepared: (id: string): Promise<void> => ipcRenderer.invoke("player:cancelPrepared", id),
     /**
-     * 在现有输出流中消费备用槽位并等待交接完成
-     * @param id - 预载槽位标识
-     * @param source - 下一曲缓存音源路径
-     * @param remainingMs - 当前曲目剩余的墙钟时间
-     * @param preference - 曲尾交接时机与淡化时长偏好
-     * @param options - 下一曲的权威元数据和播放上下文
-     * @returns 交接成功时返回下一曲信息
+     * Claim the standby slot inside the active output stream and await track handoff.
+     * @param id - Standby slot identifier.
+     * @param source - Next track audio source path.
+     * @param remainingMs - Remaining wall-clock time on the active track.
+     * @param preference - Transition timing and crossfade preference.
+     * @param options - Authoritative metadata and playback context.
+     * @param mode - Native handoff mode (`gapless` or `crossfade`).
+     * @returns Next track load payload when handoff succeeds.
      */
     transitionPrepared: (
       id: string,
@@ -81,8 +89,17 @@ const api = {
       remainingMs: number,
       preference: TransitionPreference,
       options: LoadOptions,
+      mode?: PlaybackTransitionMode,
     ) =>
-      ipcRenderer.invoke("player:transitionPrepared", id, source, remainingMs, preference, options),
+      ipcRenderer.invoke(
+        "player:transitionPrepared",
+        id,
+        source,
+        remainingMs,
+        preference,
+        options,
+        mode,
+      ),
     // 加载音频（本地路径或网络地址）
     load: (source: string, options?: LoadOptions) =>
       ipcRenderer.invoke("player:load", source, options ?? {}),

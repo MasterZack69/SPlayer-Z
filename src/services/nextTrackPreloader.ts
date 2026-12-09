@@ -257,6 +257,7 @@ export const scheduleNextTrackPreload = (): void => {
           settings.player.transitionMode === "crossfade"
             ? settings.player.transitionPreference
             : undefined,
+          ...(settings.player.transitionMode === "none" ? [{ mode: "gapless" as const }] : []),
         );
         if (token !== currentToken) return;
         if (ready) preparedId = id;

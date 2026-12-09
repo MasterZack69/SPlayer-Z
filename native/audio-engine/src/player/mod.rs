@@ -203,7 +203,10 @@ impl InnerPlayer {
         }
     }
 
-    /// 向应用推送实际输出回调的交叉过渡状态
+    /// Emit the active real-time output transition state (`crossfade` or `gapless`).
+    /// @param active - Whether a transition is currently active.
+    /// @param reason - Optional transition trigger reason (`quiet`, `deadline`, or `eof`).
+    /// @param fade_seconds - Planned crossfade duration in seconds, if applicable.
     pub fn emit_transition_state(
         &self,
         active: bool,
@@ -212,6 +215,11 @@ impl InnerPlayer {
     ) {
         self.emit(PlayerEvent::TransitionChanged {
             active,
+            mode: self
+                .transition_dsp
+                .as_ref()
+                .map_or("crossfade", |dsp| dsp.kind.label())
+                .to_string(),
             reason: reason.map(str::to_owned),
             fade_seconds,
         });

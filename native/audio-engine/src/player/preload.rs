@@ -87,6 +87,26 @@ impl InnerPlayer {
         }
     }
 
+    /// Cancel the matching standby slot or armed transition generation without disturbing other tasks.
+    /// @param id - Standby slot or armed transition identifier to cancel.
+    pub(crate) fn cancel_prepared(&mut self, id: &str) {
+        if self.preload.id.as_deref() == Some(id) {
+            self.preload.clear();
+        }
+        let matches_transition = self
+            .transition_dsp
+            .as_ref()
+            .is_some_and(|transition| transition.id == id);
+        if matches_transition {
+            if let Some(playback) = &self.playback {
+                playback.cancel_transition();
+                playback.drain_retired();
+            }
+            self.transitioning.store(false, Ordering::Release);
+            self.transition_dsp = None;
+        }
+    }
+
     /// 取出标识、音源与配置均匹配的备用资源，同时使其他预载失效
     pub(crate) fn take_prepared(
         &mut self,

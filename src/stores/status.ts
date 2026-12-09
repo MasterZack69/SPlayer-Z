@@ -1,6 +1,7 @@
 import type {
   PlayerState,
   AudioDevice,
+  PlaybackTransitionMode,
   RepeatMode,
   ShuffleMode,
 } from "@shared/types/player";
@@ -28,6 +29,8 @@ export const useStatusStore = defineStore(
     const trackLoading = ref(false);
     /** 原生输出回调正在混合相邻两曲 */
     const transitioning = ref(false);
+    /** Active transition handoff mode pushed from native output. */
+    const transitionMode = ref<PlaybackTransitionMode>("crossfade");
     /** 全屏播放器展开状态 */
     const isPlayerExpanded = ref(false);
     /** 外层播放队列 */
@@ -70,6 +73,8 @@ export const useStatusStore = defineStore(
     const lyricOffsetMs = ref(0);
     /** 设置弹窗上次手动选择的大分类 */
     const settingsCategory = ref("");
+    /** Folder tree pane width (px). */
+    const folderTreeWidth = ref<number | null>(256);
     /** Persist sorting per page category rather than across the entire app. */
     const sortPreferences = ref<Partial<Record<SongListSortKey, SongListSortPreference>>>({});
 
@@ -122,6 +127,7 @@ export const useStatusStore = defineStore(
       progress,
       trackLoading,
       transitioning,
+      transitionMode,
       isPlayerExpanded,
       outerQueueOpen,
       fullQueueOpen,
@@ -139,6 +145,7 @@ export const useStatusStore = defineStore(
       abLoop,
       lyricOffsetMs,
       settingsCategory,
+      folderTreeWidth,
       sortPreferences,
       getSortPreference,
       setSortPreference,
@@ -156,6 +163,7 @@ export const useStatusStore = defineStore(
         "volume",
         "position",
         "settingsCategory",
+        "folderTreeWidth",
         "sortPreferences",
       ],
     },

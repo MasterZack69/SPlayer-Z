@@ -134,13 +134,10 @@ impl AudioPlayer {
         }))
     }
 
-    /// 仅取消指定预载代次，避免迟到的取消操作清除新的下一曲
-    /// @param id - 要取消的预载任务标识
+    /// Cancel only the matching prepared slot or armed transition generation.
+    /// @param id - Prepared task identifier to cancel.
     #[napi]
     pub fn cancel_prepared(&self, id: String) {
-        let mut player = self.inner.lock();
-        if player.preload.id.as_deref() == Some(&id) {
-            player.preload.clear();
-        }
+        self.inner.lock().cancel_prepared(&id);
     }
 }

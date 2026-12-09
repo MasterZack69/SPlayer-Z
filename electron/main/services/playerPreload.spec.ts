@@ -49,6 +49,69 @@ describe("后台曲尾交接通知", () => {
     expect(service.getTransitionEndMs(40000, 30000, 0.5)).toBe(31500);
   });
 
+  it("Gapless preserves full track tail without running tail silence analysis", async () => {
+    const service = await import("./playerPreload");
+    service.setCurrentTransitionRange(0, 40000);
+    await service.prepareNextTrack("next", "next.wav", 0, undefined, { mode: "gapless" });
+    expect(mocks.analyze).not.toHaveBeenCalled();
+    expect(service.getTransitionEndMs(40000)).toBe(40000);
+  });
+
+  it.each([false, true])(
+    "Gapless uses original track end even with prior tail analysis completed=%s",
+    async (completed) => {
+      let finish!: (end: number) => void;
+      mocks.analyze.mockImplementationOnce(
+        () => new Promise<number>((resolve) => (finish = resolve)),
+      );
+      const service = await import("./playerPreload");
+      service.setCurrentTransitionRange(0, 40000);
+      await service.prepareNextTrack("crossfade", "next.wav", 0, "standard");
+      if (completed) {
+        finish(25.25);
+        await flushPromises();
+        expect(service.getTransitionEndMs(40000)).toBe(25250);
+      }
+      await service.prepareNextTrack("normal", "next.wav", 0, undefined, { mode: "gapless" });
+      if (!completed) {
+        finish(25.25);
+        await flushPromises();
+      }
+      expect(service.getTransitionEndMs(40000)).toBe(40000);
+      expect(mocks.analyze).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    [900, 1],
+    [900, 2],
+    [1, 1],
+  ])(
+    "Gapless notifies ready slot even with %sms remaining at %sx speed",
+    async (remaining, speed) => {
+      const service = await import("./playerPreload");
+      await service.prepareNextTrack("next", "next.wav", 0, undefined, { mode: "gapless" });
+      expect(service.takeTransitionReady(remaining, speed)).toBe("next");
+      expect(service.takeTransitionReady(remaining, speed)).toBeNull();
+    },
+  );
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "Gapless ignores invalid remaining duration %s",
+    async (remaining) => {
+      const service = await import("./playerPreload");
+      await service.prepareNextTrack("next", "next.wav", 0, undefined, { mode: "gapless" });
+      expect(service.takeTransitionReady(remaining)).toBeNull();
+    },
+  );
+
+  it("Crossfade retains the 1-second minimum remaining window", async () => {
+    const service = await import("./playerPreload");
+    await service.prepareNextTrack("next", "next.wav", 0, "standard");
+    expect(service.takeTransitionReady(900)).toBeNull();
+    expect(service.takeTransitionReady(1000)).toBe("next");
+  });
+
   it("切歌后丢弃尚未完成的尾部判定", async () => {
     let finish!: (end: number) => void;
     mocks.analyze.mockImplementation(

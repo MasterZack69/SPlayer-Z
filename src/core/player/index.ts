@@ -3,6 +3,8 @@ import type {
   LoadResult,
   PlaybackFailure,
   PlaybackContext,
+  PlaybackTransitionMode,
+  PlayerEvent,
   Track,
 } from "@shared/types/player";
 import { TRANSITION_LOOKAHEAD_MS } from "@shared/constants/playback";
@@ -59,6 +61,13 @@ interface LoadRuntimeOptions {
   preservePlayback?: boolean;
 }
 
+/** Track-end event deferred until an in-flight native handoff settles. */
+interface ActiveTransition {
+  id: string;
+  token: number;
+  ended?: Extract<PlayerEvent, { type: "ended" }>;
+}
+
 /** 单次音源兜底过程的重试状态 */
 interface SourceRetryState {
   /** 已下载文件加载失败后不再重复命中 */
@@ -91,7 +100,7 @@ let stoppedByUser = false;
 /** Buffered native completion or failure received before `player:load` settles. */
 let pendingLoad: { failure?: PlaybackFailure; ended?: number } | undefined;
 let activeSourceProvider: ResolvedTrackSource["provider"] | undefined;
-let transitionInFlight = false;
+let activeTransition: ActiveTransition | undefined;
 let lastLoggedTransitionId: string | null = null;
 /** Consecutive playback failure count, reset only once playback advances. */
 let consecutiveFailures = 0;
@@ -507,11 +516,15 @@ export const confirmPlaybackProgress = (position: number, previousPosition: numb
 };
 
 /**
- * Buffer an early `ended` event arriving before `player:load` finishes so its generation can be verified.
+ * Buffer an early `ended` event arriving before `player:load` or an active handoff settles.
  * @param generation - Native playback generation emitted with the completion event.
  */
 export const deferTrackEnd = (generation?: number): void => {
-  if (pendingLoad) pendingLoad.ended = generation;
+  if (activeTransition?.token === trackToken) {
+    activeTransition.ended = { type: "ended", generation };
+  } else if (pendingLoad) {
+    pendingLoad.ended = generation;
+  }
 };
 
 /** Whether intent allows advancing or restarting playback after a track completes. */
@@ -1006,13 +1019,24 @@ export const nextTrack = async (
   await loadTrack(status.currentTrack, status.currentPlaybackContext, autoPlay);
 };
 
-/** 当前曲目是否已提交原生交叉过渡 */
-export const isSmartTransitionActive = (): boolean => transitionInFlight;
+/** Whether the active track currently owns an in-flight native handoff. */
+export const isSmartTransitionActive = (): boolean => activeTransition?.token === trackToken;
+
+/**
+ * Ask the native engine to withdraw a pending or unstarted handoff; already-committed
+ * transitions still reconcile normally from the IPC response.
+ */
+export const cancelPendingTransition = (): void => {
+  if (activeTransition?.token === trackToken) {
+    void window.api.player.cancelPrepared(activeTransition.id).catch(console.warn);
+  }
+};
 
 /**
  * Hand off to a prepared track near the end of current playback.
  * @param positionMs - Current displayed playback position in milliseconds.
  * @param preparedId - Prepared slot identifier used to reject stale notifications.
+ * @param endPositionMs - Effective track end offset in milliseconds when trimmed.
  */
 export const trySmartTransition = async (
   positionMs: number,
@@ -1022,8 +1046,7 @@ export const trySmartTransition = async (
   const settings = useSettingsStore();
   const status = useStatusStore();
   if (
-    transitionInFlight ||
-    settings.player.transitionMode !== "crossfade" ||
+    activeTransition ||
     !status.isPlaying ||
     status.trackLoading ||
     status.repeatMode === "one" ||
@@ -1032,12 +1055,15 @@ export const trySmartTransition = async (
   ) {
     return;
   }
-  const remainingMs = (endPositionMs ?? status.duration) - positionMs;
+  const gapless = settings.player.transitionMode === "none";
+  const remainingMs = (gapless ? status.duration : (endPositionMs ?? status.duration)) - positionMs;
   const remainingWallMs = remainingMs / Math.max(status.speed, 0.1);
   if (
     !Number.isFinite(remainingWallMs) ||
-    remainingWallMs > TRANSITION_LOOKAHEAD_MS[settings.player.transitionPreference] ||
-    remainingWallMs < 1000
+    remainingWallMs >
+      TRANSITION_LOOKAHEAD_MS[gapless ? "standard" : settings.player.transitionPreference] ||
+    remainingWallMs <= 0 ||
+    (!gapless && remainingWallMs < 1000)
   )
     return;
   const candidate = getNextTrackCandidate({
@@ -1055,18 +1081,22 @@ export const trySmartTransition = async (
   const oldIndex = status.playIndex;
   const oldTrackId = status.currentTrack?.id;
   const token = trackToken;
-  transitionInFlight = true;
+  const transitionModeArg: PlaybackTransitionMode | undefined = gapless ? "gapless" : undefined;
+  const transition: ActiveTransition = { id: prepared.preparedId, token };
+  activeTransition = transition;
+  let committed: LoadResult | undefined;
   try {
     const result = await window.api.player.transitionPrepared(
       prepared.preparedId,
       prepared.source.source,
-      remainingMs / Math.max(status.speed, 0.1),
-      settings.player.transitionPreference,
+      remainingWallMs,
+      gapless ? "standard" : settings.player.transitionPreference,
       {
         meta: candidate.track,
         context: status.currentPlaybackContext,
         autoPlay: true,
       },
+      ...(transitionModeArg ? [transitionModeArg] : []),
     );
     if (token !== trackToken) {
       if (shouldLog) console.info("[player:transition] 交叉过渡已被新的播放操作取消");
@@ -1075,7 +1105,7 @@ export const trySmartTransition = async (
     if (!result.success || !result.data) {
       if (shouldLog) {
         console.warn(
-          "[player:transition] 未能完成交叉过渡，等待正常切歌",
+          "[player:transition] 未能完成曲目交接，等待正常切歌",
           result.error ?? "备用槽位未命中或播放器状态已变化",
         );
       }
@@ -1096,16 +1126,25 @@ export const trySmartTransition = async (
       title: candidate.track.title,
     });
     onTrackEnded(false);
-    const stopAfterTrack = autoClose.onTrackEnded();
     status.playIndex = candidate.index;
-    await loadTrack(candidate.track, status.currentPlaybackContext, true, {
+    const loading = loadTrack(candidate.track, status.currentPlaybackContext, true, {
       transitionResult: result,
       resolved: prepared.source,
     });
-    if (stopAfterTrack) await pause();
+    committed = result.data;
+    transition.token = trackToken;
+    await loading;
   } finally {
-    transitionInFlight = false;
+    activeTransition = undefined;
     finishPreparedTransition(prepared.preparedId);
+    const ended = transition.ended;
+    if (
+      ended &&
+      transition.token === trackToken &&
+      (!committed || (ended.generation != null && ended.generation === committed.generation))
+    ) {
+      await handleEvent(ended);
+    }
   }
 };
 
@@ -1170,6 +1209,7 @@ export const setRepeatMode = (mode: RepeatMode, resync = false): void => {
     return;
   }
   status.repeatMode = mode;
+  if (mode === "one") cancelPendingTransition();
   syncPlayMode();
   toast.info(i18n.global.t(`player.repeatMode.${mode}`), { icon: false });
 };

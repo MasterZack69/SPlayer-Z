@@ -14,9 +14,10 @@ pub enum PlayerEvent {
     SourceError { reason: String, position: f64 },
     /// 位置更新（秒）—— 由内部定时器推送
     Position { position: f64, duration: f64 },
-    /// 实际交叉淡化开始或结束
+    /// Active transition state change on the real-time output stream.
     TransitionChanged {
         active: bool,
+        mode: String,
         reason: Option<String>,
         fade_seconds: Option<f64>,
     },

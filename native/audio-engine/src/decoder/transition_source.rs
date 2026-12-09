@@ -1,5 +1,5 @@
 use std::f32::consts::FRAC_PI_2;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -12,6 +12,18 @@ use crate::dsp::fft::FftAnalyzer;
 pub const TRANSITION_DECISION_QUIET: u8 = 1;
 const TRANSITION_DECISION_DEADLINE: u8 = 2;
 const TRANSITION_DECISION_SOURCE_END: u8 = 3;
+
+/// Map the audio callback transition decision code into a stable event reason.
+/// @param decision - Decision code recorded by the output callback.
+/// @returns Stable transition reason string.
+pub fn transition_reason(decision: u8) -> &'static str {
+    match decision {
+        TRANSITION_DECISION_QUIET => "quiet",
+        TRANSITION_DECISION_SOURCE_END => "eof",
+        _ => "deadline",
+    }
+}
+
 /// Bound incoming silence scanning to eight frames per output frame.
 const INTRO_SCAN_FRAMES: u64 = 8;
 
@@ -26,6 +38,7 @@ fn soft_ceiling(sample: f32) -> f32 {
 
 /// 待提交到输出回调的过渡命令，所有内存均在控制线程分配
 struct TransitionCommand {
+    epoch: u64,
     next: Box<DecoderSampleReader>,
     intro_frame: Vec<f32>,
     earliest_sample: u64,
@@ -33,24 +46,30 @@ struct TransitionCommand {
     fade_samples: u64,
     quiet_threshold_sq: f32,
     quiet_windows_required: u8,
+    gapless: bool,
     started: Arc<AtomicBool>,
     completed: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
     decision: Arc<AtomicU8>,
 }
 
 pub struct TransitionSignals {
     pub started: Arc<AtomicBool>,
     pub completed: Arc<AtomicBool>,
+    pub cancelled: Arc<AtomicBool>,
     pub decision: Arc<AtomicU8>,
 }
 
-/// 输出回调使用的有限交接计划
+/// Bounded transition plan consumed by the real-time output callback.
+#[derive(Default)]
 pub struct TransitionPlan {
     pub earliest_sample: u64,
     pub latest_sample: u64,
     pub fade_samples: u64,
     pub quiet_threshold: f32,
     pub quiet_windows_required: u8,
+    /// Concatenate directly at the actual source EOF without fading or silence trimming.
+    pub gapless: bool,
 }
 
 struct ActiveTransition {
@@ -78,6 +97,8 @@ struct RetiredSource {
 #[derive(Clone)]
 pub struct TransitionControl {
     speed_ratio: Arc<AtomicU32>,
+    issued_epoch: Arc<AtomicU64>,
+    cancelled_epoch: Arc<AtomicU64>,
     commands: Arc<ArrayQueue<TransitionCommand>>,
     retired: Arc<ArrayQueue<RetiredSource>>,
 }
@@ -87,16 +108,19 @@ impl TransitionControl {
     pub fn set_speed_ratio(&self, ratio: f32) {
         self.speed_ratio.store(ratio.to_bits(), Ordering::Release);
     }
-    /// 将已就绪的下一曲提交到实时输出回调
-    /// @param shared - 下一曲的 PCM 缓冲
-    /// @param plan - 输出帧、能量阈值及持续窗口构成的交接计划
-    /// @returns 回调开始和完成交接时置位的状态
+    /// Submit the prepared next track to the real-time output callback.
+    /// @param shared - Preloaded PCM buffer for the next track.
+    /// @param plan - Frame bounds, quiet detection thresholds, or gapless EOF handoff plan.
+    /// @returns Atomic signal handles updated as the transition starts, cancels, or completes.
     pub fn queue(&self, shared: Arc<Shared>, plan: TransitionPlan) -> Result<TransitionSignals> {
         let started = Arc::new(AtomicBool::new(false));
         let completed = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
         let decision = Arc::new(AtomicU8::new(0));
         self.set_speed_ratio(1.0);
+        let epoch = self.issued_epoch.fetch_add(1, Ordering::AcqRel) + 1;
         let command = TransitionCommand {
+            epoch,
             intro_frame: vec![0.0; shared.channels() as usize],
             next: Box::new(DecoderSampleReader::new(shared)),
             earliest_sample: plan.earliest_sample,
@@ -104,8 +128,10 @@ impl TransitionControl {
             fade_samples: plan.fade_samples.max(1),
             quiet_threshold_sq: plan.quiet_threshold * plan.quiet_threshold,
             quiet_windows_required: plan.quiet_windows_required,
+            gapless: plan.gapless,
             started: Arc::clone(&started),
             completed: Arc::clone(&completed),
+            cancelled: Arc::clone(&cancelled),
             decision: Arc::clone(&decision),
         };
         self.commands
@@ -114,8 +140,22 @@ impl TransitionControl {
         Ok(TransitionSignals {
             started,
             completed,
+            cancelled,
             decision,
         })
+    }
+
+    /// Cancel a pending or unstarted armed transition without interrupting the active track.
+    pub fn cancel(&self) {
+        let target_epoch = self.issued_epoch.load(Ordering::Acquire);
+        self.cancelled_epoch.store(target_epoch, Ordering::Release);
+        while let Some(command) = self.commands.pop() {
+            command.cancelled.store(true, Ordering::Release);
+            let _ = self.retired.push(RetiredSource {
+                _reader: command.next,
+                _intro_frame: command.intro_frame,
+            });
+        }
     }
 
     /// 在控制线程回收已经退出混音的旧音源
@@ -159,6 +199,8 @@ impl TransitionSource {
             transition: None,
             control: TransitionControl {
                 speed_ratio: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
+                issued_epoch: Arc::new(AtomicU64::new(0)),
+                cancelled_epoch: Arc::new(AtomicU64::new(0)),
                 commands: Arc::new(ArrayQueue::new(1)),
                 retired: Arc::new(ArrayQueue::new(1)),
             },
@@ -206,26 +248,53 @@ impl TransitionSource {
     fn next_sample(&mut self) -> Option<f32> {
         if self.transition.is_none() {
             if let Some(command) = self.control.commands.pop() {
-                self.speed_ratio = f64::from(f32::from_bits(
-                    self.control.speed_ratio.load(Ordering::Acquire),
-                ));
-                let mut next = ActiveTransition {
-                    command,
-                    elapsed: 0,
-                    faded: 0,
-                    timeline_elapsed: 0.0,
-                    fade_progress: 0.0,
-                    energy_sum: 0.0,
-                    energy_samples: 0,
-                    quiet_windows: 0,
-                    intro_scanned: 0,
-                    intro_done: false,
-                    head_index: 0,
-                    gain_a: 1.0,
-                    gain_b: 0.0,
-                };
-                next.command.next.begin_callback();
-                self.transition = Some(next);
+                if command.epoch <= self.control.cancelled_epoch.load(Ordering::Acquire) {
+                    command.cancelled.store(true, Ordering::Release);
+                    let _ = self.control.retired.push(RetiredSource {
+                        _reader: command.next,
+                        _intro_frame: command.intro_frame,
+                    });
+                } else {
+                    self.speed_ratio = f64::from(f32::from_bits(
+                        self.control.speed_ratio.load(Ordering::Acquire),
+                    ));
+                    let passthrough = command.gapless;
+                    let head_index = if passthrough {
+                        command.intro_frame.len()
+                    } else {
+                        0
+                    };
+                    let mut next = ActiveTransition {
+                        command,
+                        elapsed: 0,
+                        faded: 0,
+                        timeline_elapsed: 0.0,
+                        fade_progress: 0.0,
+                        energy_sum: 0.0,
+                        energy_samples: 0,
+                        quiet_windows: 0,
+                        intro_scanned: 0,
+                        intro_done: passthrough,
+                        head_index,
+                        gain_a: 1.0,
+                        gain_b: 0.0,
+                    };
+                    next.command.next.begin_callback();
+                    self.transition = Some(next);
+                }
+            }
+        }
+
+        if let Some(transition) = &self.transition {
+            if transition.faded == 0
+                && transition.command.epoch <= self.control.cancelled_epoch.load(Ordering::Acquire)
+            {
+                let cancelled = self.transition.take().unwrap();
+                cancelled.command.cancelled.store(true, Ordering::Release);
+                let _ = self.control.retired.push(RetiredSource {
+                    _reader: cancelled.command.next,
+                    _intro_frame: cancelled.command.intro_frame,
+                });
             }
         }
 
@@ -265,16 +334,19 @@ impl TransitionSource {
                 }
             }
         }
-        if transition.timeline_elapsed < transition.command.earliest_sample as f64 {
+        if !transition.command.gapless
+            && transition.timeline_elapsed < transition.command.earliest_sample as f64
+        {
             return a;
         }
 
         let sample = a.unwrap_or(0.0);
+        let gapless = transition.command.gapless;
         if self.active.is_underrun() {
             transition.energy_sum = 0.0;
             transition.energy_samples = 0;
             transition.quiet_windows = 0;
-        } else if a.is_some() && transition.faded == 0 {
+        } else if a.is_some() && transition.faded == 0 && !gapless {
             transition.energy_sum += sample * sample;
             transition.energy_samples += 1;
             if transition.energy_samples >= self.energy_window_samples {
@@ -290,11 +362,14 @@ impl TransitionSource {
             }
         }
         let quiet_found = transition.quiet_windows >= transition.command.quiet_windows_required;
-        let start = transition.faded > 0
-            || (frame_start
-                && (quiet_found
-                    || transition.timeline_elapsed >= transition.command.latest_sample as f64
-                    || a.is_none()));
+        let due = if gapless {
+            a.is_none()
+        } else {
+            quiet_found
+                || transition.timeline_elapsed >= transition.command.latest_sample as f64
+                || a.is_none()
+        };
+        let start = transition.faded > 0 || (due && (gapless || frame_start));
         if !start || !transition.intro_done {
             return a;
         }

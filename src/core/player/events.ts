@@ -122,6 +122,7 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
     }
     case "transition":
       status.transitioning = event.data.active;
+      status.transitionMode = event.data.mode;
       if (event.data.active) console.info("[player:transition] 实际淡化开始");
       break;
     case "transitionReady":
@@ -157,8 +158,8 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       playback.setFftFrame(event.data.ldata, event.data.rdata);
       break;
     case "ended": {
-      if (status.trackLoading) deferTrackEnd(event.generation);
-      else if (!isSmartTransitionActive()) await finishCurrentTrack(event.generation);
+      if (status.trackLoading || isSmartTransitionActive()) deferTrackEnd(event.generation);
+      else await finishCurrentTrack(event.generation);
       break;
     }
     case "sourceError":

@@ -7,6 +7,8 @@ fn transition_updates_both_dsp_slots_and_releases_them_on_stop() {
     let equalizer = Arc::new(Mutex::new(Equalizer::new(48000, 2)));
     let tempo = Arc::new(Mutex::new(StretchProcessor::new(2, 48000)));
     player.transition_dsp = Some(crossfade::TransitionDsp {
+        id: "next".into(),
+        kind: crossfade::TransitionKind::Crossfade,
         initial_speed: 1.0,
         shared: Arc::clone(&shared),
         equalizer: Arc::clone(&equalizer),
@@ -59,4 +61,26 @@ fn stop_cancels_pending_preload_without_a_device() {
     player.stop();
     assert!(cancelled.load(Ordering::Acquire));
     assert!(player.preload.id.is_none());
+}
+
+#[test]
+fn cancelling_armed_transition_only_clears_matching_generation() {
+    let mut player = InnerPlayer::new().unwrap();
+    player.transitioning.store(true, Ordering::Release);
+    player.transition_dsp = Some(crossfade::TransitionDsp {
+        id: "current".into(),
+        kind: crossfade::TransitionKind::Gapless,
+        initial_speed: 1.0,
+        shared: Shared::new(44_100, 2),
+        equalizer: Arc::new(Mutex::new(Equalizer::new(44_100, 2))),
+        tempo: Arc::new(Mutex::new(StretchProcessor::new(2, 44_100))),
+    });
+
+    player.cancel_prepared("old");
+    assert!(player.transitioning.load(Ordering::Acquire));
+    assert!(player.transition_dsp.is_some());
+
+    player.cancel_prepared("current");
+    assert!(!player.transitioning.load(Ordering::Acquire));
+    assert!(player.transition_dsp.is_none());
 }

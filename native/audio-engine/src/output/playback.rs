@@ -102,6 +102,11 @@ impl PlaybackHandle {
         self.transition.drain_retired();
     }
 
+    /// Cancel an armed or unstarted transition cleanly without stopping current playback.
+    pub fn cancel_transition(&self) {
+        self.transition.cancel();
+    }
+
     /// 将用户调速同步到在途过渡的时间轴
     pub fn set_transition_speed(&self, ratio: f32) {
         self.transition.set_speed_ratio(ratio);

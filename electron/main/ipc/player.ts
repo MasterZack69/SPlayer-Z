@@ -48,6 +48,7 @@ import { ErrorCode } from "@shared/types/errors";
 import type {
   Artist,
   LoadOptions,
+  PlaybackTransitionMode,
   RepeatMode,
   ShuffleMode,
   PlayerState,
@@ -247,13 +248,21 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
       case "transitionChanged": {
         if (event.transitionActive) {
           playerLog.info("曲尾交接点识别", {
-            reason: event.transitionReason === "quiet" ? "持续低能量" : "最迟交接边界",
+            reason:
+              event.transitionReason === "quiet"
+                ? "持续低能量"
+                : event.transitionReason === "eof"
+                  ? "当前曲播放结束"
+                  : "最迟交接边界",
             plannedFadeSeconds: event.transitionFadeSeconds,
           });
         }
         const transitionEvent = {
           type: "transition",
-          data: { active: event.transitionActive ?? false, mode: "crossfade" },
+          data: {
+            active: event.transitionActive ?? false,
+            mode: event.transitionMode === "gapless" ? "gapless" : "crossfade",
+          },
         } as const;
         sendToMain("player:event", transitionEvent);
         break;
@@ -400,8 +409,14 @@ const completeTrackLoad = (
 export const registerPlayerIpc = (): void => {
   ipcMain.handle(
     "player:prepareNext",
-    (_event, id: string, source: string, startMs?: number, preference?: TransitionPreference) =>
-      prepareNextTrack(id, source, startMs, preference),
+    (
+      _event,
+      id: string,
+      source: string,
+      startMs?: number,
+      preference?: TransitionPreference,
+      options?: { mode?: PlaybackTransitionMode },
+    ) => prepareNextTrack(id, source, startMs, preference, options),
   );
   ipcMain.handle("player:cancelPrepared", (_event, id: string) => cancelPreparedTrack(id));
   ipcMain.handle(
@@ -413,6 +428,7 @@ export const registerPlayerIpc = (): void => {
       remainingMs: number,
       preference: TransitionPreference,
       options: LoadOptions = {},
+      mode: PlaybackTransitionMode = "crossfade",
     ) => {
       const seq = loadSeq;
       const current = getPlayer();
@@ -425,30 +441,34 @@ export const registerPlayerIpc = (): void => {
         playerLog.info("开始寻找曲尾交接点", {
           to: options.meta?.title,
           preference,
+          mode,
           remainingMs: Math.round(remainingMs),
         });
-        const endMs = getTransitionEndMs(
-          activeCueRange
-            ? activeCueRange.startMs + activeCueRange.durationMs
-            : toMs(current.getDuration()),
-          toMs(current.getPosition()),
-          current.getSpeed(),
-        );
+        const fallbackEndMs = activeCueRange
+          ? activeCueRange.startMs + activeCueRange.durationMs
+          : toMs(current.getDuration());
+        const endMs =
+          mode === "gapless"
+            ? fallbackEndMs
+            : getTransitionEndMs(fallbackEndMs, toMs(current.getPosition()), current.getSpeed());
         const remainingSeconds =
           Math.max(0, endMs - toMs(current.getPosition())) / 1000 / current.getSpeed();
+        const currentEndSeconds = mode === "gapless" && !activeCueRange ? undefined : endMs / 1000;
         const meta = await current.transitionToPrepared(
           id,
           source,
           remainingSeconds,
           preference,
           options.meta?.cueEndMs == null ? undefined : options.meta.cueEndMs / 1000,
-          endMs / 1000,
+          currentEndSeconds,
+          mode === "gapless" ? true : undefined,
         );
         if (seq !== loadSeq || current !== getPlayer()) return { success: false };
         if (!meta) {
           playerLog.info("交叉过渡未启动，等待正常切歌");
           return { success: false };
         }
+        playerLog.info("曲尾交接已接续", { to: options.meta?.title, mode });
         activeCueRange = cueRangeFromTrack(options.meta);
         streamingServerId =
           options.meta?.source === "streaming" ? options.meta.serverId : undefined;
@@ -490,6 +510,11 @@ export const registerPlayerIpc = (): void => {
       } catch (error) {
         cancelPreparedTrack(id);
         if (seq !== loadSeq || current !== getPlayer()) return { success: false };
+        playerLog.warn("曲尾交接失败，转为正常切歌", {
+          mode,
+          source,
+          error: error instanceof Error ? error.message : String(error),
+        });
         return fail(ErrorCode.UNKNOWN, error);
       }
     },
