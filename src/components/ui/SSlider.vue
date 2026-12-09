@@ -374,7 +374,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
                   left: '0',
                   width: hideThumb ? '100%' : 'var(--s-slider-progress)',
                   clipPath: hideThumb
-                    ? 'inset(0 calc(100% - var(--s-slider-progress)) 0 0)'
+                    ? 'inset(0 calc(100% - var(--s-slider-progress)) 0 0 round 9999px)'
                     : undefined,
                 }
           "
@@ -439,7 +439,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
                   bottom: '0',
                   height: hideThumb ? '100%' : 'var(--s-slider-progress)',
                   clipPath: hideThumb
-                    ? 'inset(calc(100% - var(--s-slider-progress)) 0 0 0)'
+                    ? 'inset(calc(100% - var(--s-slider-progress)) 0 0 0 round 9999px)'
                     : undefined,
                 }
           "

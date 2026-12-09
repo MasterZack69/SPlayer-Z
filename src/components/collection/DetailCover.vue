@@ -33,7 +33,7 @@ watch(
  * @param event - Native image load event.
  */
 const handleLoad = async (event: Event): Promise<void> => {
-  const image = event.target as HTMLImageElement;
+  const image = event.currentTarget as HTMLImageElement;
   try {
     await image.decode();
   } catch {
@@ -51,7 +51,7 @@ const handleLoad = async (event: Event): Promise<void> => {
  */
 const handleFallbackLoad = async (event: Event): Promise<void> => {
   if (!props.reportReady) return;
-  const image = event.target as HTMLImageElement;
+  const image = event.currentTarget as HTMLImageElement;
   try {
     await image.decode();
   } catch {

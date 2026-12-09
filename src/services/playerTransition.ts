@@ -77,6 +77,26 @@ export const cancelPlayerTransition = (): void => {
 };
 
 /**
+ * Find a loaded image element inside a bar or full-player cover container.
+ * Checking all images handles stacked crossfade layers in `CrossfadeCover`.
+ * @param cover - Source cover container element.
+ * @param expanded - True when expanding from the bar cover.
+ * @returns First decoded image inside the container, if ready.
+ */
+const findReadyCoverImage = (
+  cover: HTMLElement,
+  expanded: boolean,
+): HTMLImageElement | undefined => {
+  if (expanded) {
+    const image = cover.querySelector<HTMLImageElement>("img[data-cover-image]");
+    return image?.complete && image.naturalWidth > 0 ? image : undefined;
+  }
+  return Array.from(cover.querySelectorAll<HTMLImageElement>("img")).find(
+    (image) => image.complete && image.naturalWidth > 0,
+  );
+};
+
+/**
  * Animate a matching bar/player cover, falling back to the ordinary panel transition.
  * @param expanded - Whether to expand Now Playing.
  */
@@ -101,8 +121,8 @@ export const setPlayerExpanded = (expanded: boolean): void => {
   const source = document.querySelector<HTMLElement>(
     `[data-player-cover="${expanded ? "bar" : "full"}"]`,
   );
-  const image = source?.querySelector<HTMLImageElement>(expanded ? "img[data-cover-image]" : "img");
-  if (!source || !image?.complete || !image.naturalWidth || !source.checkVisibility()) {
+  const image = source ? findReadyCoverImage(source, expanded) : undefined;
+  if (!source || !image || !source.checkVisibility()) {
     status.isPlayerExpanded = expanded;
     return;
   }

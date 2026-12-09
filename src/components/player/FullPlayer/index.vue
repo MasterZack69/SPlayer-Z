@@ -426,7 +426,11 @@ const toggleLyric = (): void => {
             class="am-left absolute inset-y-0 left-0 w-[45%] flex items-center justify-center transition-transform duration-500"
             :class="coverCentered ? 'am-centered' : ''"
           >
-            <div class="am-column w-[min(50vh,38vw)] flex flex-col gap-[clamp(0.5rem,4vh,2.5rem)]">
+            <div
+              class="am-column w-[min(50vh,38vw)] flex flex-col gap-[clamp(0.5rem,4vh,2.5rem)]"
+              @mouseenter="onBarEnter"
+              @mouseleave="onBarLeave"
+            >
               <PlayerCover am />
               <AmControls
                 v-if="playerVisible"
@@ -617,12 +621,7 @@ const toggleLyric = (): void => {
           </div>
           <div class="shrink-0 flex flex-col items-center gap-1 w-[clamp(360px,35%,480px)]">
             <div class="flex items-center gap-3">
-              <SButton
-                type="cover"
-                variant="ghost"
-                circle
-                @click="player.toggleShuffleMode()"
-              >
+              <SButton type="cover" variant="ghost" circle @click="player.toggleShuffleMode()">
                 <template #icon>
                   <IconLucideShuffle v-if="shuffleMode === 'on'" />
                   <IconSpPlayOrder v-else />
@@ -662,12 +661,7 @@ const toggleLyric = (): void => {
               >
                 <template #icon><IconLucideSkipForward /></template>
               </SButton>
-              <SButton
-                type="cover"
-                variant="ghost"
-                circle
-                @click="player.cycleRepeatMode()"
-              >
+              <SButton type="cover" variant="ghost" circle @click="player.cycleRepeatMode()">
                 <template #icon>
                   <IconLucideRepeat1 v-if="repeatMode === 'one'" />
                   <IconLucideRepeat v-else />
