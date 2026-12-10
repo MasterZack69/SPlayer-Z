@@ -28,7 +28,7 @@
 
             pnpmDeps = pkgs.fetchPnpmDeps {
               inherit (finalAttrs) pname version src;
-              hash = "sha256-5kTpq7kti9sgUkG6OM85W0yAy7oY5V4GEUL0R2wqY4o=";
+              hash = "sha256-UWUJGBbyw6sRAdUFUlDbSl13izxIagtemc3ilFGfmmI=";
               fetcherVersion = 4;
             };
 
