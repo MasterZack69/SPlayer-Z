@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   updatePower: vi.fn(),
@@ -57,6 +57,7 @@ vi.mock("@main/services/engine", () => {
     stop: mocks.stop,
     pause: mocks.pause,
     pauseImmediately: mocks.pauseImmediately,
+    reinitOutput: vi.fn().mockResolvedValue(undefined),
     setOutputDevice: vi.fn(),
     setFadeDuration: vi.fn(),
     onEvent: (callback: typeof mocks.nativeEvent) => {
@@ -68,6 +69,7 @@ vi.mock("@main/services/engine", () => {
     getSpeed: () => 1,
     getVolume: () => 1,
     getPlaybackGeneration: () => 1,
+    getDefaultDeviceId: () => null,
     supportsDeviceWatcher: () => false,
     stopDeviceWatcher: vi.fn(),
     getCoverRaw: () => null,
@@ -187,6 +189,11 @@ describe("交接响应的主进程竞态保护", () => {
     registerPlayerIpc();
     const { getPlayer } = await import("@main/services/engine");
     mocks.created.forEach((callback) => callback(getPlayer()));
+  });
+
+  afterEach(async () => {
+    const { stopDeviceMonitoring } = await import("@main/services/device");
+    stopDeviceMonitoring();
   });
 
   it.each(["停止", "跳转", "重置", "加载新曲", "系统停止", "系统跳转"])(
