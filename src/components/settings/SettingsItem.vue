@@ -106,6 +106,9 @@ const descriptionText = computed(() =>
         <div v-if="!item.hideDescription" class="text-sm text-on-surface-variant/70 mt-0.5">
           {{ descriptionText }}
         </div>
+        <p v-if="item.statusKey" role="status" class="text-sm text-on-surface-variant mt-1">
+          {{ t(item.statusKey) }}
+        </p>
       </div>
 
       <div class="shrink-0 w-50 flex justify-end">

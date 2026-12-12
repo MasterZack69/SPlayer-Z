@@ -5,6 +5,7 @@ import DeviceSelector from "@/components/settings/custom/DeviceSelector.vue";
 import IconLucidePlay from "~icons/lucide/play";
 import { getActiveDeviceId, applyOutputSelection } from "@/core/player";
 import { setDeviceVolume } from "@/services/deviceVolume";
+import { useHotkeyStore } from "@/stores/hotkey";
 import { useStatusStore } from "@/stores/status";
 
 const playerCategory: SettingCategory = {
@@ -77,6 +78,16 @@ const playerCategory: SettingCategory = {
           type: "switch",
           binding: { store: "settings", path: "player.exclusiveMode" },
           defaultValue: false,
+          get statusKey() {
+            if (!useSettingsStore().player.exclusiveMode || !useStatusStore().isPlaying) return;
+            const occupied = useHotkeyStore().conflicts.some(
+              ({ scope, reason, id }) =>
+                scope === "global" &&
+                reason === "os-occupied" &&
+                (id === "player.volumeUp" || id === "player.volumeDown"),
+            );
+            return occupied ? "settings.exclusiveKeyConflict" : undefined;
+          },
           action: () => applyOutputSelection(),
         },
         {

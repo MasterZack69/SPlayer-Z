@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useStatusStore } from "@/stores/status";
 import { useSettingsStore } from "@/stores/settings";
-import { useHotkeyStore } from "@/stores/hotkey";
 import { refreshDevices, switchDevice } from "@/core/player";
 
 defineOptions({ inheritAttrs: false });
@@ -9,19 +8,6 @@ defineOptions({ inheritAttrs: false });
 const { t } = useI18n();
 const status = useStatusStore();
 const settings = useSettingsStore();
-const shortcuts = useHotkeyStore();
-const volumeKeyConflict = computed(
-  () =>
-    settings.player.exclusiveMode &&
-    status.isPlaying &&
-    shortcuts.conflicts.some(
-      (conflict) =>
-        conflict.scope === "global" &&
-        conflict.reason === "os-occupied" &&
-        (conflict.id === "player.volumeUp" || conflict.id === "player.volumeDown"),
-    ),
-);
-
 // 系统默认
 const SYSTEM_DEFAULT = "system-default";
 
@@ -70,5 +56,4 @@ onMounted(() => {
     "
     @update:model-value="onChange"
   />
-  <p v-if="volumeKeyConflict" role="status">{{ t("settings.exclusiveKeyConflict") }}</p>
 </template>
