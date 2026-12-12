@@ -25,6 +25,7 @@ import {
   prevTrack,
   recoverFromSourceFailure,
   refreshDevices,
+  rememberCurrentTrackVolume,
   restartCurrentTrack,
   seek,
   setRepeatMode,
@@ -77,6 +78,11 @@ const finishCurrentTrack = async (generation?: number): Promise<void> => {
 export const handleEvent = async (event: PlayerEvent): Promise<void> => {
   const status = useStatusStore();
   switch (event.type) {
+    case "desktopVolume":
+      status.volume = event.data.volume;
+      if (event.data.remember && status.isPlaying && !status.trackLoading)
+        rememberCurrentTrackVolume(event.data.volume);
+      break;
     case "status":
       // 歌曲加载中或 loading 事件不更新 UI，保持当前封面/进度/播放状态平滑过渡
       if (event.data.state === "loading" || status.trackLoading) break;

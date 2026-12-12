@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { volumeGainToPosition, volumePositionToGain } from "./volume";
+import { volumeGainToPosition, volumePositionToGain } from "@shared/utils/volume";
 
 /**
  * Express the gain at a slider position in decibels.

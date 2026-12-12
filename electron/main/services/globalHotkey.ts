@@ -27,7 +27,6 @@ import { isSupportedAccelerator, normalizeAccelerator } from "@shared/utils/acce
 let conflicts: HotkeyConflict[] = [];
 /** Release registered shortcuts while recording so the renderer receives the keys */
 let suspended = false;
-let exclusivePlayback = false;
 
 /**
  * Read the complete shortcut configuration, filling missing fields from defaults
@@ -81,19 +80,6 @@ const applyAll = (): void => {
   if (suspended) return;
   unregisterAll();
   const config = readConfig();
-  if (exclusivePlayback) {
-    for (const [key, id] of [
-      ["VolumeUp", "player.volumeUp"],
-      ["VolumeDown", "player.volumeDown"],
-    ] as const) {
-      try {
-        if (globalShortcut.register(key, () => broadcast("hotkey:trigger", id))) continue;
-      } catch (error) {
-        coreLog.warn("Exclusive volume key unavailable", key, error);
-      }
-      conflicts.push({ id, scope: "global", reason: "os-occupied" });
-    }
-  }
   if (!config.globalEnabled) {
     broadcast("hotkey:conflicts", conflicts);
     return;
@@ -140,15 +126,6 @@ const applyAll = (): void => {
   broadcast("hotkey:conflicts", conflicts);
 };
 
-/** Claim desktop volume keys for the lifetime of active exclusive playback.
- * @param active - Whether the hardware output is currently playing.
- */
-export function setExclusivePlaybackKeys(active: boolean): void {
-  if (active === exclusivePlayback) return;
-  exclusivePlayback = active;
-  applyAll();
-}
-
 /** 启动初始化 */
 export const initGlobalHotkey = (): void => {
   applyAll();
@@ -158,7 +135,6 @@ export const initGlobalHotkey = (): void => {
 
 /** 退出清理 */
 export const cleanupGlobalHotkey = (): void => {
-  exclusivePlayback = false;
   suspended = false;
   unregisterAll();
 };

@@ -1,0 +1,41 @@
+// @vitest-environment node
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { expect, it, vi } from "vitest";
+import { DesktopVolume } from "./desktopVolume";
+import { volumePositionToGain } from "@shared/utils/volume";
+
+const exec = promisify(execFile);
+// Run only against an explicitly provisioned private test server.
+it.skipIf(!process.env.SPLAYER_TEST_VOLUME_SOCKET)(
+  "mirrors the desktop percentage, mute, and player writes on a real sink",
+  async () => {
+    expect(process.env.PULSE_SERVER).toBe("unix:" + process.env.SPLAYER_TEST_VOLUME_SOCKET);
+    const run = (...args: string[]) => exec("pactl", args);
+    const sink = (await run("get-default-sink")).stdout.trim();
+    expect(sink).toBe("splayer_volume_test");
+    const apply = vi.fn();
+    const bridge = new DesktopVolume("exclusive:alsa:hw:CARD=test,DEV=0", apply);
+    try {
+      await run("set-sink-volume", sink, "23%");
+      await bridge.start();
+      expect(bridge.gain).toBe(volumePositionToGain(0.23));
+      if (process.env.SPLAYER_TEST_WIREPLUMBER === "1")
+        await exec("wpctl", ["set-volume", "@DEFAULT_AUDIO_SINK@", "0.47"]);
+      else await run("set-sink-volume", sink, "47%");
+      await vi.waitFor(() =>
+        expect(apply).toHaveBeenCalledWith(volumePositionToGain(0.47), expect.any(Number), true),
+      );
+      await bridge.set(volumePositionToGain(0.71));
+      expect((await run("get-sink-volume", sink)).stdout).toContain("71%");
+      await run("set-sink-mute", sink, "1");
+      await vi.waitFor(() =>
+        expect(apply).toHaveBeenLastCalledWith(volumePositionToGain(0.71), 0, false),
+      );
+      await run("set-sink-mute", sink, "0");
+      await vi.waitFor(() => expect(apply.mock.lastCall?.[1]).toBeCloseTo(0.71 ** 3, 4));
+    } finally {
+      bridge.stop();
+    }
+  },
+);

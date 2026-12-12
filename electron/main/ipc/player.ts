@@ -43,14 +43,8 @@ import {
 } from "@main/utils/metadata";
 import { playerLog } from "@main/utils/logger";
 import { store } from "@main/store";
-import { updatePowerBlocker, releasePowerBlocker as releasePower } from "@main/utils/powerBlocker";
-import { setExclusivePlaybackKeys } from "@main/services/globalHotkey";
-
-/** Release resources tied to active playback. */
-function releasePowerBlocker(): void {
-  setExclusivePlaybackKeys(false);
-  releasePower();
-}
+import { updatePowerBlocker, releasePowerBlocker } from "@main/utils/powerBlocker";
+import { DesktopVolume } from "@main/services/desktopVolume";
 import { ErrorCode } from "@shared/types/errors";
 import type {
   Artist,
@@ -156,6 +150,7 @@ const classifyPlaybackError = (error: unknown): ErrorCode => {
 };
 
 let eventPlayer: InstanceType<AudioEngineModule["AudioPlayer"]> | null = null;
+let desktopVolume: DesktopVolume | undefined;
 let exclusiveOutput: string | null = null;
 
 /**
@@ -164,6 +159,7 @@ let exclusiveOutput: string | null = null;
  */
 const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"]>): void => {
   eventPlayer = inst;
+  desktopVolume?.refresh();
   inst.onEvent((event: JsPlayerEvent) => {
     if (
       eventPlayer !== inst ||
@@ -184,9 +180,6 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
           const current = inst.getStatus();
           const playing = current.state === "playing" && !current.isFinished;
           updatePowerBlocker(playing);
-          setExclusivePlaybackKeys(
-            playing && inst.getSelectedDeviceName?.()?.startsWith("exclusive:alsa:hw:") === true,
-          );
         }
         setTrayPlayState(state === "playing" ? "playing" : "paused");
         if (state === "playing") {
@@ -203,7 +196,7 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
             state,
             position: toDisplayPositionMs(toMs(inst.getPosition())),
             duration: toDisplayDurationMs(toMs(inst.getDuration())),
-            volume: inst.getVolume(),
+            volume: desktopVolume?.gain ?? inst.getVolume(),
             speed: inst.getSpeed(),
             isFinished: false,
           },
@@ -571,7 +564,7 @@ export const registerPlayerIpc = (): void => {
           state: "loading",
           position: 0,
           duration: 0,
-          volume: inst.getVolume(),
+          volume: desktopVolume?.gain ?? inst.getVolume(),
           speed: inst.getSpeed(),
           isFinished: false,
         },
@@ -749,9 +742,12 @@ export const registerPlayerIpc = (): void => {
   });
 
   // 设置音量（0.0 ~ 1.0）
-  ipcMain.handle("player:setVolume", (_event, volume: number) => {
+  ipcMain.handle("player:setVolume", async (_event, volume: number) => {
     try {
-      getPlayer().setVolume(volume);
+      if (!Number.isFinite(volume) || volume < 0 || volume > 1)
+        throw new RangeError("Invalid volume");
+      if (desktopVolume?.gain !== undefined) await desktopVolume.set(volume);
+      else getPlayer().setVolume(volume);
       mediaService.setVolume(volume);
       return { success: true };
     } catch (error) {
@@ -766,7 +762,7 @@ export const registerPlayerIpc = (): void => {
 
   // 获取当前音量
   ipcMain.handle("player:getVolume", () => {
-    return { success: true, data: getPlayer().getVolume() };
+    return { success: true, data: desktopVolume?.gain ?? getPlayer().getVolume() };
   });
 
   // 设置暂停/恢复时的渐变时长（毫秒），0 表示禁用
@@ -793,7 +789,7 @@ export const registerPlayerIpc = (): void => {
         state: raw.state,
         position: toDisplayPositionMs(toMs(raw.position)),
         duration: toDisplayDurationMs(toMs(raw.duration)),
-        volume: raw.volume,
+        volume: desktopVolume?.gain ?? raw.volume,
         speed: getPlayer().getSpeed(),
         isFinished: raw.isFinished,
       },
@@ -976,12 +972,22 @@ export const registerPlayerIpc = (): void => {
         cancelPendingReinit();
         if (pauseBeforeSwitch) pauseForDeviceSwitch(getPlayer());
         const player = getPlayer();
-        setExclusivePlaybackKeys(false);
         exclusiveOutput = deviceId?.startsWith("exclusive:") ? deviceId : null;
         await player.setOutputDevice(deviceId ?? undefined);
+        const previousGain = desktopVolume?.gain;
+        desktopVolume?.stop();
+        desktopVolume = undefined;
         if (deviceId?.startsWith("exclusive:alsa:hw:")) {
-          const status = player.getStatus();
-          setExclusivePlaybackKeys(status.state === "playing" && !status.isFinished);
+          desktopVolume = new DesktopVolume(deviceId, (volume, pcmGain, remember) => {
+            eventPlayer?.setVolume(pcmGain);
+            mediaService.setVolume(volume);
+            sendToMain("player:event", { type: "desktopVolume", data: { volume, remember } });
+          });
+          await desktopVolume
+            .start()
+            ?.catch((error) => playerLog.warn("Desktop mixer unavailable", error));
+        } else if (previousGain !== undefined) {
+          player.setVolume(previousGain);
         }
         return { success: true };
       } catch (error) {
@@ -1058,6 +1064,12 @@ export const registerPlayerIpc = (): void => {
         case "SetVolume":
           if (event.volume != null) {
             if (0 <= event.volume && event.volume <= 1) {
+              if (desktopVolume?.gain !== undefined) {
+                void desktopVolume
+                  .set(event.volume, true)
+                  .catch((error) => playerLog.warn("Desktop volume write failed", error));
+                break;
+              }
               inst.setVolume(event.volume);
               mediaService.setVolume(event.volume);
               sendToMain("player:event", {
@@ -1088,7 +1100,7 @@ export const registerPlayerIpc = (): void => {
                   state: inst.getStatus().state as PlayerState,
                   position: toDisplayPositionMs(toMs(inst.getPosition())),
                   duration: toDisplayDurationMs(toMs(inst.getDuration())),
-                  volume: inst.getVolume(),
+                  volume: desktopVolume?.gain ?? inst.getVolume(),
                   speed: event.rate,
                   isFinished: false,
                 },
@@ -1147,6 +1159,8 @@ export const registerPlayerIpc = (): void => {
   powerMonitor.on("resume", resumeHandler);
   // 退出前停止设备监听并释放休眠抑制
   app.on("before-quit", () => {
+    desktopVolume?.stop();
+    desktopVolume = undefined;
     eventPlayer = null;
     stopDeviceMonitoring();
     releasePowerBlocker();

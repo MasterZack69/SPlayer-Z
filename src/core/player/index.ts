@@ -933,6 +933,12 @@ function trackVolumeKey(track: Track | null): string | null {
   );
 }
 
+/** Save a volume adjustment made through the desktop mixer. */
+export function rememberCurrentTrackVolume(volume: number): void {
+  const key = trackVolumeKey(useMediaStore().track);
+  if (key) writeTrackVolume(key, volume);
+}
+
 /** Read the last gain for a track, tolerating unavailable browser storage. */
 function readTrackVolume(key: string): number | null {
   try {
@@ -1555,6 +1561,9 @@ export const initPlayer = async (): Promise<void> => {
     await window.api.player.setPreampGain(equalizer.preamp);
     await window.api.player.setEqualizerEnabled(equalizer.enabled);
   }
+  // 先订阅事件，确保 load 触发播放后 position 事件能被接收
+  if (unsubscribe) unsubscribe();
+  unsubscribe = window.api.player.onEvent(handleEvent);
   // 刷新设备列表并恢复上次选择的输出设备
   await refreshDevices();
   await window.api.player.setPauseOnDeviceSwitch(settings.player.pauseOnDeviceSwitch);
@@ -1567,13 +1576,10 @@ export const initPlayer = async (): Promise<void> => {
     if (legacy) settings.player.outputDevice = legacy.id;
     await window.api.player.setOutputDevice(settings.player.outputDevice);
   }
-  // 若启用独立设备音量记忆，恢复当前活跃设备的记忆音量
-  if (settings.player.rememberDeviceVolume) {
+  // Exclusive device selection already applied track or device memory.
+  if (settings.player.rememberDeviceVolume && !settings.player.exclusiveMode) {
     await applySavedVolumeForActiveDevice();
   }
-  // 先订阅事件，确保 load 触发播放后 position 事件能被接收
-  if (unsubscribe) unsubscribe();
-  unsubscribe = window.api.player.onEvent(handleEvent);
   // 安装播放统计累加器
   installPlayStats();
   // 订阅主进程下发的歌词偏移变化

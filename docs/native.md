@@ -45,7 +45,7 @@ cargo test --locked
 
 Enable **Exclusive Mode** in playback settings and choose a direct ALSA hardware output under **Output Device**. The player opens a single-substream playback PCM directly. Shared endpoints and Bluetooth sinks managed by the desktop audio server are unavailable in this mode. A busy device must be released by its current client. Stopping playback releases the hardware stream.
 
-During exclusive playback the player requests the desktop volume-up and volume-down shortcuts. Desktops that reserve these keys can reject the request. Pausing or stopping releases the shortcuts. **Remember Track Volume** restores the player gain for each track. Enabling device volume memory also scopes these records to the selected output.
+With an exclusive output selected, the slider follows the default desktop sink through PulseAudio or PipeWire’s PulseAudio service. Install pactl for this integration. Desktop volume keys keep their usual bindings. Moving the slider or restoring a track volume updates the system level. **Remember Track Volume** restores the player gain for each track. Enabling device volume memory also scopes these records to the selected output.
 
 ## Generated declarations
 

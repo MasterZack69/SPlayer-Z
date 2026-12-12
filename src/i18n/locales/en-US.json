@@ -702,10 +702,9 @@
     },
     "exclusivePlayback": {
       "label": "Allow SPlayer-Z to use the output exclusively",
-      "description": "Select a direct ALSA hardware output under Output Device. Other apps must release it before playback. Volume keys control the player when available."
+      "description": "Select a direct ALSA hardware output under Output Device. Other apps must release it before playback. The player slider follows the system volume."
     },
     "selectHardwareOutput": "Select an ALSA hardware output",
-    "exclusiveKeyConflict": "A desktop shortcut is using a volume key. Release its desktop binding to let SPlayer-Z handle that key during playback.",
     "exclusiveUnavailable": "Exclusive output is unavailable. Select a free ALSA hardware device.",
     "rememberTrackVolume": {
       "label": "Remember Track Volume",

@@ -123,6 +123,7 @@
                 --prefix LD_PRELOAD : "${pkgs.ffmpeg-headless.lib}/lib/libavcodec.so" \
                 --prefix LD_PRELOAD : "${pkgs.ffmpeg-headless.lib}/lib/libavutil.so" \
                 --prefix LD_PRELOAD : "${pkgs.ffmpeg-headless.lib}/lib/libswresample.so" \
+                --prefix PATH : "${lib.makeBinPath [ pkgs.pulseaudio ]}" \
                 --inherit-argv0
 
               runHook postInstall

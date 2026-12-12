@@ -106,6 +106,7 @@ const config: Configuration = {
   },
   deb: {
     depends: [
+      "pulseaudio-utils",
       "libgtk-3-0",
       "libnotify4",
       "libnss3",
@@ -119,11 +120,12 @@ const config: Configuration = {
     ],
   },
   rpm: {
-    fpm: ["--depends", "libpipewire-0.3.so.0()(64bit)"],
+    fpm: ["--depends", "pulseaudio-utils", "--depends", "libpipewire-0.3.so.0()(64bit)"],
   },
   pacman: {
     artifactName: "${name}-${version}-${arch}.${ext}",
     depends: [
+      "libpulse",
       "gtk3",
       "libnotify",
       "nss",

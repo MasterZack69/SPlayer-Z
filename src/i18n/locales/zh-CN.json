@@ -702,10 +702,9 @@
     },
     "exclusivePlayback": {
       "label": "允许 SPlayer-Z 独占音频输出",
-      "description": "请在输出设备中选择 ALSA 硬件。播放前其他应用需要释放该设备。可用时音量键将控制播放器。"
+      "description": "请在输出设备中选择 ALSA 硬件。播放前其他应用需要释放该设备。播放器音量与系统音量同步。"
     },
     "selectHardwareOutput": "选择 ALSA 硬件输出",
-    "exclusiveKeyConflict": "桌面快捷键占用了音量键。解除桌面绑定后，SPlayer-Z 才能在播放时接管该键。",
     "exclusiveUnavailable": "无法独占输出，请选择空闲的 ALSA 硬件设备。",
     "rememberTrackVolume": {
       "label": "记住曲目音量",

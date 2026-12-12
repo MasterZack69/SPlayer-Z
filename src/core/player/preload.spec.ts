@@ -147,29 +147,37 @@ describe("切歌消费真实预载", () => {
     });
   });
 
-  it("restores the first track's muted gain before replaying it", async () => {
-    const setGain = vi.fn().mockResolvedValue({ success: true });
-    Object.assign(window.api.player, { setVolume: setGain });
-    const { playFrom, setVolume } = await import("./index");
-    mocks.volumeMemory = true;
-    mocks.consume.mockReturnValue(null);
-    mocks.resolve.mockResolvedValue({ source: "/music/test.flac", provider: "local" });
-    try {
-      const tracks = ["one", "two", "one"].map(
-        (id) => ({ ...mocks.track, id, source: "local" }) as Track,
-      );
-      for (const [index, track] of tracks.entries()) {
-        mocks.status.currentTrack = track as typeof mocks.track;
-        await playFrom([track]);
-        if (index < 2) await setVolume(index === 0 ? 0 : 0.7);
+  it.each(["app", "desktop"])(
+    "restores the first track’s volume set through the %s",
+    async (source) => {
+      const setGain = vi.fn().mockResolvedValue({ success: true });
+      Object.assign(window.api.player, { setVolume: setGain });
+      const { playFrom, setVolume } = await import("./index");
+      const { handleEvent } = await import("./events");
+      mocks.volumeMemory = true;
+      mocks.consume.mockReturnValue(null);
+      mocks.resolve.mockResolvedValue({ source: "/music/test.flac", provider: "local" });
+      try {
+        const tracks = ["one", "two", "one"].map(
+          (id) => ({ ...mocks.track, id, source: "local" }) as Track,
+        );
+        for (const [index, track] of tracks.entries()) {
+          mocks.status.currentTrack = track as typeof mocks.track;
+          await playFrom([track]);
+          if (index === 0 && source === "desktop") {
+            await handleEvent({ type: "desktopVolume", data: { volume: 0, remember: true } });
+          } else if (index < 2) await setVolume(index === 0 ? 0 : 0.7);
+        }
+        expect(setGain.mock.calls.map(([volume]) => volume)).toEqual(
+          source === "desktop" ? [0.7, 0] : [0, 0.7, 0],
+        );
+        expect(mocks.status.volume).toBe(0);
+      } finally {
+        mocks.volumeMemory = false;
+        localStorage.clear();
       }
-      expect(setGain.mock.calls.map(([volume]) => volume)).toEqual([0, 0.7, 0]);
-      expect(mocks.status.volume).toBe(0);
-    } finally {
-      mocks.volumeMemory = false;
-      localStorage.clear();
-    }
-  });
+    },
+  );
 
   it.each([false, true])("下载文件失效后只换源一次，预载=%s", async (preloaded) => {
     mocks.status.currentTrack = mocks.track;

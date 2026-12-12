@@ -241,6 +241,7 @@ export type TransitionPreference = "conservative" | "standard" | "eager";
 export type PlaybackTransitionMode = "gapless" | "crossfade";
 
 export type PlayerEvent =
+  | { type: "desktopVolume"; data: { volume: number; remember: boolean } }
   | { type: "status"; data: PlayerStatus; terminal?: boolean }
   | { type: "position"; data: { position: number; duration: number } }
   | { type: "transitionReady"; data: { id: string; position: number; endPosition?: number } }

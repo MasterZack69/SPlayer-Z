@@ -7,7 +7,7 @@ import { useTimeFormat } from "@/composables/useTimeFormat";
 import { useProgressLyric } from "@/composables/useProgressLyric";
 import { getValidArtists } from "@shared/utils/track";
 import { getQualityLabel, isLosslessQuality } from "@/utils/quality";
-import { volumeGainToPosition, volumePositionToGain } from "@/utils/volume";
+import { volumeGainToPosition, volumePositionToGain } from "@shared/utils/volume";
 import * as player from "@/core/player";
 import type { Artist } from "@shared/types/player";
 import {
