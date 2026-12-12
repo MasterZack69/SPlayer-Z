@@ -30,6 +30,8 @@ fn find_device(host: &cpal::Host, selector: &str) -> Option<cpal::Device> {
         .find(|device| persisted_device_name(device).as_deref() == Some(selector))
 }
 
+use super::exclusive::exclusive_pcm;
+
 /// 枚举所有输出设备，返回 `(id, name, is_default)` 列表
 /// 纯查询，不涉及流状态，调用方任意线程都能用
 pub fn list_output_devices() -> Vec<(String, String, bool)> {
@@ -59,6 +61,19 @@ pub fn list_output_devices() -> Vec<(String, String, bool)> {
             devices = ?list,
             "枚举音频输出设备"
         );
+        let mut list: Vec<_> = list;
+        if let Ok(alsa) = cpal::host_from_id(cpal::HostId::Alsa) {
+            if let Ok(devices) = alsa.devices() {
+                for device in devices {
+                    if let Some(id) = device_id_string(&device) {
+                        if device.supports_output() && exclusive_pcm(&id) {
+                            let name = persisted_device_name(&device).unwrap_or_else(|| id.clone());
+                            list.push((format!("exclusive:{id}"), name, false));
+                        }
+                    }
+                }
+            }
+        }
         Ok(list)
     })()
     .unwrap_or_default()
@@ -95,8 +110,12 @@ fn open_device_internal(
     device_id: Option<&str>,
     requested_sample_rate: Option<u32>,
 ) -> Result<(cpal::Device, SupportedStreamConfig)> {
-    let host = cpal::default_host();
-    info!(backend = ?host.id(), requested_sample_rate, "协商音频输出流格式");
+    let (host, device_id) = match device_id.and_then(|id| id.strip_prefix("exclusive:")) {
+        Some(id) if exclusive_pcm(id) => (cpal::host_from_id(cpal::HostId::Alsa)?, Some(id)),
+        Some(_) => anyhow::bail!("Select an ALSA hardware output for exclusive playback"),
+        None => (cpal::default_host(), device_id),
+    };
+    info!(backend = ?host.id(), requested_sample_rate, "Negotiating audio output format");
     let device = match device_id {
         Some(selector) => {
             find_device(&host, selector).with_context(|| format!("输出设备 '{selector}' 不存在"))?

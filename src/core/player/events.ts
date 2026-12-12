@@ -98,7 +98,10 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       if (status.volume !== event.data.volume) {
         status.volume = event.data.volume;
         const settings = useSettingsStore();
-        if (settings.player.rememberDeviceVolume) {
+        if (
+          settings.player.rememberDeviceVolume &&
+          !(settings.player.exclusiveMode && settings.player.rememberTrackVolume)
+        ) {
           const activeId = getActiveDeviceId();
           if (activeId) setDeviceVolume(activeId, event.data.volume);
         }

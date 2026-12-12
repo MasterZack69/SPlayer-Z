@@ -188,6 +188,16 @@ impl InnerPlayer {
         self.selected_device.as_deref()
     }
 
+    /// Release the hardware stream while preserving the position for play-time reconstruction.
+    fn release_paused_hardware(&mut self) {
+        if self
+            .selected_device()
+            .is_some_and(|id| id.starts_with("exclusive:"))
+        {
+            self.playback.take();
+        }
+    }
+
     /// 注册事件回调（支持热替换：先停止旧的定时器/渐变，确保旧回调的 Arc 引用尽快释放）
     pub fn set_event_callback(&mut self, cb: EventEmitter) {
         self.stop_position_timer();
@@ -310,6 +320,13 @@ impl InnerPlayer {
 
     /// 暂停播放（非阻塞渐出，渐出完成后 sink.pause）
     pub fn pause(&mut self) {
+        if self
+            .selected_device()
+            .is_some_and(|id| id.starts_with("exclusive:"))
+        {
+            self.pause_immediately();
+            return;
+        }
         self.pause_revision = self.pause_revision.wrapping_add(1);
         if self.state != PlayerState::Playing {
             return;
@@ -355,6 +372,7 @@ impl InnerPlayer {
         });
         self.stop_position_timer();
         self.stop_fft_timer();
+        self.release_paused_hardware();
     }
 
     /// 恢复失败后保留当前曲目与位置，播放器进入暂停态

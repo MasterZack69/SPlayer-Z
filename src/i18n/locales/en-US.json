@@ -554,6 +554,7 @@
       "aboutApp": "About",
       "developers": "Developers",
       "language": "Language",
+      "exclusiveMode": "Exclusive Mode",
       "playControl": "Playback Control",
       "playbackTransition": "Playback Transition",
       "audioSource": "Audio Source",
@@ -698,6 +699,17 @@
       "label": "Output Device",
       "description": "Select audio output device",
       "default": "System Default"
+    },
+    "exclusivePlayback": {
+      "label": "Allow SPlayer-Z to use the output exclusively",
+      "description": "Select a direct ALSA hardware output under Output Device. Other apps must release it before playback. Volume keys control the player when available."
+    },
+    "selectHardwareOutput": "Select an ALSA hardware output",
+    "exclusiveKeyConflict": "A desktop shortcut is using a volume key. Release its desktop binding to let SPlayer-Z handle that key during playback.",
+    "exclusiveUnavailable": "Exclusive output is unavailable. Select a free ALSA hardware device.",
+    "rememberTrackVolume": {
+      "label": "Remember Track Volume",
+      "description": "Restore the last player volume used for each track during exclusive playback."
     },
     "rememberDeviceVolume": {
       "label": "Remember Device Volume",

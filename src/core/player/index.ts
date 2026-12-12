@@ -349,6 +349,15 @@ const loadTrackSourceWithFallback = async (
     initial = undefined;
     if (token !== trackToken) return { status: "cancelled" };
     if (!resolved) return lastFailure ?? { status: "unresolved", error: resolutionError };
+    const volumeKey = trackVolumeKey(track);
+    if (volumeKey) {
+      const saved = readTrackVolume(volumeKey);
+      if (saved !== null && saved !== useStatusStore().volume) {
+        const applied = await window.api.player.setVolume(saved);
+        if (token !== trackToken) return { status: "cancelled" };
+        if (applied.success) useStatusStore().volume = saved;
+      }
+    }
     const result = await load(resolved.source, playRequested ?? true, track, {
       ...options,
       resolved,
@@ -358,7 +367,11 @@ const loadTrackSourceWithFallback = async (
       suppressErrorToast: true,
     });
     if (token !== trackToken) return { status: "cancelled" };
-    if (result.ok) return { status: "loaded", source: resolved };
+    if (result.ok) {
+      if (volumeKey && playRequested !== false)
+        writeTrackVolume(volumeKey, useStatusStore().volume);
+      return { status: "loaded", source: resolved };
+    }
     lastFailure = { status: "failed", error: result.error };
     // Streaming initial-load 401 retry is handled in main; here only recover mid-stream 401s.
     if (
@@ -778,6 +791,7 @@ export const seek = async (posMs: number, restartRound = false): Promise<boolean
  */
 export const getActiveDeviceId = (): string | null => {
   const settings = useSettingsStore();
+  if (settings.player.exclusiveMode) return settings.player.exclusiveDevice;
   if (settings.player.outputDevice) {
     return settings.player.outputDevice;
   }
@@ -799,7 +813,8 @@ export const applySavedVolumeForActiveDevice = async (): Promise<void> => {
   const status = useStatusStore();
   if (savedVolume !== null) {
     if (Math.abs(savedVolume - status.volume) > 0.001) {
-      await setVolume(savedVolume);
+      const result = await window.api.player.setVolume(savedVolume);
+      if (result.success) status.volume = savedVolume;
     }
   } else {
     setDeviceVolume(activeId, status.volume);
@@ -811,8 +826,10 @@ export const applySavedVolumeForActiveDevice = async (): Promise<void> => {
  * @param vol - 音量值（0.0 ~ 1.0）
  */
 export const setVolume = async (vol: number): Promise<void> => {
+  const key = trackVolumeKey(useMediaStore().track);
   const result = await window.api.player.setVolume(vol);
   if (result.success) {
+    if (key) writeTrackVolume(key, vol);
     useStatusStore().volume = vol;
     const settings = useSettingsStore();
     if (settings.player.rememberDeviceVolume) {
@@ -868,14 +885,73 @@ export const switchDevice = async (deviceId: string | null): Promise<void> => {
   const settings = useSettingsStore();
   const pauseBeforeSwitch =
     settings.player.pauseOnDeviceSwitch && useStatusStore().state === "playing";
-  const result = await window.api.player.setOutputDevice(deviceId, pauseBeforeSwitch);
+  const exclusive = settings.player.exclusiveMode;
+  const result = await window.api.player.setOutputDevice(
+    exclusive ? (deviceId ?? "exclusive:unselected") : deviceId,
+    pauseBeforeSwitch,
+  );
+  if (!result.success && exclusive) toast.error(i18n.global.t("settings.exclusiveUnavailable"));
   if (result.success) {
-    settings.player.outputDevice = deviceId;
-    if (settings.player.rememberDeviceVolume) {
+    if (exclusive) settings.player.exclusiveDevice = deviceId;
+    else settings.player.outputDevice = deviceId;
+    const key = trackVolumeKey(useMediaStore().track);
+    const saved = key ? readTrackVolume(key) : null;
+    if (saved !== null) {
+      const result = await window.api.player.setVolume(saved);
+      if (result.success) useStatusStore().volume = saved;
+    } else if (settings.player.rememberDeviceVolume) {
       await applySavedVolumeForActiveDevice();
     }
   }
 };
+
+/** Apply the saved hardware or shared endpoint when the output mode changes. */
+export const applyOutputSelection = async (): Promise<void> => {
+  const { player } = useSettingsStore();
+  const hardware = useStatusStore().outputDevices.filter((d) =>
+    d.id.startsWith("exclusive:alsa:hw:"),
+  );
+  const exclusiveDevice = player.exclusiveDevice ?? (hardware.length === 1 ? hardware[0].id : null);
+  await switchDevice(player.exclusiveMode ? exclusiveDevice : player.outputDevice);
+  if (player.exclusiveMode && !exclusiveDevice)
+    toast.info(i18n.global.t("settings.exclusiveUnavailable"));
+};
+
+/** Return the persistent identity for the current track and output preferences. */
+function trackVolumeKey(track: Track | null): string | null {
+  const { player } = useSettingsStore();
+  if (!track || !player.exclusiveMode || !player.rememberTrackVolume) return null;
+  return (
+    "splayer:track-volume:" +
+    JSON.stringify([
+      track.source,
+      track.serverId,
+      track.serverRevision,
+      track.originalId ?? track.id,
+      player.rememberDeviceVolume ? player.exclusiveDevice : null,
+    ])
+  );
+}
+
+/** Read the last gain for a track, tolerating unavailable browser storage. */
+function readTrackVolume(key: string): number | null {
+  try {
+    const raw = localStorage.getItem(key);
+    const gain = raw === null ? NaN : Number(raw);
+    return Number.isFinite(gain) && gain >= 0 && gain <= 1 ? gain : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist a gain after the player accepts the track or volume change. */
+function writeTrackVolume(key: string, gain: number): void {
+  try {
+    localStorage.setItem(key, String(gain));
+  } catch {
+    /* Storage quota may be exhausted. */
+  }
+}
 
 /** Starting position, source context, and optional mode for a new queue. */
 export interface PlayFromOptions {
@@ -1482,7 +1558,8 @@ export const initPlayer = async (): Promise<void> => {
   // 刷新设备列表并恢复上次选择的输出设备
   await refreshDevices();
   await window.api.player.setPauseOnDeviceSwitch(settings.player.pauseOnDeviceSwitch);
-  if (settings.player.outputDevice) {
+  if (settings.player.exclusiveMode) await applyOutputSelection();
+  else if (settings.player.outputDevice) {
     // 1.0.0 及更早版本存的是显示名，就地换成稳定 ID；设备当前不在线时保留原值等下次启动
     const legacy = useStatusStore().outputDevices.find(
       (device) => device.name === settings.player.outputDevice,

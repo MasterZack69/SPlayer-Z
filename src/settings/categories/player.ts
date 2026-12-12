@@ -3,7 +3,7 @@ import type { SettingCategory } from "@/types/settings-schema";
 import DeviceSelector from "@/components/settings/custom/DeviceSelector.vue";
 
 import IconLucidePlay from "~icons/lucide/play";
-import { getActiveDeviceId } from "@/core/player";
+import { getActiveDeviceId, applyOutputSelection } from "@/core/player";
 import { setDeviceVolume } from "@/services/deviceVolume";
 import { useStatusStore } from "@/stores/status";
 
@@ -66,6 +66,25 @@ const playerCategory: SettingCategory = {
           binding: { store: "settings", path: "system.player.loudnessNormalization" },
           defaultValue: false,
           tag: { text: "Beta" },
+        },
+      ],
+    },
+    {
+      id: "exclusiveMode",
+      items: [
+        {
+          key: "exclusivePlayback",
+          type: "switch",
+          binding: { store: "settings", path: "player.exclusiveMode" },
+          defaultValue: false,
+          action: () => applyOutputSelection(),
+        },
+        {
+          key: "rememberTrackVolume",
+          type: "switch",
+          binding: { store: "settings", path: "player.rememberTrackVolume" },
+          defaultValue: false,
+          disabled: () => !useSettingsStore().player.exclusiveMode,
         },
       ],
     },

@@ -43,7 +43,14 @@ import {
 } from "@main/utils/metadata";
 import { playerLog } from "@main/utils/logger";
 import { store } from "@main/store";
-import { updatePowerBlocker, releasePowerBlocker } from "@main/utils/powerBlocker";
+import { updatePowerBlocker, releasePowerBlocker as releasePower } from "@main/utils/powerBlocker";
+import { setExclusivePlaybackKeys } from "@main/services/globalHotkey";
+
+/** Release resources tied to active playback. */
+function releasePowerBlocker(): void {
+  setExclusivePlaybackKeys(false);
+  releasePower();
+}
 import { ErrorCode } from "@shared/types/errors";
 import type {
   Artist,
@@ -149,6 +156,7 @@ const classifyPlaybackError = (error: unknown): ErrorCode => {
 };
 
 let eventPlayer: InstanceType<AudioEngineModule["AudioPlayer"]> | null = null;
+let exclusiveOutput: string | null = null;
 
 /**
  * Forward native playback events to Linux media controls and the renderer.
@@ -174,7 +182,11 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         } else {
           // Native callbacks are queued; an old Playing event must not undo a later pause.
           const current = inst.getStatus();
-          updatePowerBlocker(current.state === "playing" && !current.isFinished);
+          const playing = current.state === "playing" && !current.isFinished;
+          updatePowerBlocker(playing);
+          setExclusivePlaybackKeys(
+            playing && inst.getSelectedDeviceName?.()?.startsWith("exclusive:alsa:hw:") === true,
+          );
         }
         setTrayPlayState(state === "playing" ? "playing" : "paused");
         if (state === "playing") {
@@ -542,6 +554,10 @@ export const registerPlayerIpc = (): void => {
     if (!options.preparedId) cancelPreparedTrack();
     try {
       const inst = getPlayer();
+      if (exclusiveOutput && inst.getSelectedDeviceName() !== exclusiveOutput) {
+        await inst.setOutputDevice(exclusiveOutput);
+        if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
+      }
       if (authoritative?.source === "streaming" && !options.preparedId) inst.stop();
       let streamingSource =
         options.meta?.source === "streaming"
@@ -959,7 +975,14 @@ export const registerPlayerIpc = (): void => {
       try {
         cancelPendingReinit();
         if (pauseBeforeSwitch) pauseForDeviceSwitch(getPlayer());
-        await getPlayer().setOutputDevice(deviceId ?? undefined);
+        const player = getPlayer();
+        setExclusivePlaybackKeys(false);
+        exclusiveOutput = deviceId?.startsWith("exclusive:") ? deviceId : null;
+        await player.setOutputDevice(deviceId ?? undefined);
+        if (deviceId?.startsWith("exclusive:alsa:hw:")) {
+          const status = player.getStatus();
+          setExclusivePlaybackKeys(status.state === "playing" && !status.isFinished);
+        }
         return { success: true };
       } catch (error) {
         return fail(

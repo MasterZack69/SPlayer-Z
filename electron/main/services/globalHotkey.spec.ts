@@ -45,6 +45,7 @@ import {
   probeAccelerator,
   setRecording,
   cleanupGlobalHotkey,
+  setExclusivePlaybackKeys,
 } from "./globalHotkey";
 
 beforeEach(() => {
@@ -92,6 +93,21 @@ describe("global shortcut defaults", () => {
       inApp: "CommandOrControl+Shift+X",
       global: null,
     });
+  });
+});
+
+describe("exclusive playback volume keys", () => {
+  it("takes volume keys during playback and releases them when playback ends", () => {
+    setExclusivePlaybackKeys(true);
+    expect(mocks.register.mock.calls).toEqual([
+      ["VolumeUp", expect.any(Function)],
+      ["VolumeDown", expect.any(Function)],
+    ]);
+    mocks.unregisterAll.mockClear();
+    mocks.register.mockClear();
+    setExclusivePlaybackKeys(false);
+    expect(mocks.unregisterAll).toHaveBeenCalledOnce();
+    expect(mocks.register).not.toHaveBeenCalled();
   });
 });
 

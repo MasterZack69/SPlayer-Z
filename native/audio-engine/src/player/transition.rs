@@ -248,6 +248,7 @@ impl InnerPlayer {
         self.seek_base = position_secs;
 
         if was_paused {
+            self.release_paused_hardware();
             self.state = PlayerState::Paused;
             self.emit(PlayerEvent::StateChanged {
                 state: PlayerState::Paused,
@@ -328,6 +329,7 @@ impl InnerPlayer {
             self.start_position_timer();
             self.start_fft_timer();
         } else {
+            self.release_paused_hardware();
             self.state = PlayerState::Paused;
             self.emit(PlayerEvent::StateChanged {
                 state: PlayerState::Paused,

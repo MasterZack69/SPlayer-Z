@@ -554,6 +554,7 @@
       "aboutApp": "关于软件",
       "developers": "开发人员",
       "language": "语言",
+      "exclusiveMode": "独占模式",
       "playControl": "播放控制",
       "playbackTransition": "播放过渡",
       "audioSource": "播放音源",
@@ -698,6 +699,17 @@
       "label": "输出设备",
       "description": "选择音频输出设备",
       "default": "系统默认"
+    },
+    "exclusivePlayback": {
+      "label": "允许 SPlayer-Z 独占音频输出",
+      "description": "请在输出设备中选择 ALSA 硬件。播放前其他应用需要释放该设备。可用时音量键将控制播放器。"
+    },
+    "selectHardwareOutput": "选择 ALSA 硬件输出",
+    "exclusiveKeyConflict": "桌面快捷键占用了音量键。解除桌面绑定后，SPlayer-Z 才能在播放时接管该键。",
+    "exclusiveUnavailable": "无法独占输出，请选择空闲的 ALSA 硬件设备。",
+    "rememberTrackVolume": {
+      "label": "记住曲目音量",
+      "description": "独占播放时恢复每首曲目上次使用的播放器音量。"
     },
     "rememberDeviceVolume": {
       "label": "独立设备音量记忆",

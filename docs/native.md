@@ -41,6 +41,12 @@ cargo test --locked
 
 `--all-targets` checks the current Linux host. CI runs native tests and packaging on separate x64 and ARM64 Linux runners. No cross-platform compatibility backend is maintained.
 
+## Exclusive playback on Linux
+
+Enable **Exclusive Mode** in playback settings and choose a direct ALSA hardware output under **Output Device**. The player opens a single-substream playback PCM directly. Shared endpoints and Bluetooth sinks managed by the desktop audio server are unavailable in this mode. A busy device must be released by its current client. Stopping playback releases the hardware stream.
+
+During exclusive playback the player requests the desktop volume-up and volume-down shortcuts. Desktops that reserve these keys can reject the request. Pausing or stopping releases the shortcuts. **Remember Track Volume** restores the player gain for each track. Enabling device volume memory also scopes these records to the selected output.
+
 ## Generated declarations
 
 NAPI-RS generates `native/*/index.d.ts`. Import those declarations through the `@splayer/*` aliases; do not hand-write or manually edit them. Rebuild the relevant module when its bindings change.

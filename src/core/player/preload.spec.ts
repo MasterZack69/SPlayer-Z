@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
   };
   return {
     track,
+    volumeMemory: false,
     transitionPreference: "standard" as "conservative" | "standard" | "eager",
     transitionMode: "crossfade" as "none" | "crossfade",
     media,
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => {
       trackLoading: false,
       transitioning: false,
       isPlaying: true,
+      volume: 1,
       state: "playing",
       currentSource: "old",
     },
@@ -50,6 +52,8 @@ vi.mock("@/stores/settings", () => ({
     preset: { skipKeywordsSongs: false, skipTrackKeywords: [] },
     player: {
       transitionMode: mocks.transitionMode,
+      exclusiveMode: mocks.volumeMemory,
+      rememberTrackVolume: mocks.volumeMemory,
       transitionPreference: mocks.transitionPreference,
     },
   }),
@@ -141,6 +145,30 @@ describe("切歌消费真实预载", () => {
     Object.assign(window, {
       api: { player: { load: mocks.load, stop: mocks.stop, transitionPrepared: mocks.transition } },
     });
+  });
+
+  it("restores the first track's muted gain before replaying it", async () => {
+    const setGain = vi.fn().mockResolvedValue({ success: true });
+    Object.assign(window.api.player, { setVolume: setGain });
+    const { playFrom, setVolume } = await import("./index");
+    mocks.volumeMemory = true;
+    mocks.consume.mockReturnValue(null);
+    mocks.resolve.mockResolvedValue({ source: "/music/test.flac", provider: "local" });
+    try {
+      const tracks = ["one", "two", "one"].map(
+        (id) => ({ ...mocks.track, id, source: "local" }) as Track,
+      );
+      for (const [index, track] of tracks.entries()) {
+        mocks.status.currentTrack = track as typeof mocks.track;
+        await playFrom([track]);
+        if (index < 2) await setVolume(index === 0 ? 0 : 0.7);
+      }
+      expect(setGain.mock.calls.map(([volume]) => volume)).toEqual([0, 0.7, 0]);
+      expect(mocks.status.volume).toBe(0);
+    } finally {
+      mocks.volumeMemory = false;
+      localStorage.clear();
+    }
   });
 
   it.each([false, true])("下载文件失效后只换源一次，预载=%s", async (preloaded) => {

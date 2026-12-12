@@ -89,6 +89,7 @@ impl Drop for AudioOutput {
 mod cpal_stream;
 mod device;
 pub(crate) mod device_watcher;
+mod exclusive;
 mod pipewire;
 pub(crate) mod playback;
 use cpal_stream::build_typed_stream_for_format;
