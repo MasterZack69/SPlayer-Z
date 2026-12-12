@@ -8,6 +8,7 @@ export interface SVirtualListExposed {
   scrollTo: (top: number, behavior?: ScrollBehavior) => void;
   scrollToIndex: (index: number, behavior?: ScrollBehavior) => void;
   getScrollTop: () => number;
+  restoreScrollTop: (top: number, complete: boolean) => Promise<boolean>;
   getItemTop: (index: number) => number;
   getDropInfoByOffset: (offsetY: number) => { index: number; position: "top" | "bottom" };
 }
@@ -292,8 +293,35 @@ const scrollToIndex = (index: number, behavior: ScrollBehavior = "auto"): void =
   scrollToPosition(top, behavior);
 };
 
-/** 获取当前滚动位置 */
-const getScrollTop = (): number => scrollTop.value;
+/**
+ * Read the current vertical scroll offset from the scroll container when mounted.
+ * @returns Current scroll offset in pixels.
+ */
+const getScrollTop = (): number => scrollRef.value?.scrollTop ?? scrollTop.value;
+
+/**
+ * Restore a saved scroll offset once loaded content reaches the target or loading completes.
+ * @param top - Previously saved scroll offset in pixels.
+ * @param complete - Whether asynchronous data loading has finished.
+ * @returns True once restoration completes or is superseded by manual scrolling.
+ */
+const restoreScrollTop = async (top: number, complete: boolean): Promise<boolean> => {
+  const scroll = scrollRef.value;
+  if (!scroll) return false;
+  if (scroll.scrollTop > 0) return true;
+  if (scroll.scrollHeight - scroll.clientHeight < top) {
+    if (!complete) return false;
+    const transitions = contentRef.value?.parentElement?.getAnimations() ?? [];
+    await Promise.allSettled(transitions.map((animation) => animation.finished));
+  }
+  if (scrollRef.value !== scroll) return false;
+  if (scroll.scrollTop === 0) {
+    scrollToPosition(top);
+    scrollTop.value = scroll.scrollTop;
+    calculateVisibleRange(scrollTop.value);
+  }
+  return true;
+};
 
 watch(
   [() => props.items, () => props.exactItemHeights, () => props.itemHeight, () => props.itemFixed],
@@ -371,6 +399,7 @@ defineExpose({
   scrollTo: scrollToPosition,
   scrollToIndex,
   getScrollTop,
+  restoreScrollTop,
   getItemTop,
   getDropInfoByOffset,
 });

@@ -8,6 +8,7 @@ import type { Collection, CollectionType } from "@/types/collection";
 import type { DropdownMenuItem } from "@/components/ui/SDropdownMenu.vue";
 import { loadCollection as loadCollectionService } from "@/services/collection";
 import { useCopyText } from "@/composables/useCopyText";
+import { useRouteScrollMemory } from "@/composables/useRouteScrollMemory";
 import { usePlaylistManage } from "@/composables/collection/usePlaylistManage";
 import SongList from "@/components/list/SongList.vue";
 import { formatTime } from "@/utils/time";
@@ -28,10 +29,15 @@ const route = useRoute();
 const router = useRouter();
 const settings = useSettingsStore();
 const { copy } = useCopyText();
+const { getSavedScrollTop, saveScrollTop } = useRouteScrollMemory("collection");
 
 const source = route.params.source as TrackSource;
 const type = route.params.type as CollectionType;
 const id = route.params.id as string;
+const serverId = typeof route.query.serverId === "string" ? route.query.serverId : undefined;
+const fallbackName = typeof route.query.name === "string" ? route.query.name : undefined;
+const scrollKey = `${route.path}:${serverId ?? ""}`;
+let pendingScrollTop = getSavedScrollTop(scrollKey);
 
 const collection = shallowRef<Collection | null>(null);
 const preview = getCoverPreview(route.fullPath);
@@ -74,8 +80,8 @@ const loadCollection = async (): Promise<void> => {
 
   try {
     await loadCollectionService(source, type, id, {
-      serverId: typeof route.query.serverId === "string" ? route.query.serverId : undefined,
-      fallbackName: typeof route.query.name === "string" ? route.query.name : undefined,
+      serverId,
+      fallbackName,
       signal: myAbort.signal,
       onUpdate: (next) => {
         if (myAbort.signal.aborted) return;
@@ -262,17 +268,29 @@ const handleMoreMenu = (key: string) => {
   }
 };
 
-watch(
-  [
-    () => route.query.serverId,
-    () => (type === "genre" && source === "local" ? settings.preset.ignoreMusicGenre : null),
-  ],
-  loadCollection,
-  { immediate: true },
-);
+void loadCollection();
 
+if (type === "genre" && source === "local") {
+  watch(() => settings.preset.ignoreMusicGenre, loadCollection);
+}
+
+if (pendingScrollTop > 0) {
+  watch(
+    [songListRef, loading],
+    async ([list, isLoading]) => {
+      if (!list || pendingScrollTop === 0) return;
+      if (await list.restoreScrollTop?.(pendingScrollTop, !isLoading)) pendingScrollTop = 0;
+    },
+    { flush: "post" },
+  );
+}
+
+/** Save only the scroll offset on unmount while releasing track details. */
 onBeforeUnmount(() => {
   loadAbort?.abort();
+  const list = songListRef.value;
+  if (!list) return;
+  saveScrollTop(scrollKey, list.getScrollTop?.() || pendingScrollTop);
 });
 </script>
 

@@ -15,6 +15,7 @@ export type HotkeyActionId =
   | "player.toggleShuffle"
   | "view.openPlayer"
   | "view.closePlayer"
+  | "view.togglePlayer"
   | "view.togglePlaylist"
   | "view.openSearch"
   | "view.searchInPage"

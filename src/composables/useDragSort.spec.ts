@@ -44,6 +44,7 @@ const setupDrag = () => {
     },
     scrollToIndex: vi.fn(),
     getScrollTop: () => scroll.scrollTop,
+    restoreScrollTop: vi.fn().mockResolvedValue(true),
     getItemTop: (index) => index * 50,
     getDropInfoByOffset: (y) => ({
       index: Math.max(0, Math.min(19, Math.floor(y / 50))),

@@ -75,6 +75,7 @@ const setup = () => {
     scrollToIndex: vi.fn(),
     getDropInfoByOffset: vi.fn(),
     getScrollTop: () => scrollTop,
+    restoreScrollTop: vi.fn().mockResolvedValue(true),
     getItemTop: (index: number) => 32 + index * 72,
   });
   motion = useDragRowMotion(list);

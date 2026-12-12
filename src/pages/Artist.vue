@@ -1,10 +1,14 @@
 <script setup lang="ts">
+defineOptions({ name: "Artist" });
+
 import { useShuffleAll } from "@/composables/useShuffleAll";
 import { usePageSearch } from "@/composables/usePageSearch";
 import { matchesSearch } from "@/utils/search/match";
 import type { PlaybackContext, TrackSource } from "@shared/types/player";
 import type { ArtistProfile, CoverItem } from "@/types/artist";
+import { useLibraryStore } from "@/stores/library";
 import { useSettingsStore } from "@/stores/settings";
+import { useStreamingStore } from "@/stores/streaming";
 import { loadArtist as loadArtistService } from "@/services/artistLoader";
 import { navigateToAlbum } from "@/utils/navigate";
 import SongList from "@/components/list/SongList.vue";
@@ -27,6 +31,16 @@ const tabTransitionName = computed(() => {
 
 const source = route.params.source as TrackSource;
 const id = route.params.id as string;
+const artistPath = route.path;
+
+const routeServerId = computed(() =>
+  typeof route.query.serverId === "string" ? route.query.serverId : undefined,
+);
+const serverId = routeServerId.value;
+const fallbackName = typeof route.query.name === "string" ? route.query.name : undefined;
+const isCurrentArtist = computed(
+  () => route.path === artistPath && routeServerId.value === serverId,
+);
 
 const artist = shallowRef<ArtistProfile | null>(null);
 /** 正在加载 */
@@ -35,6 +49,7 @@ const loading = ref(false);
 const error = ref("");
 /** 取消当次加载 */
 let loadAbort: AbortController | null = null;
+let needsReload = false;
 
 /** 在线头像未到位时，用任一曲目的封面顶替 */
 const fallbackTrackCover = computed(() => artist.value?.tracks.find((t) => t.cover)?.cover);
@@ -60,6 +75,7 @@ const handleListScroll = (event: Event) => {
 
 /** Load artist details for the active local or streaming source, aborting any prior request. */
 const loadArtist = async (): Promise<void> => {
+  needsReload = false;
   collapsed.value = false;
   loadAbort?.abort();
   const myAbort = new AbortController();
@@ -70,8 +86,8 @@ const loadArtist = async (): Promise<void> => {
 
   try {
     await loadArtistService(source, id, {
-      serverId: typeof route.query.serverId === "string" ? route.query.serverId : undefined,
-      fallbackName: typeof route.query.name === "string" ? route.query.name : undefined,
+      serverId,
+      fallbackName,
       signal: myAbort.signal,
       onUpdate: (next) => {
         if (myAbort.signal.aborted) return;
@@ -86,7 +102,27 @@ const loadArtist = async (): Promise<void> => {
   }
 };
 
-watch(() => route.query.serverId, loadArtist, { immediate: true });
+const library = source === "local" ? useLibraryStore() : undefined;
+const streaming = source === "streaming" ? useStreamingStore() : undefined;
+if (library || streaming) {
+  watch(
+    () => {
+      if (library) return library.tracks;
+      const server = streaming?.servers.find(
+        (item) => item.id === (serverId ?? streaming.activeServerId),
+      );
+      return server ? `${server.id}:${server.mediaRevision ?? 0}` : undefined;
+    },
+    () => {
+      needsReload = true;
+    },
+  );
+}
+
+/** Load on initial activation and reload when returning with stale or missing data. */
+onActivated(() => {
+  if (needsReload || (!artist.value && !loading.value)) void loadArtist();
+});
 
 onBeforeUnmount(() => {
   loadAbort?.abort();
@@ -141,18 +177,16 @@ const handleMoreMenu = (key: string) => {
 
 type ArtistTab = "songs" | "albums";
 
-const ARTIST_TAB_KEYS: readonly ArtistTab[] = ["songs", "albums"];
-
-/** 当前 tab */
-const activeTab = computed<ArtistTab>(() => {
-  const tab = route.query.tab;
-  return typeof tab === "string" && (ARTIST_TAB_KEYS as readonly string[]).includes(tab)
-    ? (tab as ArtistTab)
-    : "songs";
+/** Preserve the active tab while deactivated so scrolled grids stay mounted. */
+const activeTab = computed<ArtistTab>((previous) => {
+  if (!isCurrentArtist.value) return previous ?? "songs";
+  return route.query.tab === "albums" ? "albums" : "songs";
 });
 
-const onTabSwitch = (key: string): void => {
-  router.replace({ query: { ...route.query, tab: key } });
+/** Update the route query tab only when this artist view owns the active route. */
+const onTabSwitch = (tab: string): void => {
+  if (!isCurrentArtist.value) return;
+  router.replace({ query: { ...route.query, tab } });
 };
 
 watch(activeTab, (tab) => {
@@ -311,8 +345,7 @@ const albumItems = computed<CoverItem[]>(() => {
                   navigateToAlbum(item.title, {
                     source,
                     albumId: item.id,
-                    serverId:
-                      typeof route.query.serverId === 'string' ? route.query.serverId : undefined,
+                    serverId,
                   })
               "
             />

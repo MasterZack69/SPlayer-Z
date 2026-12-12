@@ -77,6 +77,8 @@ vi.mock("@/components/list/SongList.vue", () => ({
         get playbackItems() {
           return fixture.displayed;
         },
+        getScrollTop: () => 0,
+        restoreScrollTop: async () => true,
       });
     },
     template: "<div />",

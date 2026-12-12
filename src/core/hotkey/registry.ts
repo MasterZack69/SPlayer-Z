@@ -68,6 +68,8 @@ export const buildRegistry = (): void => {
     setPlayerExpanded(false);
     return true;
   });
+  // Toggle expanded player view
+  handlers.set("view.togglePlayer", () => setPlayerExpanded(!useStatusStore().isPlayerExpanded));
   // 切换播放列表
   handlers.set("view.togglePlaylist", () => {
     const status = useStatusStore();

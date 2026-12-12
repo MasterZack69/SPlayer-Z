@@ -4,6 +4,7 @@ import { useStatusStore } from "@/stores/status";
 import { useMediaStore } from "@/stores/media";
 import { useSettingsStore } from "@/stores/settings";
 import { useExternalFileHandler } from "@/composables/useExternalFileHandler";
+import { useRouteScrollMemory } from "@/composables/useRouteScrollMemory";
 import { coverTransitionActive, installCoverTransitions } from "@/services/coverTransition";
 import {
   fullPlayerReady,
@@ -54,30 +55,27 @@ const cachedViews = [
   "LocalList",
   "Folders",
   "SearchPage",
+  "Artist",
   "StreamingIndex",
 ];
 
 const mainContainerRef = shallowRef<HTMLElement | null>(null);
-const mainScrollMap = new Map<string, number>();
+const { getSavedScrollTop, saveScrollTop } = useRouteScrollMemory("layout");
 
 // 路由离开前记录滚动位置
 watch(
   () => route.fullPath,
   (_newPath, oldPath) => {
     if (oldPath && mainContainerRef.value) {
-      mainScrollMap.set(oldPath, mainContainerRef.value.scrollTop);
-      if (mainScrollMap.size > 10) {
-        mainScrollMap.delete(mainScrollMap.keys().next().value!);
-      }
+      saveScrollTop(oldPath, mainContainerRef.value.scrollTop);
     }
   },
 );
 
-/** Restore the saved scroll position after the target view has mounted. */
-const handleAfterEnter = (): void => {
+/** Restore the saved scroll position before the target view enters. */
+const restoreMainScroll = (): void => {
   if (!mainContainerRef.value) return;
-  const saved = mainScrollMap.get(route.fullPath) ?? 0;
-  mainContainerRef.value.scrollTop = saved;
+  mainContainerRef.value.scrollTop = getSavedScrollTop(route.fullPath);
 };
 
 let disposeCoverTransitions: (() => void) | undefined;
@@ -87,7 +85,7 @@ watch(
     if (!enabled) cancelPlayerTransition();
     disposeCoverTransitions?.();
     disposeCoverTransitions = enabled
-      ? installCoverTransitions(router, () => mainContainerRef.value, handleAfterEnter)
+      ? installCoverTransitions(router, () => mainContainerRef.value, restoreMainScroll)
       : undefined;
   },
   { immediate: true },
@@ -165,9 +163,13 @@ const playerBarInnerClass = computed(() => {
       </header>
 
       <!-- 主内容区 -->
-      <main ref="mainContainerRef" class="flex-1 overflow-y-auto overflow-x-hidden">
+      <main
+        ref="mainContainerRef"
+        class="flex-1 overflow-y-auto overflow-x-hidden"
+        :class="{ '[scrollbar-gutter:stable]': route.name === 'home' }"
+      >
         <RouterView v-slot="{ Component }">
-          <Transition :name="routeTransitionName" mode="out-in" @after-enter="handleAfterEnter">
+          <Transition :name="routeTransitionName" mode="out-in" @enter="restoreMainScroll">
             <KeepAlive :max="10" :include="cachedViews">
               <component :is="Component" :key="routeKey" />
             </KeepAlive>

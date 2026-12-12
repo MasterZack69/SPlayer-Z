@@ -579,6 +579,19 @@ defineExpose({
   playbackItems: sortedItems,
   /** 进入批量管理模式 */
   enterBatch: batch.enter,
+  /**
+   * Read the list's current vertical scroll offset.
+   * @returns Scroll offset in pixels.
+   */
+  getScrollTop: () => virtualListRef.value?.getScrollTop() ?? 0,
+  /**
+   * Restore a saved scroll offset after remounting the list.
+   * @param top - Saved vertical scroll offset in pixels.
+   * @param complete - Whether list loading has completed.
+   * @returns Promise resolving once restoration completes or defers.
+   */
+  restoreScrollTop: (top: number, complete: boolean) =>
+    virtualListRef.value?.restoreScrollTop(top, complete),
 });
 </script>
 
