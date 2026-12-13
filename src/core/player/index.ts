@@ -791,11 +791,19 @@ export const seek = async (posMs: number, restartRound = false): Promise<boolean
  */
 export const getActiveDeviceId = (): string | null => {
   const settings = useSettingsStore();
-  if (settings.player.exclusiveMode) return settings.player.exclusiveDevice;
+  if (settings.player.exclusiveMode)
+    return (
+      settings.player.exclusiveDevice ??
+      useStatusStore().outputDevices.find((d) => d.isDefault && d.id.startsWith("exclusive:"))
+        ?.id ??
+      null
+    );
   if (settings.player.outputDevice) {
     return settings.player.outputDevice;
   }
-  const defaultDevice = useStatusStore().outputDevices.find((device) => device.isDefault);
+  const defaultDevice = useStatusStore().outputDevices.find(
+    (device) => device.isDefault && !device.id.startsWith("exclusive:"),
+  );
   return defaultDevice?.id ?? null;
 };
 
@@ -887,7 +895,12 @@ export const switchDevice = async (deviceId: string | null): Promise<void> => {
     settings.player.pauseOnDeviceSwitch && useStatusStore().state === "playing";
   const exclusive = settings.player.exclusiveMode;
   const result = await window.api.player.setOutputDevice(
-    exclusive ? (deviceId ?? "exclusive:unselected") : deviceId,
+    exclusive
+      ? (deviceId ??
+          useStatusStore().outputDevices.find((d) => d.isDefault && d.id.startsWith("exclusive:"))
+            ?.id ??
+          "exclusive:unselected")
+      : deviceId,
     pauseBeforeSwitch,
   );
   if (!result.success && exclusive) toast.error(i18n.global.t("settings.exclusiveUnavailable"));
@@ -908,13 +921,7 @@ export const switchDevice = async (deviceId: string | null): Promise<void> => {
 /** Apply the saved hardware or shared endpoint when the output mode changes. */
 export const applyOutputSelection = async (): Promise<void> => {
   const { player } = useSettingsStore();
-  const hardware = useStatusStore().outputDevices.filter((d) =>
-    d.id.startsWith("exclusive:alsa:hw:"),
-  );
-  const exclusiveDevice = player.exclusiveDevice ?? (hardware.length === 1 ? hardware[0].id : null);
-  await switchDevice(player.exclusiveMode ? exclusiveDevice : player.outputDevice);
-  if (player.exclusiveMode && !exclusiveDevice)
-    toast.info(i18n.global.t("settings.exclusiveUnavailable"));
+  await switchDevice(player.exclusiveMode ? player.exclusiveDevice : player.outputDevice);
 };
 
 /** Return the persistent identity for the current track and output preferences. */
@@ -928,7 +935,7 @@ function trackVolumeKey(track: Track | null): string | null {
       track.serverId,
       track.serverRevision,
       track.originalId ?? track.id,
-      player.rememberDeviceVolume ? player.exclusiveDevice : null,
+      player.rememberDeviceVolume ? getActiveDeviceId() : null,
     ])
   );
 }

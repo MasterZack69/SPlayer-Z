@@ -109,9 +109,14 @@ const currentDeviceName = computed(() => {
   if (streamInfo.value?.deviceName) {
     return streamInfo.value.deviceName;
   }
-  const selectedDeviceId = settings.player.outputDevice;
+  const selectedDeviceId = settings.player.exclusiveMode
+    ? settings.player.exclusiveDevice
+    : settings.player.outputDevice;
   if (!selectedDeviceId) {
-    const defaultDevice = status.outputDevices.find((device) => device.isDefault);
+    const defaultDevice = status.outputDevices.find(
+      (device) =>
+        device.isDefault && device.id.startsWith("exclusive:") === settings.player.exclusiveMode,
+    );
     return defaultDevice?.name
       ? `${t("settings.outputDevice.default")} (${defaultDevice.name})`
       : t("settings.outputDevice.default");

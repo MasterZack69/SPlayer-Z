@@ -53,10 +53,7 @@ impl PlaybackHandle {
     pub fn activate(&self, volume: f32, paused: bool) -> Result<()> {
         self.set_volume(volume);
         if !paused {
-            self.stream
-                .play()
-                .context("启动音频输出失败")
-                .with_audio_kind(AudioErrorKind::Device)?;
+            self.play()?;
         }
         Ok(())
     }
@@ -70,7 +67,7 @@ impl PlaybackHandle {
         paused: bool,
     ) -> Result<Self> {
         let volume = Arc::new(AtomicU32::new(volume.to_bits()));
-        let stopped = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::new(AtomicBool::new(paused));
         let transition = source.control();
         let stream = output.build_stream(source, Arc::clone(&volume), Arc::clone(&stopped))?;
         if !paused {
@@ -112,15 +109,22 @@ impl PlaybackHandle {
         self.transition.set_speed_ratio(ratio);
     }
 
-    pub fn play(&self) {
-        if let Err(error) = self.stream.play() {
-            warn!(%error, "恢复音频输出失败");
-        }
+    pub fn play(&self) -> Result<()> {
+        self.stream
+            .play()
+            .context("恢复音频输出失败")
+            .with_audio_kind(AudioErrorKind::Device)?;
+        self.stopped.store(false, Ordering::Release);
+        Ok(())
     }
 
     pub fn pause(&self) {
+        // Some ALSA PCMs cannot pause. Their callback emits silence without advancing the source.
+        self.stopped.store(true, Ordering::Release);
         if let Err(error) = self.stream.pause() {
-            warn!(%error, "暂停音频输出失败");
+            if error.kind() != cpal::ErrorKind::UnsupportedOperation {
+                warn!(%error, "暂停音频输出失败");
+            }
         }
     }
 

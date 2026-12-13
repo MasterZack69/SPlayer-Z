@@ -10,6 +10,7 @@ import { setDeviceVolume } from "@/services/deviceVolume";
 import * as playStats from "./stats";
 import {
   applySavedVolumeForActiveDevice,
+  switchDevice,
   confirmPlaybackProgress,
   deferTrackEnd,
   getActiveDeviceId,
@@ -80,7 +81,11 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
   switch (event.type) {
     case "desktopVolume":
       status.volume = event.data.volume;
-      if (event.data.remember && status.isPlaying && !status.trackLoading)
+      if (
+        event.data.remember &&
+        (status.isPlaying || status.state === "paused") &&
+        !status.trackLoading
+      )
         rememberCurrentTrackVolume(event.data.volume);
       break;
     case "status":
@@ -208,6 +213,10 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
       const prevActiveId = getActiveDeviceId();
       await refreshDevices();
       const settings = useSettingsStore();
+      if (settings.player.exclusiveMode && !settings.player.exclusiveDevice) {
+        if (getActiveDeviceId() !== prevActiveId) await switchDevice(null);
+        break;
+      }
       if (settings.player.outputDevice === null && settings.player.rememberDeviceVolume) {
         const nextActiveId = getActiveDeviceId();
         if (nextActiveId && nextActiveId !== prevActiveId) {

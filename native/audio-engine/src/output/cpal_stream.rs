@@ -53,12 +53,12 @@ where
         device.build_output_stream(
             config,
             move |data: &mut [T], _| {
-                source.begin_callback();
                 if stopped.load(Ordering::Acquire) {
                     data.fill(T::EQUILIBRIUM);
                     current_gain = None;
                     return;
                 }
+                source.begin_callback();
                 // New streams start at the requested gain; only live changes need a ramp.
                 let target = f32::from_bits(volume.load(Ordering::Relaxed));
                 let from = current_gain.unwrap_or(target);

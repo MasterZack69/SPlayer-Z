@@ -13,24 +13,26 @@ const SYSTEM_DEFAULT = "system-default";
 
 const current = computed(() =>
   settings.player.exclusiveMode
-    ? (settings.player.exclusiveDevice ?? "")
+    ? (settings.player.exclusiveDevice ?? SYSTEM_DEFAULT)
     : (settings.player.outputDevice ?? SYSTEM_DEFAULT),
 );
 
 const options = computed(() => {
-  if (settings.player.exclusiveMode)
-    return status.outputDevices
-      .filter((d) => d.id.startsWith("exclusive:"))
-      .map((d) => ({ value: d.id, label: d.name + " (" + d.id.slice(10) + ")" }));
-  const defaultName = status.outputDevices.find((device) => device.isDefault)?.name;
+  const devices = status.outputDevices.filter(
+    (device) => device.id.startsWith("exclusive:") === settings.player.exclusiveMode,
+  );
+  const defaultName = devices.find((device) => device.isDefault)?.name;
   const defaultLabel = defaultName
     ? `${t("settings.outputDevice.default")}（${defaultName}）`
     : t("settings.outputDevice.default");
   return [
     { value: SYSTEM_DEFAULT, label: defaultLabel },
-    ...status.outputDevices
-      .filter((d) => !d.id.startsWith("exclusive:"))
-      .map((device) => ({ value: device.id, label: device.name })),
+    ...devices.map((device) => ({
+      value: device.id,
+      label: settings.player.exclusiveMode
+        ? device.name + " (" + device.id.slice(10) + ")"
+        : device.name,
+    })),
   ];
 });
 
@@ -47,13 +49,7 @@ onMounted(() => {
   <SSelect
     :model-value="current"
     :options="options"
-    :placeholder="
-      t(
-        settings.player.exclusiveMode
-          ? 'settings.selectHardwareOutput'
-          : 'settings.outputDevice.default',
-      )
-    "
+    :placeholder="t('settings.outputDevice.default')"
     @update:model-value="onChange"
   />
 </template>

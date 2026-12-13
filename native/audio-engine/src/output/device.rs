@@ -66,7 +66,7 @@ pub fn list_output_devices() -> Vec<(String, String, bool)> {
             if let Ok(devices) = alsa.devices() {
                 for device in devices {
                     if let Some(id) = device_id_string(&device) {
-                        if device.supports_output() && exclusive_pcm(&id) {
+                        if exclusive_pcm(&id) {
                             let name = persisted_device_name(&device).unwrap_or_else(|| id.clone());
                             list.push((format!("exclusive:{id}"), name, false));
                         }

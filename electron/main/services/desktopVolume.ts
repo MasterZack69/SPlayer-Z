@@ -17,6 +17,32 @@ interface Sink {
   properties: Record<string, string>;
 }
 
+async function readDefaultSink() {
+  const name = await pactl("get-default-sink");
+  const sinks: Sink[] = JSON.parse(await pactl("--format=json", "list", "sinks"));
+  const sink = sinks.find((entry) => entry.name === name);
+  if (!sink) throw new Error("Desktop output disappeared");
+  return sink;
+}
+
+/** Resolve the desktop route only when its card and playback PCM match an enumerated endpoint. */
+export async function defaultExclusiveOutput(devices: { id: string }[]) {
+  return matchExclusiveOutput(devices, (await readDefaultSink()).properties);
+}
+
+export async function matchExclusiveOutput(
+  devices: { id: string }[],
+  properties: Sink["properties"],
+) {
+  const card = properties["alsa.card"] ?? properties["api.alsa.pcm.card"];
+  const pcm = properties["alsa.device"] ?? properties["api.alsa.pcm.device"];
+  if (!/^\d+$/.test(card) || !/^\d+$/.test(pcm)) return undefined;
+  const cardName = await readFile(`/proc/asound/card${card}/id`, "utf8").catch(() => "");
+  return devices.find(({ id }) =>
+    [card, cardName.trim()].some((key) => key && id === `exclusive:alsa:hw:CARD=${key},DEV=${pcm}`),
+  )?.id;
+}
+
 /** Follow the desktop's default sink while the PCM itself is owned directly by ALSA. */
 export class DesktopVolume {
   private closed = false;
@@ -38,22 +64,13 @@ export class DesktopVolume {
   }
 
   private async read(external = false) {
-    const name = await pactl("get-default-sink");
-    const sinks: Sink[] = JSON.parse(await pactl("--format=json", "list", "sinks"));
-    const sink = sinks.find((entry) => entry.name === name);
-    if (!sink) throw new Error("Desktop output disappeared");
+    const sink = await readDefaultSink();
     const channels = Object.values(sink.volume);
     const position = Math.max(...channels.map((v) => v.value)) / 65536;
     if (!Number.isFinite(position) || position < 0) throw new Error("Invalid desktop volume");
-    const card = sink.properties["alsa.card"];
-    const pcm = sink.properties["alsa.device"];
-    let hardware = false;
-    if (sink.flags.includes("HW_VOLUME_CTRL") && /^\d+$/.test(card) && /^\d+$/.test(pcm)) {
-      const id = await readFile(`/proc/asound/card${card}/id`, "utf8").catch(() => "");
-      hardware = [card, id.trim()].some(
-        (key) => this.device === `exclusive:alsa:hw:CARD=${key},DEV=${pcm}`,
-      );
-    }
+    const hardware =
+      sink.flags.includes("HW_VOLUME_CTRL") &&
+      (await matchExclusiveOutput([{ id: this.device }], sink.properties)) === this.device;
     if (this.closed) return;
     const gain = volumePositionToGain(position);
     const changed = this.gain !== undefined && gain !== this.gain;

@@ -44,7 +44,7 @@ import {
 import { playerLog } from "@main/utils/logger";
 import { store } from "@main/store";
 import { updatePowerBlocker, releasePowerBlocker } from "@main/utils/powerBlocker";
-import { DesktopVolume } from "@main/services/desktopVolume";
+import { defaultExclusiveOutput, DesktopVolume } from "@main/services/desktopVolume";
 import { ErrorCode } from "@shared/types/errors";
 import type {
   Artist,
@@ -947,9 +947,15 @@ export const registerPlayerIpc = (): void => {
   });
 
   // 获取所有音频输出设备
-  ipcMain.handle("player:getOutputDevices", () => {
+  ipcMain.handle("player:getOutputDevices", async () => {
     try {
-      return { success: true, data: getPlayer().getOutputDevices() };
+      const devices = getPlayer().getOutputDevices();
+      if (devices.some(({ id }) => id.startsWith("exclusive:"))) {
+        const target = await defaultExclusiveOutput(devices).catch(() => undefined);
+        const device = devices.find(({ id }) => id === target);
+        if (device) device.isDefault = true;
+      }
+      return { success: true, data: devices };
     } catch (error) {
       return fail(ErrorCode.UNKNOWN, error);
     }

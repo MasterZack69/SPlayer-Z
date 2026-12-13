@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { DesktopVolume } from "./desktopVolume";
+import { DesktopVolume, matchExclusiveOutput } from "./desktopVolume";
 import { volumePositionToGain } from "@shared/utils/volume";
 
 const exec = promisify(execFile);
@@ -39,3 +39,19 @@ it.skipIf(!process.env.SPLAYER_TEST_VOLUME_SOCKET)(
     }
   },
 );
+
+it("matches the desktop PCM across multiple cards and devices", async () => {
+  const devices = ["1,DEV=0", "2,DEV=0", "2,DEV=3"].map((pcm) => ({
+    id: "exclusive:alsa:hw:CARD=" + pcm,
+  }));
+  expect(
+    await matchExclusiveOutput(devices, { "api.alsa.pcm.card": "2", "api.alsa.pcm.device": "3" }),
+  ).toBe(devices[2].id);
+  expect(await matchExclusiveOutput(devices, { "alsa.card": "1", "alsa.device": "0" })).toBe(
+    devices[0].id,
+  );
+  expect(await matchExclusiveOutput(devices, { "device.api": "bluez5" })).toBeUndefined();
+  expect(
+    await matchExclusiveOutput(devices, { "alsa.card": "2", "alsa.device": "1" }),
+  ).toBeUndefined();
+});

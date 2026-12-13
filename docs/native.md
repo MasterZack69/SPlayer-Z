@@ -43,7 +43,7 @@ cargo test --locked
 
 ## Exclusive playback on Linux
 
-Enable **Exclusive Mode** in playback settings and choose a direct ALSA hardware output under **Output Device**. The player opens a single-substream playback PCM directly. Shared endpoints and Bluetooth sinks managed by the desktop audio server are unavailable in this mode. A busy device must be released by its current client. Stopping playback releases the hardware stream.
+Enable **Exclusive Mode** in playback settings to follow the direct ALSA playback device behind the default desktop output. **Output Device** can also pin a specific hardware device. The player opens a single-substream playback PCM directly. Shared endpoints and Bluetooth sinks managed by the desktop audio server are unavailable in this mode. A busy device must be released by its current client. Pausing retains the hardware stream and decoder position. Stopping playback releases the stream.
 
 With an exclusive output selected, the slider follows the default desktop sink through PulseAudio or PipeWire’s PulseAudio service. Install pactl for this integration. Desktop volume keys keep their usual bindings. Moving the slider or restoring a track volume updates the system level. **Remember Track Volume** restores the player gain for each track. Enabling device volume memory also scopes these records to the selected output.
 
