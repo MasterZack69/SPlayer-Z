@@ -28,7 +28,8 @@ const searchQuery = usePageSearch();
 const libraryStore = useLibraryStore();
 const playlistStore = usePlaylistStore();
 const statusStore = useStatusStore();
-const { tracks, initialized, folderTree, folderCount } = storeToRefs(libraryStore);
+const { tracks, initialized, folderTree, folderCount, scanning, scanDirs } =
+  storeToRefs(libraryStore);
 
 const trackCount = computed(() => tracks.value.filter((tr) => !!tr.path).length);
 
@@ -173,6 +174,18 @@ onMounted(async () => {
             {{ t("common.totalSongs", { count: trackCount }) }}
           </span>
         </div>
+        <SButton
+          class="self-center"
+          variant="secondary"
+          circle
+          size="small"
+          :disabled="scanning || scanDirs.length === 0"
+          @click="libraryStore.startScan(true)"
+        >
+          <template #icon>
+            <IconLucideRefreshCw :class="{ 'animate-spin': scanning }" />
+          </template>
+        </SButton>
       </div>
     </div>
     <div v-if="folderTree.length > 0" class="flex-1 min-h-0 pl-3 pb-3">

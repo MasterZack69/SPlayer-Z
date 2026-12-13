@@ -36,6 +36,8 @@ export interface ScanProgress {
   scanned: number;
   /** 当前正在处理的文件名 */
   current?: string;
+  /** Whether this scan inserted, updated, or deleted any tracks (set on done). */
+  hasChanges?: boolean;
   /** 错误信息（仅 error 阶段） */
   error?: string;
 }

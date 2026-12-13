@@ -67,6 +67,7 @@ export const useLibraryStore = defineStore("library", () => {
   };
 
   let loadPromise: Promise<void> | null = null;
+  let tracksInSync = false;
 
   /** Share in-flight library loads so setup and startup cannot overwrite each other. */
   const load = (): Promise<void> => {
@@ -95,6 +96,7 @@ export const useLibraryStore = defineStore("library", () => {
       window.api.library.getTracks(),
       window.api.library.getScanDirs(),
     ]);
+    tracksInSync = Boolean(tracksRes.success && tracksRes.data);
     if (tracksRes.success && tracksRes.data) {
       tracks.value = tracksRes.data;
       cacheTracks(tracksRes.data);
@@ -163,6 +165,7 @@ export const useLibraryStore = defineStore("library", () => {
       scanProgress.value = null;
     }
     const res = await window.api.library.getTracks();
+    tracksInSync = Boolean(res.success && res.data);
     if (res.success && res.data) {
       tracks.value = res.data;
       cacheTracks(res.data);
@@ -190,10 +193,13 @@ export const useLibraryStore = defineStore("library", () => {
     try {
       if (progress.phase === "done") {
         await loadPromise;
+        if (progress.hasChanges === false && tracksInSync) return;
+        tracksInSync = false;
         const res = await window.api.library.getTracks();
         if (res.success && res.data) {
           tracks.value = res.data;
           cacheTracks(res.data);
+          tracksInSync = true;
         }
       }
     } catch (error) {

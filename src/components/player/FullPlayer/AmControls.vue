@@ -90,7 +90,7 @@ const setVolume = (value: number): void => {
         </SPopover>
         <div class="truncate text-cover/50 text-[clamp(12px,1.7vh,17px)]">
           <template v-if="artists.length">
-            <template v-for="(artist, index) in artists" :key="`${artist.id}-${index}`">
+            <template v-for="(artist, index) in artists" :key="`${artist.id ?? ''}-${index}`">
               <span v-if="index">{{ ", " }}</span>
               <button
                 v-if="canNavigateToResource(artistTarget(artist))"

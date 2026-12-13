@@ -179,6 +179,34 @@ describe("application-owned library indexing", () => {
     expect(api.scan).toHaveBeenCalledOnce();
     expect(store.scanning).toBe(false);
   });
+
+  it("skips reloading tracks when a synced library finishes a scan without changes", async () => {
+    const initial = [{ id: "existing" }] as Track[];
+    const updated = [{ id: "updated" }] as Track[];
+    api.getScanDirs.mockResolvedValue({ success: true, data: ["/music"] });
+    api.getTracks.mockResolvedValue({ success: true, data: initial });
+
+    const store = useLibraryStore();
+    await store.initialize();
+    expect(api.getTracks).toHaveBeenCalledOnce();
+    api.getTracks.mockClear();
+    cache.setItem.mockClear();
+
+    listener({ phase: "done", total: 1, scanned: 1, hasChanges: false });
+    await flushPromises();
+    expect(api.getTracks).not.toHaveBeenCalled();
+    expect(cache.setItem).not.toHaveBeenCalled();
+    expect(store.tracks).toEqual(initial);
+    expect(store.scanning).toBe(false);
+
+    api.getTracks.mockResolvedValue({ success: true, data: updated });
+    await store.startScan(true);
+    listener({ phase: "done", total: 2, scanned: 2, hasChanges: true });
+    await flushPromises();
+    expect(api.getTracks).toHaveBeenCalledOnce();
+    expect(cache.setItem).toHaveBeenCalledWith("tracks", updated);
+    expect(store.tracks).toEqual(updated);
+  });
 });
 
 describe("genre alias collections", () => {

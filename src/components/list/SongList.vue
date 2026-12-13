@@ -1041,7 +1041,10 @@ defineExpose({
                           {{ getQualityLabel(item.quality) }}
                         </STag>
                         <span class="truncate">
-                          <template v-for="(artist, i) in item.artists" :key="artist.id ?? i">
+                          <template
+                            v-for="(artist, i) in item.artists"
+                            :key="`${artist.id ?? ''}-${i}`"
+                          >
                             <span
                               class="transition-opacity"
                               :class="
