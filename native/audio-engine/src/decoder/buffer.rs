@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crossbeam_queue::ArrayQueue;
@@ -35,6 +35,7 @@ pub struct Shared {
     output_buffer: ArrayQueue<AudioChunk>,
     output_wait: Mutex<()>,
     output_samples: AtomicU64,
+    output_limit: AtomicU64,
     underruns: AtomicU64,
     output_condvar: Condvar,
     player_buffer_pool: ArrayQueue<Vec<f32>>,
@@ -88,6 +89,9 @@ impl Shared {
             output_buffer: ArrayQueue::new(OUTPUT_BUFFER_CAPACITY),
             output_wait: Mutex::new(()),
             output_samples: AtomicU64::new(0),
+            output_limit: AtomicU64::new(
+                u64::from(sample_rate) * u64::from(channels) * OUTPUT_BUFFER_MS / 1000,
+            ),
             underruns: AtomicU64::new(0),
             output_condvar: Condvar::new(),
             player_buffer_pool: ArrayQueue::new(BUFFER_POOL_CAPACITY),
@@ -299,8 +303,6 @@ impl Shared {
 
     /// 按输出时长背压，最多超出一个解码块
     pub fn push_output(&self, chunk: AudioChunk) {
-        let limit =
-            u64::from(self.sample_rate) * u64::from(self.channels) * OUTPUT_BUFFER_MS / 1000;
         let samples = chunk.player_samples.len() as u64;
         let mut pending = chunk;
         let mut wait = self.output_wait.lock();
@@ -308,7 +310,9 @@ impl Shared {
             if self.is_stopping.load(Ordering::Acquire) {
                 return;
             }
-            if self.output_samples.load(Ordering::Acquire) < limit {
+            if self.output_samples.load(Ordering::Acquire)
+                < self.output_limit.load(Ordering::Relaxed)
+            {
                 // 先计数再发布，避免消费者先弹出导致计数下溢
                 self.output_samples.fetch_add(samples, Ordering::AcqRel);
                 match self.output_buffer.push(pending) {
@@ -339,8 +343,21 @@ impl Shared {
 
     /// 短曲和极小解码块不能因预缓冲阈值而无法开始消费
     pub fn output_ready(&self) -> bool {
+        self.ready_for_callback(0)
+    }
+
+    /// Keep at least two device callbacks of PCM available when the host uses a large period.
+    pub fn observe_callback_size(&self, samples: usize) {
+        let target = (samples as u64).saturating_mul(2);
+        if target > self.output_limit.load(Ordering::Relaxed) {
+            self.output_limit.fetch_max(target, Ordering::Relaxed);
+        }
+    }
+
+    pub fn ready_for_callback(&self, samples: usize) -> bool {
         self.output_samples.load(Ordering::Acquire)
-            >= u64::from(self.sample_rate) * u64::from(self.channels) * 20 / 1000
+            >= (u64::from(self.sample_rate) * u64::from(self.channels) * 20 / 1000)
+                .max(samples as u64)
             || self.output_eof.load(Ordering::Acquire)
             || self.output_buffer.is_full()
     }

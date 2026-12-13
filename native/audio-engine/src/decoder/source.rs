@@ -33,10 +33,11 @@ impl DecoderSampleReader {
     }
 
     /// 每次设备请求新缓冲时解除欠载，避免静音跨越多个回调。
-    pub fn begin_callback(&mut self) {
+    pub fn begin_callback(&mut self, samples: usize) {
         self.sync_position();
         self.end_sample = self.shared.end_sample();
-        self.started = self.started || self.shared.output_ready();
+        self.shared.observe_callback_size(samples);
+        self.started = self.started || self.shared.ready_for_callback(samples);
         self.underrun = !self.started;
     }
 

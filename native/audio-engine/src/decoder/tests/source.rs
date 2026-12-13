@@ -83,7 +83,7 @@ fn underrun_recovers_at_next_callback_without_extending_silence() {
         assert_eq!(source.next(), Some(0.0));
     }
     shared.mark_output_eof();
-    source.begin_callback();
+    source.begin_callback(2);
     assert_eq!(source.next(), Some(0.25));
     assert_eq!(source.next(), Some(-0.25));
 }
@@ -97,11 +97,11 @@ fn startup_waits_for_audio_but_short_track_drains_at_eof() {
         fft_samples: vec![],
         source_sample_count: 2,
     });
-    source.begin_callback();
+    source.begin_callback(2);
     assert_eq!(source.next(), Some(0.0));
     assert_eq!(shared.samples_consumed_count(), 0);
     shared.mark_output_eof();
-    source.begin_callback();
+    source.begin_callback(2);
     assert_eq!(source.next(), Some(0.25));
     assert_eq!(source.next(), Some(0.25));
     assert_eq!(source.next(), None);
@@ -115,7 +115,7 @@ fn high_rate_underrun_does_not_delay_ready_audio_to_twenty_milliseconds() {
         let shared = Shared::new(rate, 2);
         let mut source = DecoderSource::new(Arc::clone(&shared));
         source.started = true;
-        source.begin_callback();
+        source.begin_callback(2);
         for _ in 0..128 {
             assert_eq!(source.next(), Some(0.0));
         }
@@ -125,8 +125,45 @@ fn high_rate_underrun_does_not_delay_ready_audio_to_twenty_milliseconds() {
             fft_samples: vec![],
             source_sample_count: 2,
         });
-        source.begin_callback();
+        source.begin_callback(2);
         assert_eq!(source.next(), Some(0.25));
         assert_eq!(source.next(), Some(-0.25));
     }
+}
+
+#[test]
+fn large_device_period_waits_for_a_full_callback_and_leaves_refill_headroom() {
+    // At 44.1 kHz stereo, a period of 8192 frames exceeds the former 100 ms queue limit.
+    let shared = Shared::new(44_100, 2);
+    let mut source = DecoderSource::new(Arc::clone(&shared));
+    let samples = 8192 * 2;
+    let half = || AudioChunk {
+        player_samples: vec![0.25; samples / 2],
+        fft_samples: vec![],
+        source_sample_count: (samples / 2) as u64,
+    };
+    shared.push_output(half());
+    source.begin_callback(samples);
+    assert_eq!(source.next(), Some(0.0));
+    assert_eq!(shared.samples_consumed_count(), 0);
+    let (done, ready) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..3 {
+                shared.push_output(half());
+            }
+            done.send(()).unwrap();
+        });
+        if ready.recv_timeout(std::time::Duration::from_secs(2)).is_err() {
+            shared.stop();
+            panic!("producer blocked before two callback buffers were ready");
+        }
+    });
+    for _ in 0..2 {
+        source.begin_callback(samples);
+        for _ in 0..samples {
+            assert_eq!(source.next(), Some(0.25));
+        }
+    }
+    assert_eq!(shared.take_underruns(), 0);
 }

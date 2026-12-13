@@ -166,6 +166,7 @@ impl TransitionControl {
 
 /// 一条设备输出流中的双槽位混音源
 pub struct TransitionSource {
+    callback_samples: usize,
     speed_ratio: f64,
     fft: Arc<FftAnalyzer>,
     fft_enabled: bool,
@@ -188,6 +189,7 @@ impl TransitionSource {
         let max_intro_samples = u64::from(shared.sample_rate()) * u64::from(shared.channels()) * 8;
         fft.set_sample_rate(shared.sample_rate());
         Self {
+            callback_samples: 0,
             speed_ratio: 1.0,
             fft_enabled: fft.is_enabled(),
             fft,
@@ -214,7 +216,8 @@ impl TransitionSource {
         self.control.clone()
     }
 
-    pub fn begin_callback(&mut self) {
+    pub fn begin_callback(&mut self, samples: usize) {
+        self.callback_samples = samples;
         self.speed_ratio = f64::from(f32::from_bits(
             self.control.speed_ratio.load(Ordering::Acquire),
         ));
@@ -224,9 +227,12 @@ impl TransitionSource {
             self.fft_len = 0;
         }
         self.fft_enabled = self.fft.is_enabled();
-        self.active.begin_callback();
+        self.active.begin_callback(self.callback_samples);
         if let Some(transition) = &mut self.transition {
-            transition.command.next.begin_callback();
+            transition
+                .command
+                .next
+                .begin_callback(self.callback_samples);
         }
     }
 
@@ -279,7 +285,7 @@ impl TransitionSource {
                         gain_a: 1.0,
                         gain_b: 0.0,
                     };
-                    next.command.next.begin_callback();
+                    next.command.next.begin_callback(self.callback_samples);
                     self.transition = Some(next);
                 }
             }

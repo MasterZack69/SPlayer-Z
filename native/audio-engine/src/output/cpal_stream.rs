@@ -58,7 +58,7 @@ where
                     current_gain = None;
                     return;
                 }
-                source.begin_callback();
+                source.begin_callback(data.len());
                 // New streams start at the requested gain; only live changes need a ramp.
                 let target = f32::from_bits(volume.load(Ordering::Relaxed));
                 let from = current_gain.unwrap_or(target);

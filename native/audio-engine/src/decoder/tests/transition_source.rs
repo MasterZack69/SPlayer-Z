@@ -22,7 +22,7 @@ fn completed_handoff_releases_retired_pcm_and_active_slot_on_drop() {
     let mut source = TransitionSource::new(first, Arc::new(FftAnalyzer::new()));
     let control = source.control();
     let signals = control.queue(second, plan(0, 10, 0.04, 4)).unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..20 {
         source.next();
     }
@@ -47,7 +47,7 @@ fn cancelling_queued_or_active_handoff_releases_both_slots() {
         let control = source.control();
         control.queue(second, plan(0, 50, 0.04, 4)).unwrap();
         if start {
-            source.begin_callback();
+            source.begin_callback(2);
             source.next();
         }
         drop(source);
@@ -97,7 +97,7 @@ fn crossfade_keeps_one_output_source_and_skips_quiet_intro() {
     let signals = control
         .queue(second, plan(100, 100, 0.025, 3))
         .expect("应接受备用槽位");
-    source.begin_callback();
+    source.begin_callback(2);
 
     let mut output: Vec<f32> = (0..90).map(|_| source.next().unwrap()).collect();
     assert!(!signals.started.load(Ordering::Acquire));
@@ -126,7 +126,7 @@ fn quiet_outro_starts_before_forced_boundary() {
         .control()
         .queue(second, plan(400, 100, 0.025, 3))
         .expect("应接受备用槽位");
-    source.begin_callback();
+    source.begin_callback(2);
 
     let output: Vec<f32> = (0..350).map(|_| source.next().unwrap()).collect();
     assert!(output[230] > 0.0);
@@ -150,7 +150,7 @@ fn quiet_preference_changes_handoff_before_forced_boundary() {
             .control()
             .queue(second, plan(400, 100, threshold, windows))
             .expect("应接受备用槽位");
-        source.begin_callback();
+        source.begin_callback(2);
         for _ in 0..300 {
             source.next();
         }
@@ -176,7 +176,7 @@ fn standard_fades_before_digital_silence() {
         .control()
         .queue(second, plan(400, 100, 0.025, 3))
         .expect("应接受备用槽位");
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..250 {
         source.next();
     }
@@ -198,7 +198,7 @@ fn skipped_stereo_intro_preserves_channel_order() {
         .control()
         .queue(second, plan(100, 200, 0.025, 3))
         .expect("应接受双声道备用槽位");
-    source.begin_callback();
+    source.begin_callback(2);
     let output: Vec<f32> = (0..400).map(|_| source.next().unwrap()).collect();
     for index in (320..output.len()).step_by(2) {
         assert!((output[index] - 0.2).abs() < 0.001);
@@ -226,7 +226,7 @@ fn handoff_position_includes_only_skipped_intro_and_played_audio() {
         .control()
         .queue(Arc::clone(&second), plan(100, 100, 0.025, 3))
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..500 {
         source.next();
         if signals.completed.load(Ordering::Acquire) {
@@ -252,7 +252,7 @@ fn underrun_keeps_outgoing_gain_and_resumes_the_envelope() {
         .control()
         .queue(Arc::clone(&second), plan(0, 100, 0.025, 3))
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..60 {
         source.next();
     }
@@ -267,7 +267,7 @@ fn underrun_keeps_outgoing_gain_and_resumes_the_envelope() {
         source_sample_count: 200,
     });
     second.mark_output_eof();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..40 {
         source.next();
     }
@@ -284,7 +284,7 @@ fn outgoing_eof_does_not_jump_incoming_gain_to_full_volume() {
         .control()
         .queue(second, plan(0, 100, 0.025, 3))
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..50 {
         source.next();
     }
@@ -306,9 +306,9 @@ fn fft_observes_the_mixed_output_instead_of_each_deck() {
         .control()
         .queue(second, plan(0, 4000, 0.025, 3))
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     let output: Vec<_> = (0..4096).map(|_| source.next().unwrap()).collect();
-    source.begin_callback();
+    source.begin_callback(2);
     reference.push_interleaved_samples(&output);
     assert_eq!(fft.analyze(), reference.analyze());
 }
@@ -321,12 +321,12 @@ fn changing_speed_preserves_gain_and_scales_remaining_fade() {
     let signals = control
         .queue(buffered(vec![0.4; 1000]), plan(0, 100, 0.025, 3))
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..50 {
         source.next();
     }
     control.set_speed_ratio(2.0);
-    source.begin_callback();
+    source.begin_callback(2);
     assert!((source.next().unwrap() - 1.0 / 2.0_f32.sqrt()).abs() < 0.0001);
     for _ in 0..24 {
         source.next();
@@ -346,7 +346,7 @@ fn long_intro_silence_is_skipped_before_the_deadline() {
         .control()
         .queue(second, plan(500, 100, 0.025, 3))
         .expect("accept the next track");
-    source.begin_callback();
+    source.begin_callback(2);
 
     let output: Vec<f32> = (0..700).map(|_| source.next().unwrap()).collect();
     assert!(output[550] > 0.5 && output[550] < 0.8);
@@ -373,7 +373,7 @@ fn gapless_concatenates_at_source_end_without_gain_change() {
             },
         )
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     let output: Vec<f32> = (0..560).map(|_| source.next().unwrap()).collect();
     assert!(output[..500]
         .iter()
@@ -401,7 +401,7 @@ fn gapless_handoff_precedes_an_overestimated_start() {
             },
         )
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..400 {
         assert_eq!(source.next(), Some(0.6));
     }
@@ -426,7 +426,7 @@ fn gapless_waits_for_source_end_through_digital_silence() {
             },
         )
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     let output: Vec<f32> = (0..200).map(|_| source.next().unwrap()).collect();
     assert!(output[..30]
         .iter()
@@ -459,7 +459,7 @@ fn gapless_ignores_the_planned_deadline() {
             },
         )
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     let output: Vec<f32> = (0..350).map(|_| source.next().unwrap()).collect();
     assert!(output.iter().all(|sample| (*sample - 0.6).abs() < 1e-5));
     assert!(!signals.completed.load(Ordering::Acquire));
@@ -486,7 +486,7 @@ fn cancelling_queued_gapless_preserves_the_current_track() {
         )
         .unwrap();
     control.cancel();
-    source.begin_callback();
+    source.begin_callback(2);
     for _ in 0..500 {
         assert_eq!(source.next(), Some(0.6));
     }
@@ -510,7 +510,7 @@ fn cancelling_already_popped_gapless_preserves_the_current_track() {
             },
         )
         .unwrap();
-    source.begin_callback();
+    source.begin_callback(2);
     assert_eq!(source.next(), Some(0.6));
     control.cancel();
     for _ in 0..499 {
@@ -526,7 +526,7 @@ fn gapless_queued_midframe_preserves_stereo_sample_continuity() {
     let first = stereo_buffered(vec![0.1, 0.2, 0.3, 0.4]);
     let second = stereo_buffered(vec![0.5, 0.6, 0.7, 0.8]);
     let mut source = TransitionSource::new(first, Arc::new(FftAnalyzer::new()));
-    source.begin_callback();
+    source.begin_callback(2);
     assert_eq!(source.next(), Some(0.1));
     let signals = source
         .control()
