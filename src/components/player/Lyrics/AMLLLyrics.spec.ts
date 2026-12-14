@@ -40,6 +40,7 @@ vi.mock("@applemusic-like-lyrics/core", () => ({
         "addEventListener",
         "removeEventListener",
         "setCurrentTime",
+        "resetScroll",
         "update",
         "resume",
         "pause",
@@ -161,5 +162,58 @@ describe("AMLL timed background styling", () => {
     await flushPromises();
     expect(core.setCurrentTime).toHaveBeenLastCalledWith(1000, true);
     wrapper.unmount();
+  });
+
+  it("resets scroll after 3s of no scroll events for both wheel and touch interactions", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
+    try {
+      const wrapper = mount(AMLLLyrics, {
+        props: { lyricLines: lyrics(), lyricFormat: "lrc", initialTime: 1500, playing: true },
+      });
+      await flushPromises();
+      const vm = wrapper.vm as unknown as {
+        lyricPlayer: {
+          getElement: () => HTMLElement;
+          resetScroll: ReturnType<typeof vi.fn>;
+          setCurrentTime: ReturnType<typeof vi.fn>;
+        };
+      };
+      const core = vm.lyricPlayer;
+      const el = core.getElement();
+      const resetSpy = vi.spyOn(core, "resetScroll");
+      core.setCurrentTime.mockClear();
+
+      // Wheel scroll schedules reset for 3s; a follow-up scroll pushes the deadline out by 3s.
+      el.dispatchEvent(new Event("wheel"));
+      vi.advanceTimersByTime(2_000);
+      expect(resetSpy).not.toHaveBeenCalled();
+
+      el.dispatchEvent(new Event("wheel"));
+      vi.advanceTimersByTime(2_999);
+      expect(resetSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+      expect(core.setCurrentTime).toHaveBeenLastCalledWith(1500, true);
+
+      // Active touch drags pause the 3s countdown until all fingers lift.
+      resetSpy.mockClear();
+      el.dispatchEvent(new Event("touchstart"));
+      el.dispatchEvent(new Event("touchmove"));
+      vi.advanceTimersByTime(4_000);
+      expect(resetSpy).not.toHaveBeenCalled();
+
+      const touchEnd = new Event("touchend") as Event & { touches: unknown[] };
+      Object.defineProperty(touchEnd, "touches", { value: [] });
+      el.dispatchEvent(touchEnd);
+      vi.advanceTimersByTime(2_999);
+      expect(resetSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -89,11 +89,19 @@ const initialized = ref(false);
 const contentVisible = ref(false);
 // 父组件的冻结标志
 const isFrozen = ref(false);
+const SCROLL_IDLE_RESET_MS = 3000;
+
 // 冻结期间缓存的待应用歌词
 let pendingLyrics: FormattedLyricLine[] | null = null;
 let stopMarkdownObserver: (() => void) | undefined;
 let lastSyncedTime: number | null = null;
 let pendingOffsetSync = false;
+let scrollResetTimer: ReturnType<typeof setTimeout> | undefined;
+let scrollAbortController: AbortController | undefined;
+let scrollHoldUntil = 0;
+let allowResetScroll = false;
+let pendingScrollReset = false;
+let hasTouchMoved = false;
 // 页面隐藏状态的响应式跟踪
 const isPageHidden = ref(false);
 // 之前隐藏的标记，用于检测从隐藏恢复的时刻
@@ -137,6 +145,76 @@ const handleLineClick = (event: Event) => {
   if (lineData && typeof lineData.startTime === "number") {
     emit("seek", lineData.startTime);
     setCurrentTime(lineData.startTime, true);
+  }
+};
+
+/** Cancel any pending post-scroll auto-align timeout. */
+const clearScrollResetTimer = (): void => {
+  if (scrollResetTimer !== undefined) {
+    clearTimeout(scrollResetTimer);
+    scrollResetTimer = undefined;
+  }
+};
+
+/**
+ * Reset AMLL manual scroll state and align back to the active playback time.
+ * @param player - Target AMLL player instance.
+ */
+const resetScrollNow = (player = playerRef.value): void => {
+  clearScrollResetTimer();
+  scrollHoldUntil = 0;
+  pendingScrollReset = false;
+  if (!player || !initialized.value) return;
+  const targetTime = Math.max(
+    Math.round(getCurrentTime() + status.lyricOffsetMs),
+    lastSyncedTime ?? 0,
+  );
+  lastSyncedTime = targetTime;
+  allowResetScroll = true;
+  try {
+    player.resetScroll();
+    player.setCurrentTime(targetTime, true);
+  } finally {
+    allowResetScroll = false;
+  }
+};
+
+/** Hold user scroll and snap back to the playing line once 3s pass with no scroll events. */
+const scheduleScrollReset = (): void => {
+  clearScrollResetTimer();
+  scrollHoldUntil = performance.now() + SCROLL_IDLE_RESET_MS;
+  scrollResetTimer = setTimeout(() => {
+    scrollResetTimer = undefined;
+    if (!initialized.value || !playerRef.value) return;
+    if (isFrozen.value || isPageHidden.value) {
+      scrollHoldUntil = 0;
+      pendingScrollReset = true;
+      return;
+    }
+    resetScrollNow();
+  }, SCROLL_IDLE_RESET_MS);
+};
+
+/**
+ * Replace AMLL lyric lines and clear any active scroll-hold window.
+ * @param player - Target AMLL player instance.
+ * @param lines - Formatted lyric lines to display.
+ * @param currentTime - Playback time in milliseconds for initial alignment.
+ */
+const applyLyricLines = (
+  player: CoreLyricPlayer,
+  lines: FormattedLyricLine[],
+  currentTime: number,
+): void => {
+  clearScrollResetTimer();
+  scrollHoldUntil = 0;
+  pendingScrollReset = false;
+  lastSyncedTime = currentTime;
+  allowResetScroll = true;
+  try {
+    player.setLyricLines(lines, currentTime);
+  } finally {
+    allowResetScroll = false;
   }
 };
 
@@ -227,7 +305,8 @@ const handleVisibility = () => {
     isPreviousHidden.value = true;
   } else if (isPreviousHidden.value && !isFrozen.value && playerRef.value) {
     // 从隐藏恢复
-    setCurrentTime(getCurrentTime() + status.lyricOffsetMs, true);
+    if (pendingScrollReset) resetScrollNow();
+    else setCurrentTime(getCurrentTime() + status.lyricOffsetMs, true);
     isPreviousHidden.value = false;
   }
 };
@@ -237,10 +316,50 @@ onMounted(async () => {
   const player = new CoreLyricPlayer();
   playerRef.value = player;
 
+  // Keep user-scrolled position intact for the full 3s idle window against AMLL's 500ms auto-resume.
+  const nativeResetScroll = player.resetScroll.bind(player);
+  player.resetScroll = () => {
+    if (!allowResetScroll && performance.now() < scrollHoldUntil) return;
+    nativeResetScroll();
+  };
+
   const el = player.getElement();
   el.style.width = "100%";
   el.style.height = "100%";
   wrapperRef.value.appendChild(el);
+
+  scrollAbortController = new AbortController();
+  const scrollSignal = scrollAbortController.signal;
+  el.addEventListener("wheel", scheduleScrollReset, { passive: true, signal: scrollSignal });
+  el.addEventListener(
+    "touchstart",
+    () => {
+      clearScrollResetTimer();
+      hasTouchMoved = false;
+      if (performance.now() < scrollHoldUntil) {
+        scrollHoldUntil = Number.POSITIVE_INFINITY;
+      }
+    },
+    { passive: true, signal: scrollSignal },
+  );
+  el.addEventListener(
+    "touchmove",
+    () => {
+      clearScrollResetTimer();
+      hasTouchMoved = true;
+      scrollHoldUntil = Number.POSITIVE_INFINITY;
+    },
+    { passive: true, signal: scrollSignal },
+  );
+  const onTouchEnd = (event: TouchEvent) => {
+    if (event.touches.length > 0) return;
+    if (hasTouchMoved || scrollHoldUntil === Number.POSITIVE_INFINITY) {
+      hasTouchMoved = false;
+      scheduleScrollReset();
+    }
+  };
+  el.addEventListener("touchend", onTouchEnd, { passive: true, signal: scrollSignal });
+  el.addEventListener("touchcancel", onTouchEnd, { passive: true, signal: scrollSignal });
 
   const bottomEl = player.getBottomLineElement();
   if (bottomEl) {
@@ -273,9 +392,13 @@ onMounted(async () => {
   else player.pause();
   // 等待期间可能更新歌词，使用此时的最新数据避免再次重建视图
   pendingLyrics = null;
-  player.setLyricLines(processedLyrics.value, currentTime);
-  lastSyncedTime = currentTime;
-  player.setCurrentTime(currentTime, true);
+  applyLyricLines(player, processedLyrics.value, currentTime);
+  allowResetScroll = true;
+  try {
+    player.setCurrentTime(currentTime, true);
+  } finally {
+    allowResetScroll = false;
+  }
   player.update(0);
   processLyricLanguage(player);
   initialized.value = true;
@@ -285,6 +408,12 @@ onMounted(async () => {
 
 onUnmounted(() => {
   stopMarkdownObserver?.();
+  clearScrollResetTimer();
+  scrollAbortController?.abort();
+  scrollAbortController = undefined;
+  scrollHoldUntil = 0;
+  pendingScrollReset = false;
+  hasTouchMoved = false;
   document.removeEventListener("visibilitychange", handleVisibility);
   pauseRaf();
   initialized.value = false;
@@ -350,8 +479,7 @@ watch(processedLyrics, (newLyrics) => {
     pendingLyrics = newLyrics;
   } else {
     const currentTime = Math.round(getCurrentTime() + status.lyricOffsetMs);
-    playerRef.value.setLyricLines(newLyrics, currentTime);
-    lastSyncedTime = currentTime;
+    applyLyricLines(playerRef.value, newLyrics, currentTime);
     processLyricLanguage();
   }
 });
@@ -403,7 +531,19 @@ const setCurrentTime = (time: number, isSeek = false) => {
   const normalizedTime = Math.round(time);
   if (!isSeek && lastSyncedTime !== null && normalizedTime < lastSyncedTime) return;
   lastSyncedTime = normalizedTime;
-  playerRef.value.setCurrentTime(normalizedTime, isSeek);
+  if (isSeek) {
+    clearScrollResetTimer();
+    scrollHoldUntil = 0;
+    pendingScrollReset = false;
+    allowResetScroll = true;
+    try {
+      playerRef.value.setCurrentTime(normalizedTime, true);
+    } finally {
+      allowResetScroll = false;
+    }
+    return;
+  }
+  playerRef.value.setCurrentTime(normalizedTime, false);
 };
 
 // 隐藏界面或休眠时调用
@@ -419,10 +559,12 @@ const resume = () => {
   }
   const currentTime = Math.round(getCurrentTime() + status.lyricOffsetMs);
   if (pendingLyrics) {
-    playerRef.value?.setLyricLines(pendingLyrics, currentTime);
-    lastSyncedTime = currentTime;
+    if (playerRef.value) applyLyricLines(playerRef.value, pendingLyrics, currentTime);
     processLyricLanguage();
     pendingLyrics = null;
+    pendingOffsetSync = false;
+  } else if (pendingScrollReset) {
+    resetScrollNow();
     pendingOffsetSync = false;
   } else if (pendingOffsetSync) {
     pendingOffsetSync = false;
