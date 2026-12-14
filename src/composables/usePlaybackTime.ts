@@ -1,21 +1,21 @@
-import { getCurrentTime, getDuration, isPlaying } from "@/services/playback";
+import { getCurrentTime, getDuration, getSeekEpoch, isPlaying } from "@/services/playback";
 
 /**
- * 高频播放时间 composable
- *
- * 通过 RAF 循环读取非响应式时间源，不触发 Vue 响应式系统。
- * 支持显式 start/stop 控制，避免不需要时白跑 RAF。
- *
- * @param onTick 每帧回调，接收当前播放位置（毫秒，整数）和总时长（毫秒，整数）
- * @returns { start, stop } 手动控制 RAF 循环
+ * Poll non-reactive playback time on animation frames without triggering Vue reactivity.
+ * @param onTick - Frame callback receiving position (ms), duration (ms), play state, and jump flag.
+ * @returns Controls to manually start and stop the RAF loop.
  */
 export const usePlaybackTime = (
-  onTick: (currentMs: number, durationMs: number, playing: boolean) => void,
+  onTick: (currentMs: number, durationMs: number, playing: boolean, jumped: boolean) => void,
 ): { start: () => void; stop: () => void } => {
   let rafId: number | null = null;
+  let lastSeekEpoch = getSeekEpoch();
 
   const tick = (): void => {
-    onTick(Math.round(getCurrentTime()), Math.round(getDuration()), isPlaying());
+    const seekEpoch = getSeekEpoch();
+    const jumped = seekEpoch !== lastSeekEpoch;
+    lastSeekEpoch = seekEpoch;
+    onTick(Math.round(getCurrentTime()), Math.round(getDuration()), isPlaying(), jumped);
     rafId = requestAnimationFrame(tick);
   };
 

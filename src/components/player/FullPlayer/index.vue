@@ -55,12 +55,22 @@ const displayTrack = computed(() => media.track ?? status.currentTrack);
 const hasLyric = computed(() => media.parsedLyric.length > 0 || media.lyricLoading);
 const hasTrack = computed(() => !!displayTrack.value);
 
+/** Whether a playback seek epoch has not yet been flushed to the lyric view. */
+let pendingSeekJump = false;
+
 /** Push precise playback time in milliseconds. */
-const { start: startTick, stop: stopTick } = usePlaybackTime((currentMs) => {
-  if (!status.trackLoading && !media.lyricLoading) {
-    lyricRef.value?.setCurrentTime(currentMs + status.lyricOffsetMs, player.isSeeking());
-  }
-});
+const { start: startTick, stop: stopTick } = usePlaybackTime(
+  (currentMs, _durationMs, _playing, jumped) => {
+    if (jumped) pendingSeekJump = true;
+    if (!status.trackLoading && !media.lyricLoading && lyricRef.value) {
+      lyricRef.value.setCurrentTime(
+        currentMs + status.lyricOffsetMs,
+        pendingSeekJump || player.isSeeking(),
+      );
+      pendingSeekJump = false;
+    }
+  },
+);
 
 /** Defer spectrum initialization until lyric layout and cover transitions settle. */
 const scheduleVisualizers = (): void => {
@@ -254,7 +264,13 @@ const syncLyricActivity = (): void => {
     visible &&
     visibility.value === "visible"
   ) {
-    lyricRef.value?.setCurrentTime(getCurrentTime() + status.lyricOffsetMs);
+    lyricRef.value?.setCurrentTime(
+      getCurrentTime() + status.lyricOffsetMs,
+      pendingSeekJump || player.isSeeking(),
+    );
+    if (!status.trackLoading && !media.lyricLoading && lyricRef.value) {
+      pendingSeekJump = false;
+    }
     lyricRef.value?.resume();
     startTick();
   } else {

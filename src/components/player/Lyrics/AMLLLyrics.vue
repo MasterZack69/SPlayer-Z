@@ -92,6 +92,8 @@ const isFrozen = ref(false);
 // 冻结期间缓存的待应用歌词
 let pendingLyrics: FormattedLyricLine[] | null = null;
 let stopMarkdownObserver: (() => void) | undefined;
+let lastSyncedTime: number | null = null;
+let pendingOffsetSync = false;
 // 页面隐藏状态的响应式跟踪
 const isPageHidden = ref(false);
 // 之前隐藏的标记，用于检测从隐藏恢复的时刻
@@ -134,7 +136,7 @@ const handleLineClick = (event: Event) => {
   const lineData = amllEvent.line?.getLine();
   if (lineData && typeof lineData.startTime === "number") {
     emit("seek", lineData.startTime);
-    playerRef.value?.setCurrentTime(lineData.startTime, true);
+    setCurrentTime(lineData.startTime, true);
   }
 };
 
@@ -225,8 +227,7 @@ const handleVisibility = () => {
     isPreviousHidden.value = true;
   } else if (isPreviousHidden.value && !isFrozen.value && playerRef.value) {
     // 从隐藏恢复
-    const currentTime = getCurrentTime() + status.lyricOffsetMs;
-    playerRef.value.setCurrentTime(currentTime, true);
+    setCurrentTime(getCurrentTime() + status.lyricOffsetMs, true);
     isPreviousHidden.value = false;
   }
 };
@@ -257,6 +258,8 @@ onMounted(async () => {
     resetLineTimestamps: settings.lyric.amllResetLineTimestamps,
   });
   syncPlayerOptions(player);
+  // Rely on explicit seek flags so clock convergence jitter or speed > 1.5x does not reset scroll.
+  player.setEnableAutoSeekDetection(false);
   document.addEventListener("visibilitychange", handleVisibility);
 
   await nextTick();
@@ -271,6 +274,7 @@ onMounted(async () => {
   // 等待期间可能更新歌词，使用此时的最新数据避免再次重建视图
   pendingLyrics = null;
   player.setLyricLines(processedLyrics.value, currentTime);
+  lastSyncedTime = currentTime;
   player.setCurrentTime(currentTime, true);
   player.update(0);
   processLyricLanguage(player);
@@ -285,6 +289,8 @@ onUnmounted(() => {
   pauseRaf();
   initialized.value = false;
   contentVisible.value = false;
+  lastSyncedTime = null;
+  pendingOffsetSync = false;
   if (playerRef.value) {
     playerRef.value.removeEventListener("line-click", handleLineClick);
     playerRef.value.dispose();
@@ -343,11 +349,24 @@ watch(processedLyrics, (newLyrics) => {
   if (!initialized.value || isFrozen.value) {
     pendingLyrics = newLyrics;
   } else {
-    const currentTime = getCurrentTime() + status.lyricOffsetMs;
+    const currentTime = Math.round(getCurrentTime() + status.lyricOffsetMs);
     playerRef.value.setLyricLines(newLyrics, currentTime);
+    lastSyncedTime = currentTime;
     processLyricLanguage();
   }
 });
+
+// Explicit offset adjustments may step playback backward and must re-anchor AMLL immediately.
+watch(
+  () => status.lyricOffsetMs,
+  () => {
+    if (!initialized.value || isFrozen.value) {
+      pendingOffsetSync = true;
+      return;
+    }
+    setCurrentTime(getCurrentTime() + status.lyricOffsetMs, true);
+  },
+);
 
 // A source-format change must also remove styling from reused lyric elements.
 watch(
@@ -374,9 +393,17 @@ watch(
   { deep: true },
 );
 
-// 主播放器事件驱动的时间同步接口
-const setCurrentTime = (time: number, isSeek?: boolean) => {
-  playerRef.value?.setCurrentTime(time, isSeek);
+/**
+ * Push playback time to AMLL while filtering non-seek backward jitter so manual scroll is kept.
+ * @param time - Target playback time in milliseconds.
+ * @param isSeek - Whether this update represents an explicit timeline jump.
+ */
+const setCurrentTime = (time: number, isSeek = false) => {
+  if (!Number.isFinite(time) || !playerRef.value) return;
+  const normalizedTime = Math.round(time);
+  if (!isSeek && lastSyncedTime !== null && normalizedTime < lastSyncedTime) return;
+  lastSyncedTime = normalizedTime;
+  playerRef.value.setCurrentTime(normalizedTime, isSeek);
 };
 
 // 隐藏界面或休眠时调用
@@ -390,11 +417,16 @@ const resume = () => {
     isFrozen.value = false;
     return;
   }
+  const currentTime = Math.round(getCurrentTime() + status.lyricOffsetMs);
   if (pendingLyrics) {
-    const currentTime = getCurrentTime() + status.lyricOffsetMs;
     playerRef.value?.setLyricLines(pendingLyrics, currentTime);
+    lastSyncedTime = currentTime;
     processLyricLanguage();
     pendingLyrics = null;
+    pendingOffsetSync = false;
+  } else if (pendingOffsetSync) {
+    pendingOffsetSync = false;
+    setCurrentTime(currentTime, true);
   }
   isFrozen.value = false;
 };

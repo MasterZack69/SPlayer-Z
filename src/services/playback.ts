@@ -23,6 +23,9 @@ let playing = false;
 /** 是否正在 seek（暂停插值，固定在 seek 目标位置） */
 let seeking = false;
 
+/** Monotonic counter incremented on explicit seeks and forced timeline resets. */
+let seekEpoch = 0;
+
 /**
  * 播放态切换后，下一帧权威位置强制重锚
  */
@@ -60,6 +63,12 @@ export const getDuration = (): number => totalDurationMs;
 export const isPlaying = (): boolean => playing;
 
 /**
+ * Return the current monotonic jump epoch for distinguishing explicit seeks from jitter.
+ * @returns Current seek/reset generation number.
+ */
+export const getSeekEpoch = (): number => seekEpoch;
+
+/**
  * 同步主进程推送的位置
  * @param ms 主进程推送的位置（毫秒）
  * @param options.force 强制采用 ms（如 load 重置、seek 跳转）
@@ -74,6 +83,7 @@ export const setCurrentTime = (ms: number, options: { force?: boolean } = {}): n
       return currentTimeMs;
     }
   }
+  if (options.force) seekEpoch++;
   resyncPending = false;
   currentTimeMs = ms;
   lastSyncAt = performance.now();
@@ -82,6 +92,7 @@ export const setCurrentTime = (ms: number, options: { force?: boolean } = {}): n
 
 /** 进入 seek 状态，冻结插值 */
 export const setSeeking = (value: boolean): void => {
+  if (value) seekEpoch++;
   seeking = value;
   if (!value) lastSyncAt = performance.now();
 };
@@ -130,6 +141,7 @@ export const getFftFrame = (): readonly [number[], number[]] => fftFrame;
 
 /** 重置位置/时长/播放标志 */
 export const reset = (): void => {
+  seekEpoch++;
   currentTimeMs = 0;
   totalDurationMs = 0;
   lastSyncAt = 0;

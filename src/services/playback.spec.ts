@@ -67,4 +67,27 @@ describe("playback", () => {
     expect(playback.getCurrentTime()).toBe(1_600);
     expect(playback.isPlaying()).toBe(false);
   });
+
+  it("仅在显式强制锚定、seek 或重置时推进跳转代数", () => {
+    const initialEpoch = playback.getSeekEpoch();
+    playback.setDuration(10_000);
+    playback.setCurrentTime(1_000, { force: true });
+    const afterForce = playback.getSeekEpoch();
+    expect(afterForce).toBeGreaterThan(initialEpoch);
+
+    playback.setPlaying(true);
+    playback.setCurrentTime(1_050);
+    now = 200;
+    playback.setCurrentTime(1_200);
+    expect(playback.getSeekEpoch()).toBe(afterForce);
+
+    playback.setSeeking(true);
+    expect(playback.getSeekEpoch()).toBeGreaterThan(afterForce);
+    const afterSeek = playback.getSeekEpoch();
+    playback.setSeeking(false);
+    expect(playback.getSeekEpoch()).toBe(afterSeek);
+
+    playback.reset();
+    expect(playback.getSeekEpoch()).toBeGreaterThan(afterSeek);
+  });
 });

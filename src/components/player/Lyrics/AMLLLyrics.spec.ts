@@ -1,6 +1,8 @@
 import { mount, flushPromises } from "@vue/test-utils";
+import { reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LyricLine } from "@shared/types/lyrics";
+import { useStatusStore } from "@/stores/status";
 import { parsePlaybackLyric } from "@/utils/lyric/parse";
 import AMLLLyrics from "./AMLLLyrics.vue";
 
@@ -10,7 +12,8 @@ vi.mock("@/stores/settings", () => ({
 vi.mock("@/stores/media", () => ({
   useMediaStore: () => ({ lyricAuthors: [], lyricSongwriters: [] }),
 }));
-vi.mock("@/stores/status", () => ({ useStatusStore: () => ({ lyricOffsetMs: 0 }) }));
+const mockStatus = reactive({ lyricOffsetMs: 0 });
+vi.mock("@/stores/status", () => ({ useStatusStore: () => mockStatus }));
 vi.mock("@/services/playback", () => ({ getCurrentTime: () => 1500 }));
 vi.mock("./LyricCredit.vue", () => ({ default: { template: "<span />" } }));
 vi.mock("@vueuse/core", () => ({ useRafFn: () => ({ resume: vi.fn(), pause: vi.fn() }) }));
@@ -33,6 +36,7 @@ vi.mock("@applemusic-like-lyrics/core", () => ({
         "setLinePosYSpringParams",
         "setLineScaleSpringParams",
         "setOptimizeOptions",
+        "setEnableAutoSeekDetection",
         "addEventListener",
         "removeEventListener",
         "setCurrentTime",
@@ -78,6 +82,7 @@ const lyrics = () =>
   ).lines;
 
 beforeEach(() => {
+  useStatusStore().lyricOffsetMs = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     queueMicrotask(() => callback(0));
     return 1;
@@ -118,6 +123,43 @@ describe("AMLL timed background styling", () => {
     );
     await wrapper.setProps({ lyricLines: plain });
     expect(wrapper.find(".lp-word-timed-background").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("suppresses non-seek backward jitter while still honoring explicit seeks and lyric offsets", async () => {
+    const wrapper = mount(AMLLLyrics, {
+      props: { lyricLines: lyrics(), lyricFormat: "lrc", initialTime: 1500, playing: true },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      setCurrentTime: (time: number, isSeek?: boolean) => void;
+      lyricPlayer: {
+        setEnableAutoSeekDetection: ReturnType<typeof vi.fn>;
+        setCurrentTime: ReturnType<typeof vi.fn>;
+      };
+    };
+    const core = vm.lyricPlayer;
+    expect(core.setEnableAutoSeekDetection).toHaveBeenCalledWith(false);
+    core.setCurrentTime.mockClear();
+
+    vm.setCurrentTime(1600.4);
+    expect(core.setCurrentTime).toHaveBeenLastCalledWith(1600, false);
+
+    vm.setCurrentTime(1585);
+    expect(core.setCurrentTime).toHaveBeenCalledTimes(1);
+
+    vm.setCurrentTime(1610);
+    expect(core.setCurrentTime).toHaveBeenLastCalledWith(1610, false);
+
+    vm.setCurrentTime(900, true);
+    expect(core.setCurrentTime).toHaveBeenLastCalledWith(900, true);
+
+    vm.setCurrentTime(950);
+    expect(core.setCurrentTime).toHaveBeenLastCalledWith(950, false);
+
+    useStatusStore().lyricOffsetMs = -500;
+    await flushPromises();
+    expect(core.setCurrentTime).toHaveBeenLastCalledWith(1000, true);
     wrapper.unmount();
   });
 });

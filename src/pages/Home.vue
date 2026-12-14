@@ -119,18 +119,20 @@ const trackNo = (index: number): string => String(index + 1).padStart(2, "0");
           <!-- 队列预览 -->
           <ul
             v-if="heroPreview.length > 0"
-            class="hidden w-80 shrink-0 flex-col border-l border-on-surface/8 pl-4 xl:flex"
+            class="hidden w-[25rem] shrink-0 flex-col border-l border-on-surface/8 pl-4 xl:flex 2xl:w-[29rem]"
           >
             <li
               v-for="(track, index) in heroPreview"
               :key="`${track.source}:${track.id}`"
-              class="flex flex-1 items-center gap-2.5"
+              class="flex flex-1 items-center gap-2"
             >
-              <span class="w-5 shrink-0 text-xs tabular-nums text-on-surface-variant/35">
+              <span class="w-4 shrink-0 text-xs tabular-nums text-on-surface-variant/35">
                 {{ trackNo(index) }}
               </span>
-              <span class="flex-1 truncate text-sm text-on-surface">{{ track.title }}</span>
-              <span class="max-w-24 shrink-0 truncate text-xs text-on-surface-variant/45">
+              <span class="min-w-0 flex-1 truncate text-sm text-on-surface">{{ track.title }}</span>
+              <span
+                class="max-w-44 shrink-0 truncate text-xs text-on-surface-variant/45 2xl:max-w-52"
+              >
                 {{ artistName(track) }}
               </span>
             </li>
