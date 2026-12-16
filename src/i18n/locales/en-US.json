@@ -1506,8 +1506,8 @@
       "hiRes": "Hi-Res",
       "rolloff": "Gradual roll-off",
       "bandLimited": "Band-limited",
-      "possibleLossySource": "Possible lossy source",
-      "lossySource": "Likely lossy source",
+      "possibleLossySource": "Maybe Lossy Source",
+      "lossySource": "Lossy Transcode",
       "upsampled": "Likely upsampled"
     },
     "verdictDetails": {

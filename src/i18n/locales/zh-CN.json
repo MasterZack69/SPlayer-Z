@@ -1505,8 +1505,8 @@
       "hiRes": "高解析度",
       "rolloff": "渐进衰减",
       "bandLimited": "频带受限",
-      "possibleLossySource": "可能来自有损音源",
-      "lossySource": "很可能来自有损音源",
+      "possibleLossySource": "可能为有损音源",
+      "lossySource": "有损转码",
       "upsampled": "很可能经过升采样"
     },
     "verdictDetails": {
