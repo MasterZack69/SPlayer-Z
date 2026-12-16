@@ -48,11 +48,15 @@ function label(track: Track) {
 </script>
 <template>
   <section class="h-full flex flex-col">
-    <header class="px-5 pt-5 pb-3">
-      <h1 class="text-2xl font-bold mb-4">{{ t("analysis.libraryTitle") }}</h1>
+    <header class="shrink-0 px-5 pb-2">
+      <h1 class="mt-2 mb-4 text-3xl font-bold text-on-surface text-balance">
+        {{ t("analysis.libraryTitle") }}
+      </h1>
       <div class="flex flex-wrap gap-2 items-center">
         <SButton
           type="primary"
+          variant="secondary"
+          round
           :loading="processing"
           :disabled="processing || !rows.length"
           @click="analyzeLibrary(library.tracks)"
@@ -62,6 +66,8 @@ function label(track: Track) {
         <SButton
           v-for="v in categories"
           :key="v"
+          round
+          :variant="selected.has(v) ? 'filled' : 'secondary'"
           :type="selected.has(v) ? 'primary' : 'default'"
           :aria-pressed="selected.has(v)"
           @click="toggle(v)"
