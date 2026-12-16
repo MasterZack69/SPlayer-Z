@@ -2,7 +2,12 @@
 import SongList from "@/components/list/SongList.vue";
 import { useLibraryStore } from "@/stores/library";
 import { analysisTrack } from "@/services/analysisSelection";
-import { analysisFailures, analyzeLibrary, processing, verdicts } from "@/services/libraryAnalysis";
+import {
+  analysisFailures,
+  analysisProgress,
+  analyzeLibrary,
+  verdicts,
+} from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
 
@@ -15,6 +20,11 @@ onMounted(() => {
 const selected = reactive(new Set<string>());
 const categories = computed(() => Object.keys(tm("analysis.verdicts")));
 const rows = computed(() => library.tracks.map((track) => ({ track, key: analysisKey(track) })));
+const analysisPercent = computed(() => {
+  if (!analysisProgress.value) return 0;
+  const { completed, total } = analysisProgress.value;
+  return Math.round((completed / total) * 100);
+});
 const counts = computed(() => {
   const totals = new Map<string, number>();
   for (const { key } of rows.value) {
@@ -57,11 +67,15 @@ function label(track: Track) {
           type="primary"
           variant="secondary"
           round
-          :loading="processing"
-          :disabled="processing || !rows.length"
+          :loading="analysisProgress !== null"
+          :disabled="!rows.length"
           @click="analyzeLibrary(library.tracks)"
         >
-          {{ t("analysis.analyzeAll") }}
+          <template v-if="analysisProgress">
+            <span class="tabular-nums">{{ t("analysis.progress", analysisProgress) }}</span>
+            <span class="tabular-nums">{{ analysisPercent }}%</span>
+          </template>
+          <template v-else>{{ t("analysis.analyzeAll") }}</template>
         </SButton>
         <SButton
           v-for="v in categories"

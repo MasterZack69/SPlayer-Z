@@ -3,7 +3,7 @@ import { analysisKey } from "@shared/types/analysis";
 
 export const verdicts = shallowReactive(new Map<string, string>());
 export const analysisFailures = shallowReactive(new Set<string>());
-export const processing = ref(false);
+export const analysisProgress = ref<{ completed: number; total: number } | null>(null);
 
 export function rememberVerdict(track: Track, verdict: string) {
   const key = analysisKey(track);
@@ -11,20 +11,27 @@ export function rememberVerdict(track: Track, verdict: string) {
   verdicts.set(key, verdict);
 }
 
+/**
+ * Analyze tracks without a verdict and report progress across the library snapshot.
+ * @param tracks - Library tracks to process in this run.
+ */
 export async function analyzeLibrary(tracks: Track[]) {
-  if (processing.value) return;
-  processing.value = true;
+  if (analysisProgress.value || !tracks.length) return;
+  const snapshot = [...tracks];
+  analysisProgress.value = { completed: 0, total: snapshot.length };
   try {
-    for (const track of [...tracks]) {
+    for (const track of snapshot) {
       const key = analysisKey(track);
-      if (verdicts.has(key)) continue;
       try {
-        rememberVerdict(track, await window.api.analysis.verdict(toRaw(track)));
+        if (!verdicts.has(key)) {
+          rememberVerdict(track, await window.api.analysis.verdict(toRaw(track)));
+        }
       } catch {
         analysisFailures.add(key);
       }
+      analysisProgress.value.completed += 1;
     }
   } finally {
-    processing.value = false;
+    analysisProgress.value = null;
   }
 }

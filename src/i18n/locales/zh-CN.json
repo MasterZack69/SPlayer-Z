@@ -1479,6 +1479,7 @@
   },
   "analysis": {
     "analyzeAll": "分析全部",
+    "progress": "正在分析 {completed}/{total}",
     "libraryTitle": "音频分析",
     "title": "音频分析",
     "eyebrow": "音轨分析",

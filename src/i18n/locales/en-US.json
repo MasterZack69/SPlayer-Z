@@ -1479,6 +1479,7 @@
   },
   "analysis": {
     "analyzeAll": "Analyze All",
+    "progress": "Analyzing {completed}/{total}",
     "libraryTitle": "Audio Analysis",
     "title": "Audio analysis",
     "eyebrow": "Track analysis",
