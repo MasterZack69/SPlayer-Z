@@ -140,6 +140,7 @@ pub(crate) fn analyze(
             .format::<f32>(),
     )?;
     let fft = FftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
+    let mut fft_scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
     let window: Vec<f32> = (0..FFT_SIZE)
         .map(|index| 0.5 - 0.5 * (std::f32::consts::TAU * index as f32 / FFT_SIZE as f32).cos())
         .collect();
@@ -147,7 +148,7 @@ pub(crate) fn analyze(
     let mut auth_frame = vec![Complex::new(0.0, 0.0); FFT_SIZE];
     let mut auth_power = vec![0.0_f64; FFT_SIZE / 2];
     let mut samples = Vec::<f32>::with_capacity(FFT_SIZE * 2 * channels);
-    let mut spectrogram = vec![0_u8; COLUMNS * BINS];
+    let mut spectrogram_peaks = vec![0.0_f32; COLUMNS * BINS];
     let mut band_sum = vec![0.0_f64; BINS];
     let mut evidence = SpectrumEvidence::new(FFT_SIZE / 2);
     let mut band_count = 0_u64;
@@ -234,7 +235,7 @@ pub(crate) fn analyze(
                     / channels as f32;
                 *target = Complex::new(mixed * window[index], 0.0);
             }
-            fft.process(&mut frame);
+            fft.process_with_scratch(&mut frame, &mut fft_scratch);
             let window_index = window_start / HOP_SIZE as u64;
             if window_index % auth_stride == 0 && window_index / auth_stride < 1200 {
                 auth_power.fill(0.0);
@@ -243,7 +244,7 @@ pub(crate) fn analyze(
                         *target =
                             Complex::new(samples[index * channels + channel] * window[index], 0.0);
                     }
-                    fft.process(&mut auth_frame);
+                    fft.process_with_scratch(&mut auth_frame, &mut fft_scratch);
                     for (bin, value) in auth_frame.iter().take(FFT_SIZE / 2).enumerate() {
                         let amplitude = f64::from(value.norm()) * 4.0 / FFT_SIZE as f64;
                         auth_power[bin] += amplitude * amplitude / channels as f64;
@@ -265,13 +266,12 @@ pub(crate) fn analyze(
             } else {
                 ((window_start / HOP_SIZE as u64) as usize).min(COLUMNS - 1)
             };
-            for bin in 1..FFT_SIZE / 2 {
-                let mapped = (bin * BINS / (FFT_SIZE / 2)).min(BINS - 1);
-                let amplitude = f64::from(frame[bin].norm()) * 4.0 / FFT_SIZE as f64;
-                let level = db(amplitude).clamp(-110.0, 0.0);
-                let quantized = ((level + 110.0) * 255.0 / 110.0).round() as u8;
-                let cell = &mut spectrogram[column * BINS + mapped];
-                *cell = (*cell).max(quantized);
+            let column_peaks = &mut spectrogram_peaks[column * BINS..(column + 1) * BINS];
+            for (bin, value) in frame.iter().enumerate().take(FFT_SIZE / 2).skip(1) {
+                let mapped = bin * BINS / (FFT_SIZE / 2);
+                let magnitude = value.norm();
+                column_peaks[mapped] = column_peaks[mapped].max(magnitude);
+                let amplitude = f64::from(magnitude) * 4.0 / FFT_SIZE as f64;
                 band_sum[mapped] += amplitude * amplitude;
             }
             band_count += 1;
@@ -305,6 +305,15 @@ pub(crate) fn analyze(
     } else {
         None
     };
+    // Quantization is monotonic, so each cell can be converted after finding its peak.
+    let spectrogram = spectrogram_peaks
+        .into_iter()
+        .map(|magnitude| {
+            let amplitude = f64::from(magnitude) * 4.0 / FFT_SIZE as f64;
+            let level = db(amplitude).clamp(-110.0, 0.0);
+            ((level + 110.0) * 255.0 / 110.0).round() as u8
+        })
+        .collect();
     Ok(AudioAnalysis {
         sample_rate: rate,
         channels: info.channels as u32,
