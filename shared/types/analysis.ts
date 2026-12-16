@@ -25,8 +25,19 @@ export interface AudioAnalysis {
   spectrogram: Uint8Array;
 }
 
+export function analysisKey(track: Track): string {
+  return JSON.stringify([
+    track.source,
+    track.serverId,
+    track.serverRevision,
+    track.cueAudioPath ?? track.path ?? track.originalId ?? track.id,
+    track.cueStartMs,
+    track.cueEndMs,
+  ]);
+}
+
 /** Renderer access to independent track analysis. */
 export interface AnalysisApi {
   analyze: (track: Track) => Promise<AudioAnalysis>;
-  cancel: () => Promise<void>;
+  verdict: (track: Track) => Promise<string>;
 }

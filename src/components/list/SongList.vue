@@ -39,6 +39,7 @@ const props = withDefaults(
   defineProps<{
     /** 歌曲列表数据 */
     items: Track[];
+    analysisLayout?: boolean;
     /** 搜索关键词 */
     searchQuery?: string;
     /** 显示序号 */
@@ -97,6 +98,7 @@ const settings = useSettingsStore();
 const fav = useFavorite();
 
 const visibleColumns = computed(() => {
+  if (props.analysisLayout) return ["index", "title"] as SongListColumn[];
   const available: Record<SongListColumn, boolean> = {
     index: props.showIndex,
     title: true,
@@ -127,9 +129,9 @@ const cellStyle = (column: SongListColumn) => ({
 });
 
 const columnStyle = computed(() => ({
-  "--song-list-columns": visibleColumns.value
-    .map((column) => SONG_LIST_COLUMN_WIDTHS[column])
-    .join(" "),
+  "--song-list-columns": props.analysisLayout
+    ? "2rem minmax(0, 1fr) minmax(8rem, 30%)"
+    : visibleColumns.value.map((column) => SONG_LIST_COLUMN_WIDTHS[column]).join(" "),
 }));
 const minimumWidth = computed(() => {
   const widths: Record<SongListColumn, number> = {
@@ -406,7 +408,9 @@ const batch = useMultiSelect(sortedItems, {
 const { deleteConfirmOpen, deleteDialogTitle, deleteDialogContent } = batch;
 
 /** Whether compact song rows are enabled */
-const isCompactList = computed(() => settings.appearance.songListStyle === "compact");
+const isCompactList = computed(
+  () => props.analysisLayout || settings.appearance.songListStyle === "compact",
+);
 
 /** Base height shared by both row layouts. */
 const rowHeight = computed(() => (isCompactList.value ? 56 : 88));
@@ -568,6 +572,7 @@ const onTrackDblClick = (item: Track, index: number): void => {
 
 const emit = defineEmits<{
   scroll: [event: Event];
+  analysisSelect: [track: Track];
   reachBottom: [];
   change: [removedIds: string[]];
 }>();
@@ -733,6 +738,9 @@ defineExpose({
                   >
                     <span>#</span>
                   </div>
+                  <span v-if="analysisLayout" style="grid-column: 3; grid-row: 1">
+                    {{ t("analysis.verdict") }}
+                  </span>
                   <div
                     v-if="isColumnVisible('title')"
                     class="flex-1 min-w-0"
@@ -913,7 +921,20 @@ defineExpose({
               </div>
 
               <div :class="isCompactList ? 'px-3' : 'px-3 pb-3'">
+                <button
+                  v-if="analysisLayout"
+                  type="button"
+                  class="song-list-columns w-full text-left rounded-lg hover:bg-on-surface/5"
+                  :class="trackRowClass(item)"
+                  :style="columnStyle"
+                  @click="emit('analysisSelect', item)"
+                >
+                  <span class="text-center tabular-nums">{{ index + 1 }}</span>
+                  <span class="truncate">{{ item.title }}</span>
+                  <span class="text-sm"><slot name="verdict" :track="item" /></span>
+                </button>
                 <div
+                  v-else
                   data-song-item
                   :style="columnStyle"
                   class="song-list-columns"

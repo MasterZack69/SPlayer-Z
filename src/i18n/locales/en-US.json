@@ -176,6 +176,7 @@
     "reset": "Reset to default"
   },
   "nav": {
+    "analysis": "Analysis",
     "home": "Home",
     "library": "Songs",
     "liked": "Liked Songs",
@@ -1477,6 +1478,8 @@
     }
   },
   "analysis": {
+    "analyzeAll": "Analyze All",
+    "libraryTitle": "Audio Analysis",
     "title": "Audio analysis",
     "eyebrow": "Track analysis",
     "description": "Measured levels and frequency content.",

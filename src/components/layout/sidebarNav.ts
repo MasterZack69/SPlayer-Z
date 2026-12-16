@@ -1,4 +1,5 @@
 import type { Component } from "vue";
+import IconAudioLines from "~icons/lucide/audio-lines";
 import IconLucideHome from "~icons/lucide/home";
 import IconLucideMusic from "~icons/lucide/music";
 import IconLucideUser from "~icons/lucide/user";
@@ -34,6 +35,7 @@ const SIDEBAR_NAV_ENTRIES: SidebarNavEntry[] = [
     icon: IconMaterialSymbolsFavoriteOutline,
     hideable: true,
   },
+  { key: "/analysis", labelKey: "nav.analysis", icon: IconAudioLines, hideable: true },
   { key: "/streaming", labelKey: "nav.streaming", icon: IconLucideLibrary, hideable: true },
 ];
 

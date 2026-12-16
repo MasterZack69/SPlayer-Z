@@ -119,7 +119,7 @@ export const DEFAULT_SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
   {
     name: "",
     showName: false,
-    keys: ["/liked", "/streaming"],
+    keys: ["/liked", "/analysis", "/streaming"],
   },
 ];
 

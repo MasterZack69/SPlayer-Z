@@ -39,7 +39,7 @@ const getInstallType = (): "appimage" | "package" =>
 const api = {
   analysis: {
     analyze: (track: Track) => ipcRenderer.invoke("analysis:analyze", track),
-    cancel: (): Promise<void> => ipcRenderer.invoke("analysis:cancel"),
+    verdict: (track: Track) => ipcRenderer.invoke("analysis:verdict", track),
   },
   config: {
     get: (keyPath: string) => ipcRenderer.invoke("config:get", keyPath),

@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import SongList from "@/components/list/SongList.vue";
+import { useLibraryStore } from "@/stores/library";
+import { analysisTrack } from "@/services/analysisSelection";
+import { analysisFailures, analyzeLibrary, processing, verdicts } from "@/services/libraryAnalysis";
+import { analysisKey } from "@shared/types/analysis";
+import type { Track } from "@shared/types/player";
+
+const { t, tm } = useI18n();
+const library = useLibraryStore();
+const router = useRouter();
+onMounted(() => {
+  if (!library.initialized) void library.load();
+});
+const selected = reactive(new Set<string>());
+const categories = computed(() => Object.keys(tm("analysis.verdicts")));
+const rows = computed(() => library.tracks.map((track) => ({ track, key: analysisKey(track) })));
+const counts = computed(() => {
+  const totals = new Map<string, number>();
+  for (const { key } of rows.value) {
+    const verdict = verdicts.get(key);
+    if (verdict) totals.set(verdict, (totals.get(verdict) ?? 0) + 1);
+  }
+  return totals;
+});
+const visible = computed(() =>
+  selected.size
+    ? rows.value.filter(({ key }) => selected.has(verdicts.get(key) ?? "")).map((row) => row.track)
+    : library.tracks,
+);
+function toggle(verdict: string) {
+  if (selected.has(verdict)) selected.delete(verdict);
+  else selected.add(verdict);
+}
+function open(track: Track) {
+  analysisTrack.value = track;
+  void router.push({ name: "analyze" });
+}
+function label(track: Track) {
+  const key = analysisKey(track);
+  const verdict = verdicts.get(key);
+  return verdict
+    ? t("analysis.verdicts." + verdict)
+    : analysisFailures.has(key)
+      ? t("analysis.failed")
+      : "—";
+}
+</script>
+<template>
+  <section class="h-full flex flex-col">
+    <header class="px-5 pt-5 pb-3">
+      <h1 class="text-2xl font-bold mb-4">{{ t("analysis.libraryTitle") }}</h1>
+      <div class="flex flex-wrap gap-2 items-center">
+        <SButton
+          type="primary"
+          :loading="processing"
+          :disabled="processing || !rows.length"
+          @click="analyzeLibrary(library.tracks)"
+        >
+          {{ t("analysis.analyzeAll") }}
+        </SButton>
+        <SButton
+          v-for="v in categories"
+          :key="v"
+          :type="selected.has(v) ? 'primary' : 'default'"
+          :aria-pressed="selected.has(v)"
+          @click="toggle(v)"
+        >
+          {{ t("analysis.verdicts." + v) }}: ({{ counts.get(v) ?? 0 }})
+          <IconLucideX v-if="selected.has(v)" class="size-3" aria-hidden="true" />
+        </SButton>
+      </div>
+    </header>
+    <div class="min-h-0 flex-1">
+      <SongList :items="visible" analysis-layout @analysis-select="open">
+        <template #verdict="{ track }">{{ label(track) }}</template>
+      </SongList>
+    </div>
+  </section>
+</template>

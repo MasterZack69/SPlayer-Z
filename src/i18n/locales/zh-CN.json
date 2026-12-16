@@ -176,6 +176,7 @@
     "reset": "恢复默认"
   },
   "nav": {
+    "analysis": "分析",
     "home": "首页",
     "library": "歌曲",
     "liked": "我喜欢的音乐",
@@ -1477,6 +1478,8 @@
     }
   },
   "analysis": {
+    "analyzeAll": "分析全部",
+    "libraryTitle": "音频分析",
     "title": "音频分析",
     "eyebrow": "音轨分析",
     "verdict": "频谱判断",

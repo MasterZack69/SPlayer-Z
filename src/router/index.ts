@@ -85,6 +85,11 @@ const router = createRouter({
           component: () => import("@/pages/Search.vue"),
         },
         {
+          path: "analysis",
+          name: "analysis",
+          component: () => import("@/pages/Analysis.vue"),
+        },
+        {
           path: "analyze",
           name: "analyze",
           component: () => import("@/pages/Analyze.vue"),

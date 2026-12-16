@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AudioAnalysis } from "@shared/types/analysis";
+import { rememberVerdict } from "@/services/libraryAnalysis";
 import { analysisTrack } from "@/services/analysisSelection";
 
 defineOptions({ name: "AnalyzePage" });
@@ -188,6 +189,7 @@ watch(
     loading.value = true;
     try {
       const measured = await window.api.analysis.analyze(toRaw(selected));
+      rememberVerdict(selected, measured.verdict);
       if (current !== requestId) return;
       result.value = measured;
       buildHeatmap(measured);
@@ -210,7 +212,6 @@ onBeforeUnmount(() => {
   requestId++;
   resizeObserver?.disconnect();
   heatmap = null;
-  void window.api.analysis.cancel();
 });
 </script>
 
