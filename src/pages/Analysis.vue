@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SongList from "@/components/list/SongList.vue";
 import { useLibraryStore } from "@/stores/library";
-import { analysisTrack } from "@/services/analysisSelection";
+import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import {
   analysisFailures,
   analysisProgress,
@@ -17,7 +17,6 @@ const router = useRouter();
 onMounted(() => {
   if (!library.initialized) void library.load();
 });
-const selected = reactive(new Set<string>());
 const categories = computed(() => Object.keys(tm("analysis.verdicts")));
 const rows = computed(() => library.tracks.map((track) => ({ track, key: analysisKey(track) })));
 const analysisPercent = computed(() => {
@@ -34,13 +33,19 @@ const counts = computed(() => {
   return totals;
 });
 const visible = computed(() =>
-  selected.size
-    ? rows.value.filter(({ key }) => selected.has(verdicts.get(key) ?? "")).map((row) => row.track)
+  selectedVerdicts.size
+    ? rows.value
+        .filter(({ key }) => selectedVerdicts.has(verdicts.get(key) ?? ""))
+        .map((row) => row.track)
     : library.tracks,
 );
+/**
+ * Toggle a verdict filter for the analysis list.
+ * @param verdict - Verdict category to select or clear.
+ */
 function toggle(verdict: string) {
-  if (selected.has(verdict)) selected.delete(verdict);
-  else selected.add(verdict);
+  if (selectedVerdicts.has(verdict)) selectedVerdicts.delete(verdict);
+  else selectedVerdicts.add(verdict);
 }
 function open(track: Track) {
   analysisTrack.value = track;
@@ -89,13 +94,13 @@ function label(track: Track) {
           v-for="v in categories"
           :key="v"
           round
-          :variant="selected.has(v) ? 'filled' : 'secondary'"
-          :type="selected.has(v) ? 'primary' : 'default'"
-          :aria-pressed="selected.has(v)"
+          :variant="selectedVerdicts.has(v) ? 'filled' : 'secondary'"
+          :type="selectedVerdicts.has(v) ? 'primary' : 'default'"
+          :aria-pressed="selectedVerdicts.has(v)"
           @click="toggle(v)"
         >
           {{ t("analysis.verdicts." + v) }}: ({{ counts.get(v) ?? 0 }})
-          <IconLucideX v-if="selected.has(v)" class="size-3" aria-hidden="true" />
+          <IconLucideX v-if="selectedVerdicts.has(v)" class="size-3" aria-hidden="true" />
         </SButton>
       </div>
     </header>
