@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import type { AudioAnalysis } from "@shared/types/analysis";
-import { rememberVerdict } from "@/services/libraryAnalysis";
+import { analysisKey, type AudioAnalysis } from "@shared/types/analysis";
+import { requestAnalysis } from "@/services/libraryAnalysis";
 import { analysisTrack } from "@/services/analysisSelection";
+import { useLibraryStore } from "@/stores/library";
 
 defineOptions({ name: "AnalyzePage" });
 
 const { t } = useI18n();
+const library = useLibraryStore();
 const result = shallowRef<AudioAnalysis | null>(null);
 const loading = ref(false);
 const error = ref("");
@@ -188,8 +190,14 @@ watch(
     if (!selected) return;
     loading.value = true;
     try {
-      const measured = await window.api.analysis.analyze(toRaw(selected));
-      rememberVerdict(selected, measured.verdict);
+      const indexed =
+        selected.source === "local" &&
+        library.tracks.some(
+          (item) => item.id === selected.id && analysisKey(item) === analysisKey(selected),
+        );
+      const measured = indexed
+        ? await requestAnalysis(selected, window.api.analysis.analyze)
+        : await window.api.analysis.analyze(toRaw(selected));
       if (current !== requestId) return;
       result.value = measured;
       buildHeatmap(measured);

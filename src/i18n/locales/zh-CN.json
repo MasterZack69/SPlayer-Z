@@ -1503,10 +1503,10 @@
       "lossyCodec": "有损格式",
       "genuine": "无损",
       "hiRes": "高解析度",
-      "bandLimited": "频带受限",
       "possibleLossySource": "可能为有损音源",
       "lossySource": "有损转码",
-      "upsampled": "很可能经过升采样"
+      "upsampled": "很可能经过升采样",
+      "failed": "分析失败"
     },
     "verdictDetails": {
       "damaged": "解码后的音频与编码器保存的 FLAC 校验和不符。",
@@ -1514,9 +1514,8 @@
       "lossyCodec": "该文件使用有损音频编码。",
       "genuine": "实测音频中没有证据表明音源经过有损编码或升采样。",
       "hiRes": "24 kHz 以上的内容或低于 16 位水平的噪声底，证实音频包含高解析度细节。",
-      "bandLimited": "可见明显的截止边缘，但证据不足以确定原因。",
-      "possibleLossySource": "稳定的明显截止类似有损音源，但母带滤波也可能产生类似边缘。",
-      "lossySource": "低频率且陡峭的截止边缘，加上跨片段的证据，表明音源可能经过有损编码。",
+      "possibleLossySource": "稳定而陡峭的截止表明音源可能是有损的。母带滤波也可能产生类似的截止。",
+      "lossySource": "较低频率处的陡峭截止和曲目多个片段中的证据表明，该文件可能由有损音源转码而来。",
       "upsampled": "采样插值特征或有佐证的原始采样率截止边缘表明音频经过升采样。"
     },
     "description": "查看这首歌曲的频率分布和实测电平。",

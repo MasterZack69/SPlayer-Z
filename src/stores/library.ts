@@ -1,4 +1,5 @@
 import { useSettingsStore } from "@/stores/settings";
+import { syncAnalysisLibrary } from "@/services/libraryAnalysis";
 import { normalizeGenre } from "@shared/utils/genre";
 import { getTrackYear } from "@shared/utils/year";
 import localforage from "localforage";
@@ -21,6 +22,7 @@ const LIKED_IDS_KEY = "liked-ids";
 export const useLibraryStore = defineStore("library", () => {
   /** 曲目列表 */
   const tracks = shallowRef<Track[]>([]);
+  watch(tracks, syncAnalysisLibrary, { flush: "sync" });
   /** 扫描目录列表 */
   const scanDirs = ref<string[]>([]);
   /** 是否正在扫描 */

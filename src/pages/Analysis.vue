@@ -2,12 +2,7 @@
 import SongList from "@/components/list/SongList.vue";
 import { useLibraryStore } from "@/stores/library";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
-import {
-  analysisFailures,
-  analysisProgress,
-  toggleLibraryAnalysis,
-  verdicts,
-} from "@/services/libraryAnalysis";
+import { analysisProgress, toggleLibraryAnalysis, verdicts } from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
 
@@ -51,14 +46,14 @@ function open(track: Track) {
   analysisTrack.value = track;
   void router.push({ name: "analyze" });
 }
+/**
+ * Display the current verdict or failure for a library row.
+ * @param track - Track displayed in the row.
+ * @returns Localized result, or a dash for an unprocessed track.
+ */
 function label(track: Track) {
-  const key = analysisKey(track);
-  const verdict = verdicts.get(key);
-  return verdict
-    ? t("analysis.verdicts." + verdict)
-    : analysisFailures.has(key)
-      ? t("analysis.failed")
-      : "—";
+  const verdict = verdicts.get(analysisKey(track));
+  return verdict ? t("analysis.verdicts." + verdict) : "—";
 }
 </script>
 <template>

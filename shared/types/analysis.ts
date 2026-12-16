@@ -27,7 +27,13 @@ export interface AudioAnalysis {
   spectrogram: Uint8Array;
 }
 
-export function analysisKey(track: Track): string {
+/**
+ * Identify a track range and its file version across library refreshes.
+ * @param track - Local file, CUE range, or server track being analyzed.
+ * @param fileVersion - Live filesystem identity when available in the main process.
+ * @returns Key for results associated with this library entry.
+ */
+export function analysisKey(track: Track, fileVersion?: string): string {
   return JSON.stringify([
     track.source,
     track.serverId,
@@ -35,6 +41,7 @@ export function analysisKey(track: Track): string {
     track.cueAudioPath ?? track.path ?? track.originalId ?? track.id,
     track.cueStartMs,
     track.cueEndMs,
+    track.source === "local" ? (fileVersion ?? [track.mtime, track.fileSize]) : undefined,
   ]);
 }
 

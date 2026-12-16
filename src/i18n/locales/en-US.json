@@ -1504,10 +1504,10 @@
       "lossyCodec": "Lossy format",
       "genuine": "Lossless",
       "hiRes": "Hi-Res",
-      "bandLimited": "Band-limited",
       "possibleLossySource": "Maybe Lossy Source",
       "lossySource": "Lossy Transcode",
-      "upsampled": "Likely upsampled"
+      "upsampled": "Likely upsampled",
+      "failed": "Failed"
     },
     "verdictDetails": {
       "damaged": "The decoded audio differs from the FLAC checksum stored by the encoder.",
@@ -1515,9 +1515,8 @@
       "lossyCodec": "The file uses a lossy audio codec.",
       "genuine": "Nothing in the measured audio points to a lossy or upsampled source.",
       "hiRes": "Content above 24 kHz or a noise floor below 16-bit level verifies high-resolution detail.",
-      "bandLimited": "A sharp edge is visible, but the evidence does not establish its cause.",
-      "possibleLossySource": "A consistent sharp cutoff resembles a lossy source, though mastering filters can produce similar edges.",
-      "lossySource": "A low, steep cutoff with supporting evidence across the track suggests a lossy source.",
+      "possibleLossySource": "A consistent sharp cutoff suggests the source may be lossy. Mastering filters can produce a similar cutoff.",
+      "lossySource": "A low, steep cutoff and supporting evidence across the track suggest it was transcoded from a lossy source.",
       "upsampled": "Sample interpolation or a corroborated source-rate cutoff indicates upsampling."
     },
     "loading": "Reading the audio…",

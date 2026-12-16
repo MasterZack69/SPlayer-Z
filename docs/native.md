@@ -22,7 +22,11 @@ Loading and cancellation use generation ownership so a late decoder result canno
 
 Track analysis uses a separate FFmpeg decoder on a Rust worker thread, leaving playback state untouched. The native worker returns a bounded linear-frequency spectrogram, level measurements, format details, and an observed upper spectral band. Its Rust verdict adapts [Specty's](https://github.com/RoTatsuLabs/Specty) fixed 4096-point authentication spectrum, section agreement, cutoff signs, quiet-passage noise floor, top-band peak hold, effective bit depth, and exact upsampling fingerprints. Following Specty's November 2026 reassurance rule, an uncorroborated cutoff or roll-off is shown as Lossless with its frequency retained as an observation; Hi-Res requires verified detail, and files with too little audible signal remain Unclear. The noise-floor and upsampling checks originate from [Mornye](https://github.com/mornyeapp/Mornye). Main-process IPC resolves authorized media-server sources and keeps authenticated URLs out of the renderer.
 
-Analyze All processes up to three tracks at a time. Pause lets dispatched tracks finish and keeps their results. Resume continues with the remaining tracks from the same library snapshot. A track detail view shares its cached or pending report with the bulk run.
+Analyze All processes up to three tracks at a time. Pause lets dispatched tracks finish and keeps their results. Resume continues with the remaining tracks from the same library snapshot, skipping removed or replaced entries.
+
+The Analysis list retains verdicts for the current library. The main process caches up to 16,384 recent verdicts and stores up to 256 recent reports in the session's temporary directory. Opening an evicted report measures that track again. Bulk and detail requests share active measurements.
+
+Opening a report or running Analyze All checks the current local audio file before reusing a result. For CUE tracks, this check uses the underlying audio file. Select **Failed** to find tracks that could not be analyzed. Open a track or run Analyze All to retry it. A successful retry replaces the failure with the new verdict.
 
 For whole 16-bit or 24-bit mono and stereo FLAC streams, analysis compares the decoded samples with the stored MD5 when present. A mismatch takes precedence over the spectral verdict and displays **Damaged**. Analysis also flags local filenames whose extension identifies a different codec.
 
