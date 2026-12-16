@@ -1056,7 +1056,7 @@ defineExpose({
                         "
                       >
                         <STag
-                          v-if="item.quality && !settings.preset.hideQualityTag"
+                          v-if="!analysisLayout && item.quality && !settings.preset.hideQualityTag"
                           :type="isLosslessQuality(item.quality) ? 'warning' : 'default'"
                           variant="outline"
                           size="tiny"
