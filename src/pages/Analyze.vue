@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #b8a2c0;
+  color: rgb(var(--s-on-surface-variant));
   text-transform: uppercase;
   letter-spacing: 0.11em;
   font-size: 11px;
@@ -715,9 +715,6 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   padding: 20px 24px;
   background: rgb(var(--s-surface-panel) / 0.45);
-}
-.detail-card .eyebrow {
-  color: #52a7b7;
 }
 .detail-row {
   display: flex;
