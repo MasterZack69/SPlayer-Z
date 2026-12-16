@@ -408,9 +408,7 @@ const batch = useMultiSelect(sortedItems, {
 const { deleteConfirmOpen, deleteDialogTitle, deleteDialogContent } = batch;
 
 /** Whether compact song rows are enabled */
-const isCompactList = computed(
-  () => props.analysisLayout || settings.appearance.songListStyle === "compact",
-);
+const isCompactList = computed(() => settings.appearance.songListStyle === "compact");
 
 /** Base height shared by both row layouts. */
 const rowHeight = computed(() => (isCompactList.value ? 56 : 88));
@@ -550,7 +548,7 @@ const { items: contextMenuItems, handleSelect: onContextMenu } = useTrackMenu(co
 /** 仅当右键命中歌曲行时放行上下文菜单 */
 const onListContextMenu = (event: MouseEvent): void => {
   const target = event.target as HTMLElement | null;
-  if (!target?.closest("[data-song-item]")) {
+  if (props.analysisLayout || !target?.closest("[data-song-item]")) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -738,7 +736,11 @@ defineExpose({
                   >
                     <span>#</span>
                   </div>
-                  <span v-if="analysisLayout" style="grid-column: 3; grid-row: 1">
+                  <span
+                    v-if="analysisLayout"
+                    data-song-column="verdict"
+                    style="grid-column: 3; grid-row: 1"
+                  >
                     {{ t("analysis.verdict") }}
                   </span>
                   <div
@@ -921,26 +923,23 @@ defineExpose({
               </div>
 
               <div :class="isCompactList ? 'px-3' : 'px-3 pb-3'">
-                <button
-                  v-if="analysisLayout"
-                  type="button"
-                  class="song-list-columns w-full text-left rounded-lg hover:bg-on-surface/5"
-                  :class="trackRowClass(item)"
-                  :style="columnStyle"
-                  @click="emit('analysisSelect', item)"
-                >
-                  <span class="text-center tabular-nums">{{ index + 1 }}</span>
-                  <span class="truncate">{{ item.title }}</span>
-                  <span class="text-sm"><slot name="verdict" :track="item" /></span>
-                </button>
                 <div
-                  v-else
                   data-song-item
                   :style="columnStyle"
                   class="song-list-columns"
                   :class="trackRowClass(item)"
-                  @click="batch.active.value ? batch.toggle(item.id) : undefined"
-                  @dblclick="onTrackDblClick(item, index)"
+                  :role="analysisLayout ? 'button' : undefined"
+                  :tabindex="analysisLayout ? 0 : undefined"
+                  @keydown.enter.self="analysisLayout && emit('analysisSelect', item)"
+                  @keydown.space.self="
+                    analysisLayout && ($event.preventDefault(), emit('analysisSelect', item))
+                  "
+                  @click="
+                    analysisLayout
+                      ? emit('analysisSelect', item)
+                      : batch.active.value && batch.toggle(item.id)
+                  "
+                  @dblclick="!analysisLayout && onTrackDblClick(item, index)"
                   @contextmenu="contextTrack = item"
                 >
                   <!-- 序号 / 多选 -->
@@ -957,11 +956,13 @@ defineExpose({
                     data-song-column="index"
                     :style="cellStyle('index')"
                     @click.stop="
-                      batch.active.value
-                        ? batch.toggle(item.id)
-                        : playingId === item.id
-                          ? player.togglePlay()
-                          : player.playNow(item, props.playbackContext)
+                      analysisLayout
+                        ? emit('analysisSelect', item)
+                        : batch.active.value
+                          ? batch.toggle(item.id)
+                          : playingId === item.id
+                            ? player.togglePlay()
+                            : player.playNow(item, props.playbackContext)
                     "
                   >
                     <!-- 多选模式 -->
@@ -975,8 +976,9 @@ defineExpose({
                     <!-- 普通模式 -->
                     <template v-else>
                       <span
-                        v-if="playingId !== item.id"
-                        class="text-sm font-bold tabular-nums group-hover:opacity-0 transition-opacity duration-300"
+                        v-if="analysisLayout || playingId !== item.id"
+                        class="text-sm font-bold tabular-nums transition-opacity duration-300"
+                        :class="{ 'group-hover:opacity-0': !analysisLayout }"
                       >
                         {{ discLayout ? albumDiscs?.trackNumbers.get(item.id) : index + 1 }}
                       </span>
@@ -985,6 +987,7 @@ defineExpose({
                         class="size-5 group-hover:opacity-0 transition-opacity duration-300"
                       />
                       <div
+                        v-if="!analysisLayout"
                         class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,transform] duration-300 group-hover:scale-100 scale-80 cursor-pointer"
                       >
                         <IconLucidePause
@@ -1073,7 +1076,11 @@ defineExpose({
                                   ? 'cursor-pointer hover:opacity-70'
                                   : 'opacity-50'
                               "
-                              @click.stop="goArtist(item, artist)"
+                              @click.stop="
+                                analysisLayout
+                                  ? emit('analysisSelect', item)
+                                  : goArtist(item, artist)
+                              "
                             >
                               {{ artist.name }}
                             </span>
@@ -1088,6 +1095,14 @@ defineExpose({
                       </div>
                     </div>
                   </div>
+                  <span
+                    v-if="analysisLayout"
+                    data-song-column="verdict"
+                    style="grid-column: 3; grid-row: 1"
+                    class="min-w-0 truncate text-sm text-on-surface-variant"
+                  >
+                    <slot name="verdict" :track="item" />
+                  </span>
                   <!-- 专辑 -->
                   <div
                     v-if="isColumnVisible('album')"

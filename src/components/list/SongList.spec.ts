@@ -117,6 +117,17 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
+  it("renders analysis with the library title cell and opens the report from its row", async () => {
+    appearance.songListHiddenColumns = ["index", "album"];
+    const wrapper = mountList({ analysisLayout: true });
+    const row = wrapper.get("[data-song-item]");
+    expect(row.get('[data-song-column="title"]').text()).toContain("Test Artist");
+    expect(
+      row.findAll("[data-song-column]").map((cell) => cell.attributes("data-song-column")),
+    ).toEqual(["index", "title", "verdict"]);
+    await row.trigger("click");
+    expect(wrapper.emitted("analysisSelect")?.[0]).toEqual([track]);
+  });
   it("switches density without losing shared year/header alignment", async () => {
     const wrapper = mountList();
     expect(wrapper.get("[data-song-item]").classes()).toContain("h-19");
