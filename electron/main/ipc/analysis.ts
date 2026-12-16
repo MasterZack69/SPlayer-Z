@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { rmSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
 import { serialize, deserialize } from "node:v8";
-import { analysisKey } from "@shared/types/analysis";
+import { ANALYSIS_WORKERS, analysisKey } from "@shared/types/analysis";
 import { join, extname } from "node:path";
 import { app, ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
@@ -57,26 +57,38 @@ async function measure(track: Track): Promise<AudioAnalysis> {
 /** Cache full reports on disk for this app session; only verdicts stay resident. */
 export const registerAnalysisIpc = (): void => {
   let directory: string | undefined;
-  let queue = Promise.resolve();
+  let active = 0;
+  const waiting: Array<() => void> = [];
   const reports = new Map<string, Promise<{ file: string; verdict: string }>>();
+  /**
+   * Share a cached or pending report across bulk and detail requests.
+   * @param track - Track or CUE range to measure.
+   * @returns On-disk report location and its verdict.
+   */
   const lookup = (track: Track) => {
     const key = analysisKey(track);
     const existing = reports.get(key);
     if (existing) return existing;
-    const report = queue.then(async () => {
-      directory ??= await mkdtemp(join(app.getPath("temp"), "splayer-analysis-"));
-      const data = await measure(track);
-      const file = join(directory, crypto.randomUUID());
-      await writeFile(file, serialize(data));
-      return { file, verdict: data.verdict };
-    });
+    const report = (async () => {
+      if (active === ANALYSIS_WORKERS) {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      } else {
+        active++;
+      }
+      try {
+        directory ??= mkdtempSync(join(app.getPath("temp"), "splayer-analysis-"));
+        const data = await measure(track);
+        const file = join(directory, crypto.randomUUID());
+        await writeFile(file, serialize(data));
+        return { file, verdict: data.verdict };
+      } finally {
+        const next = waiting.shift();
+        if (next) next();
+        else active--;
+      }
+    })();
     reports.set(key, report);
-    queue = report.then(
-      () => {},
-      () => {
-        reports.delete(key);
-      },
-    );
+    void report.catch(() => reports.delete(key));
     return report;
   };
   ipcMain.handle("analysis:analyze", async (_event, track: Track) =>

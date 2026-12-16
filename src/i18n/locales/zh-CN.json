@@ -1479,7 +1479,9 @@
   },
   "analysis": {
     "analyzeAll": "分析全部",
-    "progress": "正在分析 {completed}/{total}",
+    "running": "暂停分析",
+    "pausing": "正在暂停…",
+    "paused": "继续分析",
     "libraryTitle": "音频分析",
     "title": "音频分析",
     "eyebrow": "音轨分析",

@@ -1,5 +1,7 @@
 import type { Track } from "./player";
 
+export const ANALYSIS_WORKERS = 3;
+
 /** Bounded, measured audio data returned from the native analyzer. */
 export interface AudioAnalysis {
   sampleRate: number;

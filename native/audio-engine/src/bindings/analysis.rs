@@ -1,7 +1,7 @@
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 
-use crate::analysis::{analyze, cancel, clear_handle};
+use crate::analysis::{analyze, cancel, AnalysisRequest};
 use crate::bindings::IntoNapiResult;
 
 #[napi(object)]
@@ -40,15 +40,11 @@ pub async fn analyze_audio(
     start_ms: f64,
     end_ms: f64,
 ) -> napi::Result<JsAudioAnalysis> {
-    let generation = cancel();
-    let result = tokio::task::spawn_blocking(move || {
-        let result = analyze(&source, start_ms, end_ms, generation);
-        clear_handle(generation);
-        result
-    })
-    .await
-    .map_err(|error| napi::Error::from_reason(error.to_string()))?
-    .into_napi()?;
+    let request = AnalysisRequest::new();
+    let result = tokio::task::spawn_blocking(move || analyze(&source, start_ms, end_ms, &request))
+        .await
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?
+        .into_napi()?;
     Ok(JsAudioAnalysis {
         sample_rate: result.sample_rate,
         channels: result.channels,
@@ -73,8 +69,8 @@ pub async fn analyze_audio(
     })
 }
 
-/** Stop the current analysis when the page closes or a new track is selected. */
+/** Cancel all active analysis requests. */
 #[napi]
 pub fn cancel_audio_analysis() {
-    let _ = cancel();
+    cancel();
 }

@@ -1479,7 +1479,9 @@
   },
   "analysis": {
     "analyzeAll": "Analyze All",
-    "progress": "Analyzing {completed}/{total}",
+    "running": "Pause analysis",
+    "pausing": "Pausing…",
+    "paused": "Resume analysis",
     "libraryTitle": "Audio Analysis",
     "title": "Audio analysis",
     "eyebrow": "Track analysis",

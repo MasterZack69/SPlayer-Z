@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Result};
@@ -10,30 +11,41 @@ use crate::analysis_verdict::{SpectrumEvidence, UpsampleScan};
 use crate::decoder::reader::open_source_inspecting;
 use crate::flac_checksum::FlacChecksum;
 
-pub(crate) static ANALYSIS_GENERATION: AtomicU64 = AtomicU64::new(0);
-static ANALYSIS_HTTP_CANCEL: Mutex<Option<(u64, HttpCancelHandle)>> = Mutex::new(None);
+static ACTIVE_ANALYSES: Mutex<Vec<(Arc<AtomicBool>, HttpCancelHandle)>> = Mutex::new(Vec::new());
 
-/** Cancel a blocked HTTP read and start a new analysis generation.
- * @returns Generation assigned to the next request.
- */
-pub(crate) fn cancel() -> u64 {
-    let generation = ANALYSIS_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
-    if let Some((_, handle)) = ANALYSIS_HTTP_CANCEL.lock().take() {
+/** Cancel the active decoders and interrupt their blocked HTTP reads. */
+pub(crate) fn cancel() {
+    for (cancelled, handle) in ACTIVE_ANALYSES.lock().drain(..) {
+        cancelled.store(true, Ordering::Relaxed);
         handle.cancel();
     }
-    generation
 }
 
-/** Release the network handle owned by a completed generation.
- * @param generation - Generation whose worker has finished.
- */
-pub(crate) fn clear_handle(generation: u64) {
-    let mut active = ANALYSIS_HTTP_CANCEL.lock();
-    if active
-        .as_ref()
-        .is_some_and(|(current, _)| *current == generation)
-    {
-        active.take();
+pub(crate) struct AnalysisRequest {
+    cancelled: Arc<AtomicBool>,
+    http: HttpCancelHandle,
+}
+
+impl AnalysisRequest {
+    /** Register one request so it can be cancelled independently of later requests.
+     * @returns Cancellation state owned by the worker.
+     */
+    pub(crate) fn new() -> Self {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let http = HttpCancelHandle::new();
+        ACTIVE_ANALYSES
+            .lock()
+            .push((cancelled.clone(), http.clone()));
+        Self { cancelled, http }
+    }
+}
+
+impl Drop for AnalysisRequest {
+    /** Remove the worker's cancellation state on success, error, or unwind. */
+    fn drop(&mut self) {
+        ACTIVE_ANALYSES
+            .lock()
+            .retain(|(cancelled, _)| !Arc::ptr_eq(cancelled, &self.cancelled));
     }
 }
 
@@ -74,14 +86,14 @@ fn db(amplitude: f64) -> f64 {
  * @param source - Local path or authenticated server URL held only by the main process.
  * @param start_ms - Start of an optional CUE range in milliseconds.
  * @param end_ms - End of an optional CUE range, or zero for the full source.
- * @param generation - Generation used to stop work after navigation or another request.
+ * @param request - Cancellation state for this decoder.
  * @returns Bounded spectrogram data and measured audio levels.
  */
 pub(crate) fn analyze(
     source: &str,
     start_ms: f64,
     end_ms: f64,
-    generation: u64,
+    request: &AnalysisRequest,
 ) -> Result<AudioAnalysis> {
     ensure!(
         start_ms.is_finite() && start_ms >= 0.0,
@@ -91,25 +103,18 @@ pub(crate) fn analyze(
         end_ms.is_finite() && (end_ms == 0.0 || end_ms > start_ms),
         "Invalid analysis end"
     );
-    if ANALYSIS_GENERATION.load(Ordering::Relaxed) != generation {
+    if request.cancelled.load(Ordering::Relaxed) {
         bail!("Analysis cancelled");
     }
-    let handle = HttpCancelHandle::new();
-    {
-        let mut active = ANALYSIS_HTTP_CANCEL.lock();
-        if ANALYSIS_GENERATION.load(Ordering::Relaxed) != generation {
-            bail!("Analysis cancelled");
-        }
-        *active = Some((generation, handle.clone()));
-    }
     let mut checksum = None;
-    let (mut reader, _cancel, input_failure) = open_source_inspecting(source, handle, |input| {
-        if start_ms == 0.0 && end_ms == 0.0 {
-            checksum = FlacChecksum::read(input);
-            input.rewind()?;
-        }
-        Ok(())
-    })?;
+    let (mut reader, _cancel, input_failure) =
+        open_source_inspecting(source, request.http.clone(), |input| {
+            if start_ms == 0.0 && end_ms == 0.0 {
+                checksum = FlacChecksum::read(input);
+                input.rewind()?;
+            }
+            Ok(())
+        })?;
     let info = reader.source_info().clone();
     let rate = info.sample_rate.max(0) as u32;
     ensure!(rate > 0 && info.channels > 0, "Audio stream has no samples");
@@ -179,7 +184,7 @@ pub(crate) fn analyze(
     });
 
     loop {
-        if ANALYSIS_GENERATION.load(Ordering::Relaxed) != generation {
+        if request.cancelled.load(Ordering::Relaxed) {
             bail!("Analysis cancelled");
         }
         let decoded = match reader.receive_frame() {

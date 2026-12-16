@@ -5,7 +5,7 @@ import { analysisTrack } from "@/services/analysisSelection";
 import {
   analysisFailures,
   analysisProgress,
-  analyzeLibrary,
+  toggleLibraryAnalysis,
   verdicts,
 } from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
@@ -67,12 +67,20 @@ function label(track: Track) {
           type="primary"
           variant="secondary"
           round
-          :loading="analysisProgress !== null"
-          :disabled="!rows.length"
-          @click="analyzeLibrary(library.tracks)"
+          :disabled="!analysisProgress && !rows.length"
+          :aria-disabled="analysisProgress?.state === 'pausing' || undefined"
+          @click="toggleLibraryAnalysis(library.tracks)"
         >
+          <template v-if="analysisProgress" #icon>
+            <IconLucidePlay v-if="analysisProgress.state === 'paused'" aria-hidden="true" />
+            <IconLucidePause v-else-if="analysisProgress.state === 'running'" aria-hidden="true" />
+            <SLoading v-else aria-hidden="true" />
+          </template>
           <template v-if="analysisProgress">
-            <span class="tabular-nums">{{ t("analysis.progress", analysisProgress) }}</span>
+            <span>{{ t(`analysis.${analysisProgress.state}`) }}</span>
+            <span class="tabular-nums">
+              {{ analysisProgress.completed }}/{{ analysisProgress.total }}
+            </span>
             <span class="tabular-nums">{{ analysisPercent }}%</span>
           </template>
           <template v-else>{{ t("analysis.analyzeAll") }}</template>
