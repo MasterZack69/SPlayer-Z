@@ -47,15 +47,15 @@ const analysisPercent = computed(() => {
 const counts = computed(() => {
   const totals = new Map<string, number>();
   for (const { key } of rows.value) {
-    const verdict = verdicts.get(key);
-    if (verdict) totals.set(verdict, (totals.get(verdict) ?? 0) + 1);
+    const verdict = verdicts.get(key) ?? "unchecked";
+    totals.set(verdict, (totals.get(verdict) ?? 0) + 1);
   }
   return totals;
 });
 const visible = computed(() =>
   selectedVerdicts.size
     ? rows.value
-        .filter(({ key }) => selectedVerdicts.has(verdicts.get(key) ?? ""))
+        .filter(({ key }) => selectedVerdicts.has(verdicts.get(key) ?? "unchecked"))
         .map((row) => row.track)
     : library.tracks,
 );

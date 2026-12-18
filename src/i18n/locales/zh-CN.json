@@ -1506,7 +1506,8 @@
       "possibleLossySource": "可能为有损音源",
       "lossySource": "有损转码",
       "upsampled": "很可能经过升采样",
-      "failed": "分析失败"
+      "failed": "分析失败",
+      "unchecked": "未分析"
     },
     "verdictDetails": {
       "damaged": "解码后的音频与编码器保存的 FLAC 校验和不符。",

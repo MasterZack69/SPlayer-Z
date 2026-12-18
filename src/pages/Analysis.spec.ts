@@ -21,7 +21,7 @@ vi.mock("@/components/list/SongList.vue", () => ({
   default: { name: "SongList", props: ["items"], template: "<div />" },
 }));
 
-it("filters failed tracks alongside verdicts and clears failures on a successful retry", async () => {
+it("updates unchecked and failed filters as tracks are analyzed and retried", async () => {
   const verdict = vi
     .fn()
     .mockRejectedValueOnce(new Error("Missing file"))
@@ -53,8 +53,14 @@ it("filters failed tracks alongside verdicts and clears failures on a successful
     expect(verdict).not.toHaveBeenCalled();
     const buttons = wrapper.findAll("button");
     const list = wrapper.getComponent({ name: "SongList" });
+    const unchecked = buttons.find((button) => button.text() === "Unchecked: (1)")!;
+    await unchecked.trigger("click");
+    expect(list.props("items")).toEqual([library.tracks[0]]);
     await buttons[0].trigger("click");
     await flushPromises();
+    expect(unchecked.text()).toBe("Unchecked: (0)");
+    expect(list.props("items")).toEqual([]);
+    await unchecked.trigger("click");
     const failed = buttons.find((button) => button.text() === "Failed: (1)")!;
     await failed.trigger("click");
     expect(list.props("items")).toEqual([library.tracks[0]]);

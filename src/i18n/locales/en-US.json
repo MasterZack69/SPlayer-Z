@@ -1507,7 +1507,8 @@
       "possibleLossySource": "Maybe Lossy Source",
       "lossySource": "Lossy Transcode",
       "upsampled": "Likely upsampled",
-      "failed": "Failed"
+      "failed": "Failed",
+      "unchecked": "Unchecked"
     },
     "verdictDetails": {
       "damaged": "The decoded audio differs from the FLAC checksum stored by the encoder.",
