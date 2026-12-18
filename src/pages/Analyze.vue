@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { analysisKey, type AudioAnalysis } from "@shared/types/analysis";
-import { requestAnalysis } from "@/services/libraryAnalysis";
+import { requestAnalysis, verdictCategory } from "@/services/libraryAnalysis";
 import { analysisTrack } from "@/services/analysisSelection";
 import { useLibraryStore } from "@/stores/library";
 
@@ -37,6 +37,7 @@ const metrics = computed(() => {
     { label: t("analysis.clips"), value: data.clippedSamples.toLocaleString() },
   ];
 });
+const category = computed(() => result.value && verdictCategory(result.value.verdict));
 const verdictDetail = computed(() => {
   const data = result.value;
   if (!data) return "";
@@ -258,7 +259,7 @@ onBeforeUnmount(() => {
           <section class="verdict-card" :aria-label="t('analysis.verdict')">
             <div>
               <span class="eyebrow">{{ t("analysis.verdict") }}</span>
-              <h2>{{ t("analysis.verdicts." + result.verdict) }}</h2>
+              <h2>{{ t("analysis.verdicts." + category) }}</h2>
               <p>{{ verdictDetail }}</p>
               <p v-if="result.verdict !== 'damaged' && result.wrongExtension">
                 {{
@@ -271,13 +272,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="verdict-evidence">
               <span v-if="result.verdict !== 'damaged' && result.cutoffHz">
-                {{
-                  t(
-                    result.verdict === "genuine" || result.verdict === "hiRes"
-                      ? "analysis.observedEdge"
-                      : "analysis.cutoff",
-                  )
-                }}
+                {{ t(category === "genuine" ? "analysis.observedEdge" : "analysis.cutoff") }}
                 · {{ formatFrequency(result.cutoffHz) }}
               </span>
               <span

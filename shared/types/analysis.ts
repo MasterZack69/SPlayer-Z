@@ -27,13 +27,28 @@ export interface AudioAnalysis {
   spectrogram: Uint8Array;
 }
 
+export type AnalysisSource = Pick<
+  Track,
+  | "source"
+  | "id"
+  | "path"
+  | "cueAudioPath"
+  | "cueStartMs"
+  | "cueEndMs"
+  | "mtime"
+  | "fileSize"
+  | "serverId"
+  | "serverRevision"
+  | "originalId"
+>;
+
 /**
  * Identify a track range and its file version across library refreshes.
  * @param track - Local file, CUE range, or server track being analyzed.
  * @param fileVersion - Live filesystem identity when available in the main process.
  * @returns Key for results associated with this library entry.
  */
-export function analysisKey(track: Track, fileVersion?: string): string {
+export function analysisKey(track: AnalysisSource, fileVersion?: string): string {
   return JSON.stringify([
     track.source,
     track.serverId,
@@ -47,6 +62,7 @@ export function analysisKey(track: Track, fileVersion?: string): string {
 
 /** Renderer access to independent track analysis. */
 export interface AnalysisApi {
+  restore: (trackIds: string[]) => Promise<[string, string][]>;
   analyze: (track: Track) => Promise<AudioAnalysis>;
   verdict: (track: Track) => Promise<string>;
 }

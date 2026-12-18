@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, utimes } from "node:fs/promises";
+import { writeFile } from "atomically";
 import { mkdtempSync, rmSync } from "node:fs";
 import { serialize, deserialize } from "node:v8";
-import { ANALYSIS_WORKERS, analysisKey } from "@shared/types/analysis";
+import { ANALYSIS_WORKERS, analysisKey, type AnalysisSource } from "@shared/types/analysis";
 import { join, extname } from "node:path";
 import { app, ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
 import type { AudioAnalysis } from "@shared/types/analysis";
 import { getEngine } from "@main/services/engine";
+import { getDb } from "@main/database";
+import { getAnalysisCacheDir } from "@main/utils/config";
 import { resolveStreamingMediaSource } from "@main/services/streaming/mediaSource";
 import { streamingLog } from "@main/utils/logger";
 
@@ -60,11 +63,24 @@ async function measure(track: Track): Promise<AudioAnalysis> {
  * @param track - Source whose current revision is needed.
  * @returns Local file identity and timestamps, or undefined for a server revision.
  */
-async function fileVersion(track: Track): Promise<string | undefined> {
+async function fileVersion(track: AnalysisSource): Promise<string | undefined> {
   const path = track.cueAudioPath ?? track.path;
   if (track.source !== "local" || !path) return;
   const info = await stat(path, { bigint: true });
   return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+}
+
+/**
+ * Namespace stored results by analyzer revision, source identity and CUE range.
+ * @param track - Source being measured or restored.
+ * @param version - Verified identity of the local audio file.
+ * @returns A filesystem-safe cache key.
+ */
+function reportKey(track: AnalysisSource, version?: string): string {
+  return createHash("sha256")
+    .update("analysis-v1:")
+    .update(analysisKey(track, version))
+    .digest("base64url");
 }
 
 // Each report includes a 192 KiB spectrogram. Repeat bulk scans only need the verdict.
@@ -89,14 +105,38 @@ function remember(cache: Map<string, string>, key: string, value: string, limit:
   return evicted;
 }
 
-/** Share active measurements and keep bounded session caches for reports and verdicts. */
+/** Share active measurements and restore verified local results across sessions. */
 export const registerAnalysisIpc = (): void => {
   let directory: string | undefined;
+  let cacheRoot: string | undefined;
+  let indexing: Promise<void> | undefined;
   let active = 0;
   const waiting: Array<() => void> = [];
   const pending = new Map<string, Promise<AudioAnalysis>>();
   const files = new Map<string, string>();
   const verdicts = new Map<string, string>();
+
+  /**
+   * Restore the disk cache in recency order and prune surplus files after an interrupted write.
+   * @param root - Current analysis cache directory.
+   */
+  const indexReports = async (root: string) => {
+    await mkdir(root, { recursive: true });
+    const names = (await readdir(root)).filter((name) => /^[\w-]{43}\.bin$/.test(name));
+    const entries = await Promise.all(
+      names.map(async (name) => {
+        const file = join(root, name);
+        const info = await stat(file).catch(() => undefined);
+        return { file, key: name.slice(0, -4), time: info?.mtimeMs ?? 0 };
+      }),
+    );
+    for (const { file, key, time } of entries.sort((a, b) => a.time - b.time)) {
+      if (root !== cacheRoot) return;
+      if (!time) continue;
+      const evicted = remember(files, key, file, REPORT_LIMIT);
+      if (evicted) await rm(evicted, { force: true });
+    }
+  };
 
   /**
    * Load a recent report or measure the current source within the worker limit.
@@ -112,30 +152,52 @@ export const registerAnalysisIpc = (): void => {
       active++;
     }
     try {
+      const root = version ? getAnalysisCacheDir() : undefined;
+      if (root) {
+        if (root !== cacheRoot) {
+          if (cacheRoot) {
+            for (const [id, path] of files) {
+              if (path.startsWith(cacheRoot + "/")) files.delete(id);
+            }
+          }
+          cacheRoot = root;
+          indexing = indexReports(root).catch(() => {
+            if (cacheRoot === root) cacheRoot = undefined;
+            streamingLog.warn("Could not open the analysis report cache");
+          });
+        }
+        await indexing;
+      }
       const cached = files.get(key);
       if (cached) {
         remember(files, key, cached, REPORT_LIMIT);
         try {
-          return deserialize(await readFile(cached));
+          const data = deserialize(await readFile(cached)) as AudioAnalysis;
+          if (version) {
+            const now = new Date();
+            await utimes(cached, now, now).catch(() => {});
+          }
+          return data;
         } catch {
           files.delete(key);
-          await rm(cached, { force: true });
+          await rm(cached, { force: true }).catch(() => {});
         }
       }
       const data = await measure(track);
       if (version !== (await fileVersion(track))) {
         throw new Error("Audio file changed during analysis");
       }
-      directory ??= mkdtempSync(join(app.getPath("temp"), "splayer-analysis-"));
-      const file = join(directory, crypto.randomUUID());
+      if (root && (root !== cacheRoot || root !== getAnalysisCacheDir())) return data;
+      const destination =
+        root ?? (directory ??= mkdtempSync(join(app.getPath("temp"), "splayer-analysis-")));
+      const file = join(destination, key + ".bin");
       try {
         await writeFile(file, serialize(data));
-      } catch (error) {
-        await rm(file, { force: true });
-        throw error;
+        const evicted = remember(files, key, file, REPORT_LIMIT);
+        if (evicted) await rm(evicted, { force: true });
+      } catch {
+        streamingLog.warn("Could not cache the analysis report");
       }
-      const evicted = remember(files, key, file, REPORT_LIMIT);
-      if (evicted) await rm(evicted, { force: true });
       return data;
     } finally {
       const next = waiting.shift();
@@ -152,11 +214,21 @@ export const registerAnalysisIpc = (): void => {
    */
   const lookup = async (track: Track, summary: boolean) => {
     const version = await fileVersion(track);
-    const key = createHash("sha256").update(analysisKey(track, version)).digest("base64url");
-    const verdict = verdicts.get(key);
-    if (summary && verdict) {
-      remember(verdicts, key, verdict, VERDICT_LIMIT);
-      return verdict;
+    const key = reportKey(track, version);
+    if (summary) {
+      let verdict = verdicts.get(key);
+      if (!verdict && version && track.id) {
+        const saved = getDb()
+          .prepare<[string, string], { verdict: string }>(
+            "SELECT verdict FROM analysis_verdicts WHERE track_id = ? AND file_key = ?",
+          )
+          .get(track.id, key);
+        verdict = saved?.verdict;
+      }
+      if (verdict) {
+        remember(verdicts, key, verdict, VERDICT_LIMIT);
+        return verdict;
+      }
     }
     let report = pending.get(key);
     if (!report) {
@@ -167,10 +239,43 @@ export const registerAnalysisIpc = (): void => {
       pending.set(key, report);
     }
     const data = await report;
+    if (version && track.id) {
+      getDb()
+        .prepare(
+          `INSERT INTO analysis_verdicts (track_id, file_key, verdict)
+           SELECT id, ?, ? FROM tracks WHERE id = ?
+           ON CONFLICT(track_id) DO UPDATE SET file_key = excluded.file_key, verdict = excluded.verdict
+           WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict`,
+        )
+        .run(key, data.verdict, track.id);
+    }
     remember(verdicts, key, data.verdict, VERDICT_LIMIT);
     return summary ? data.verdict : data;
   };
 
+  ipcMain.handle("analysis:restore", async (_event, trackIds: string[]) => {
+    const rows = getDb()
+      .prepare(
+        `
+      SELECT t.id, 'local' AS source, t.path, t.cue_audio_path AS cueAudioPath,
+        t.cue_start_ms AS cueStartMs, t.cue_end_ms AS cueEndMs, t.file_mtime AS mtime,
+        t.file_size AS fileSize, a.file_key AS fileKey, a.verdict
+      FROM tracks t JOIN analysis_verdicts a ON a.track_id = t.id
+      WHERE t.id IN (SELECT value FROM json_each(?))
+    `,
+      )
+      .all(JSON.stringify(trackIds)) as (AnalysisSource & { fileKey: string; verdict: string })[];
+    const restored: [string, string][] = [];
+    await Promise.all(
+      rows.map(async (track) => {
+        const version = await fileVersion(track).catch(() => undefined);
+        if (version && reportKey(track, version) === track.fileKey) {
+          restored.push([analysisKey(track), track.verdict]);
+        }
+      }),
+    );
+    return restored;
+  });
   ipcMain.handle("analysis:analyze", (_event, track: Track) => lookup(track, false));
   ipcMain.handle("analysis:verdict", (_event, track: Track) => lookup(track, true));
   app.once("will-quit", () => {

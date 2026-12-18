@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ANALYSIS_WORKERS } from "@shared/types/analysis";
+import { ANALYSIS_WORKERS, analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), once: vi.fn(), measure: vi.fn() }));
 vi.mock("electron", () => ({
@@ -13,15 +14,23 @@ vi.mock("electron", () => ({
 vi.mock("@main/services/engine", () => ({ getEngine: () => ({ analyzeAudio: mocks.measure }) }));
 vi.mock("@main/services/streaming/mediaSource", () => ({ resolveStreamingMediaSource: vi.fn() }));
 vi.mock("@main/utils/logger", () => ({ streamingLog: { warn: vi.fn() } }));
+vi.mock("@main/utils/config", () => ({ getAnalysisCacheDir: () => join(directory, "analysis") }));
+vi.mock("@main/database", () => ({ getDb: () => db }));
 import { registerAnalysisIpc } from "./analysis";
 
 let directory: string;
+let db: DatabaseSync;
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "analysis-test-"));
+  db = new DatabaseSync(join(directory, "library.db"));
+  db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, cue_audio_path TEXT,
+    cue_start_ms INTEGER, cue_end_ms INTEGER, file_mtime INTEGER, file_size INTEGER);
+    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, verdict TEXT);`);
   registerAnalysisIpc();
 });
 afterEach(() => {
-  mocks.once.mock.calls[0][1]();
+  mocks.once.mock.calls.at(-1)![1]();
+  db.close();
   rmSync(directory, { recursive: true, force: true });
 });
 
@@ -44,6 +53,73 @@ it("shares one native measurement between bulk processing and concurrent or subs
   await handlers.get("analysis:analyze")(null, track);
   expect(mocks.measure).toHaveBeenCalledTimes(1);
   await handlers.get("analysis:verdict")(null, { ...track, cueStartMs: 1000 });
+  expect(mocks.measure).toHaveBeenCalledTimes(2);
+});
+
+it("restores verified CUE results after restart and rejects changed or missing audio", async () => {
+  const path = join(directory, "album.flac");
+  writeFileSync(path, "original");
+  const track = {
+    id: "cue",
+    source: "local",
+    path: "album.cue#1",
+    cueAudioPath: path,
+    cueStartMs: 1000,
+    cueEndMs: 2000,
+  } as Track;
+  db.prepare(
+    "INSERT INTO tracks (id, path, cue_audio_path, cue_start_ms, cue_end_ms) VALUES (?, ?, ?, ?, ?)",
+  ).run(track.id, track.path!, path, track.cueStartMs!, track.cueEndMs!);
+  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([1, 2]) };
+  mocks.measure.mockResolvedValue(report);
+  const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  expect(await first.get("analysis:verdict")(null, track)).toBe("genuine");
+  mocks.once.mock.calls[0][1]();
+  db.close();
+  db = new DatabaseSync(join(directory, "library.db"));
+  registerAnalysisIpc();
+  const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  const restore = restarted.get("analysis:restore");
+  expect(await restore(null, [track.id])).toEqual([[analysisKey(track), "genuine"]]);
+  expect(await restarted.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
+  expect(mocks.measure).toHaveBeenCalledTimes(1);
+  db.exec("UPDATE tracks SET cue_end_ms = 3000");
+  expect(await restore(null, [track.id])).toEqual([]);
+  db.exec("UPDATE tracks SET cue_end_ms = 2000");
+  writeFileSync(path, "replaced audio");
+  expect(await restore(null, [track.id])).toEqual([]);
+  mocks.measure.mockResolvedValue({ ...report, verdict: "damaged" });
+  expect(await restarted.get("analysis:verdict")(null, track)).toBe("damaged");
+  expect(await restore(null, [track.id])).toEqual([[analysisKey(track), "damaged"]]);
+  rmSync(path);
+  expect(await restore(null, [track.id])).toEqual([]);
+});
+
+it("keeps local verdicts when the report cache is cleared and regenerates details on demand", async () => {
+  const path = join(directory, "song.flac");
+  writeFileSync(path, "audio");
+  const track = { id: "song", source: "local", path, mtime: 10, fileSize: 5 } as Track;
+  db.prepare("INSERT INTO tracks (id, path, file_mtime, file_size) VALUES (?, ?, ?, ?)").run(
+    track.id,
+    path,
+    10,
+    5,
+  );
+  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([5]) };
+  mocks.measure.mockResolvedValue(report);
+  const initial = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  await initial.get("analysis:analyze")(null, track);
+  mocks.once.mock.calls[0][1]();
+  rmSync(join(directory, "analysis"), { recursive: true });
+  registerAnalysisIpc();
+  const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual([
+    [analysisKey(track), report.verdict],
+  ]);
+  expect(await restarted.get("analysis:verdict")(null, track)).toBe(report.verdict);
+  expect(mocks.measure).toHaveBeenCalledTimes(1);
+  expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
   expect(mocks.measure).toHaveBeenCalledTimes(2);
 });
 
@@ -114,7 +190,7 @@ it("evicts old reports while retaining recent details and lightweight verdicts",
   for (const track of tracks.slice(0, 256)) await verdict(null, track);
   await analyze(null, tracks[0]);
   await verdict(null, tracks[256]);
-  const cache = readdirSync(directory).find((name) => name.startsWith("splayer-analysis-"))!;
+  const cache = "analysis";
   expect(readdirSync(join(directory, cache))).toHaveLength(256);
   expect(await verdict(null, tracks[1])).toBe("genuine");
   await analyze(null, tracks[0]);

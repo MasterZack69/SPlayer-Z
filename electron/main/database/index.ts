@@ -59,6 +59,16 @@ export const initDatabase = (): void => {
     CREATE INDEX IF NOT EXISTS idx_tracks_title ON tracks(title);
     CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
 
+    CREATE TABLE IF NOT EXISTS analysis_verdicts (
+      track_id TEXT PRIMARY KEY,
+      file_key TEXT NOT NULL,
+      verdict TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS delete_analysis_verdict AFTER DELETE ON tracks
+    BEGIN
+      DELETE FROM analysis_verdicts WHERE track_id = OLD.id;
+    END;
+
     CREATE TABLE IF NOT EXISTS account_sessions (
       platform TEXT PRIMARY KEY,
       cookies TEXT NOT NULL DEFAULT '{}',

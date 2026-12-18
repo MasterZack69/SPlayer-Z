@@ -23,7 +23,7 @@ This policy explains how SPlayer-Z processes, stores, and protects information w
 
 ### 2.2 Local runtime and cache data
 
-- Selected music folders, audio metadata, local playlists, lyric caches, and cover thumbnails.
+- Selected music folders, audio metadata, local playlists, lyric caches, cover thumbnails, and local audio analysis verdicts and reports.
 - Audio from streaming servers is not saved into a persistent song cache. Artwork, lyric, and library-index caches are separate.
 - Local diagnostic logs. They are not uploaded automatically; you must explicitly provide them when requesting support.
 

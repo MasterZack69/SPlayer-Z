@@ -2,7 +2,12 @@
 import SongList from "@/components/list/SongList.vue";
 import { useLibraryStore } from "@/stores/library";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
-import { analysisProgress, toggleLibraryAnalysis, verdicts } from "@/services/libraryAnalysis";
+import {
+  analysisProgress,
+  toggleLibraryAnalysis,
+  verdictCategory,
+  verdicts,
+} from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
 
@@ -14,6 +19,26 @@ onMounted(() => {
 });
 const categories = computed(() => Object.keys(tm("analysis.verdicts")));
 const rows = computed(() => library.tracks.map((track) => ({ track, key: analysisKey(track) })));
+watch(
+  () => library.initialized && rows.value,
+  async (entries, _, onCleanup) => {
+    if (!entries) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    const missing = entries.filter(({ key }) => !verdicts.has(key));
+    for (let offset = 0; offset < missing.length; offset += 128) {
+      const ids = missing.slice(offset, offset + 128).map(({ track }) => track.id);
+      const saved = await window.api.analysis.restore(ids).catch(() => null);
+      if (cancelled || !saved) return;
+      for (const [key, verdict] of saved) {
+        if (!verdicts.has(key)) verdicts.set(key, verdictCategory(verdict));
+      }
+    }
+  },
+  { immediate: true },
+);
 const analysisPercent = computed(() => {
   if (!analysisProgress.value) return 0;
   const { completed, total } = analysisProgress.value;

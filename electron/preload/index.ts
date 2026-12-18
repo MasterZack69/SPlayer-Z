@@ -38,6 +38,7 @@ const getInstallType = (): "appimage" | "package" =>
 // 暴露给渲染进程的自定义 API
 const api = {
   analysis: {
+    restore: (trackIds: string[]) => ipcRenderer.invoke("analysis:restore", trackIds),
     analyze: (track: Track) => ipcRenderer.invoke("analysis:analyze", track),
     verdict: (track: Track) => ipcRenderer.invoke("analysis:verdict", track),
   },

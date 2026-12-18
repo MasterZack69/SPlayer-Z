@@ -50,7 +50,7 @@ Settings are declared in `src/settings/schema.ts`, with category implementations
 ```text
 config/             settings.json, streaming.json, lastfm.json
 database/           library.db
-cache/              covers, backgrounds
+cache/              covers, backgrounds, analysis reports
 logs/               application and native diagnostics
 ```
 

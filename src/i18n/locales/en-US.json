@@ -1280,11 +1280,11 @@
       "open": "Open in file manager",
       "change": "Change",
       "reset": "Reset",
-      "hint": "Cover thumbnails and backgrounds live under this folder. Switching wipes the old caches; the new location must be an empty folder.",
+      "hint": "This folder stores cover thumbnails, backgrounds and analysis reports. Switching clears these caches and requires an empty folder.",
       "changedHint": "Cache directory switched",
       "notEmpty": "The selected folder isn't empty. Please pick an empty folder.",
       "switchConfirmTitle": "Switch cache directory?",
-      "switchConfirmDesc": "Current cover / background caches will be cleared before the switch, and the new location must be an empty folder.",
+      "switchConfirmDesc": "Switching clears cached covers, backgrounds and analysis reports. The new folder must be empty.",
       "switchConfirmOk": "Pick Folder",
       "resetConfirmTitle": "Reset to default cache directory?",
       "resetConfirmDesc": "Current file caches will be cleared before resetting."
@@ -1297,6 +1297,7 @@
     "cacheCategory": {
       "covers": "Cover Thumbnails",
       "backgrounds": "Backgrounds",
+      "analysis": "Analysis reports",
       "songs": "Song Files"
     },
     "cacheCategoryClear": {
@@ -1503,7 +1504,6 @@
       "inconclusive": "Unclear",
       "lossyCodec": "Lossy format",
       "genuine": "Lossless",
-      "hiRes": "Hi-Res",
       "possibleLossySource": "Maybe Lossy Source",
       "lossySource": "Lossy Transcode",
       "upsampled": "Likely upsampled",

@@ -11,6 +11,15 @@ let remainingTracks: Track[] = [];
 const pendingRequests = new Map<string, symbol>();
 
 /**
+ * Group verified high-resolution audio with other lossless results.
+ * @param verdict - Native verdict from a fresh or saved analysis.
+ * @returns Category used by the library and report heading.
+ */
+export function verdictCategory(verdict: string): string {
+  return verdict === "hiRes" ? "genuine" : verdict;
+}
+
+/**
  * Discard results and queued work for removed or replaced library entries.
  * @param tracks - Current local library snapshot.
  */
@@ -48,7 +57,7 @@ export async function requestAnalysis<T extends string | AudioAnalysis>(
   try {
     const result = await request(toRaw(track));
     if (pendingRequests.get(key) === token) {
-      verdicts.set(key, typeof result === "string" ? result : result.verdict);
+      verdicts.set(key, verdictCategory(typeof result === "string" ? result : result.verdict));
     }
     return result;
   } catch (error) {

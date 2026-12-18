@@ -3,13 +3,18 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { existsSync, type Dirent } from "node:fs";
 import { store } from "@main/store";
-import { getAppCacheDir, getCoverCacheDir, getBackgroundsDir } from "@main/utils/config";
+import {
+  getAnalysisCacheDir,
+  getAppCacheDir,
+  getCoverCacheDir,
+  getBackgroundsDir,
+} from "@main/utils/config";
 import { syncCoverCacheDir } from "@main/services/engine";
 import { systemLog } from "@main/utils/logger";
 import { defaultCacheDir } from "@main/utils/paths";
 
 /** 已知的缓存类别 */
-export type CacheCategory = "covers" | "backgrounds";
+export type CacheCategory = "covers" | "backgrounds" | "analysis";
 
 /** 缓存介质 */
 export type CacheKind = "file";
@@ -97,6 +102,12 @@ const categoryHandlers: Record<
     size: () => dirSize(getBackgroundsDir()),
     clear: () => clearDir(getBackgroundsDir()),
   },
+  analysis: {
+    kind: "file",
+    path: getAnalysisCacheDir,
+    size: () => dirSize(getAnalysisCacheDir()),
+    clear: () => clearDir(getAnalysisCacheDir()),
+  },
 };
 
 /**
@@ -109,7 +120,7 @@ const idsByKind = (kind: CacheKind): CacheCategory[] =>
     (id) => categoryHandlers[id].kind === kind,
   );
 
-/** Register artwork and background cache management endpoints. */
+/** Register file cache management endpoints. */
 export const registerCacheIpc = (): void => {
   ipcMain.handle("cache:getStats", async (): Promise<CacheStat[]> => {
     const ids = Object.keys(categoryHandlers) as CacheCategory[];

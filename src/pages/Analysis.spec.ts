@@ -6,13 +6,14 @@ import en from "@/i18n/locales/en-US.json";
 import { selectedVerdicts } from "@/services/analysisSelection";
 import { verdicts } from "@/services/libraryAnalysis";
 import type { Track } from "@shared/types/player";
+import { analysisKey } from "@shared/types/analysis";
 import Analysis from "./Analysis.vue";
 
 const library = vi.hoisted(() => ({
   initialized: true,
   tracks: [
-    { source: "local", path: "missing.flac" },
-    { source: "local", path: "song.flac" },
+    { id: "missing", source: "local", path: "missing.flac" },
+    { id: "song", source: "local", path: "song.flac" },
   ] as Track[],
 }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => library }));
@@ -24,8 +25,11 @@ it("filters failed tracks alongside verdicts and clears failures on a successful
   const verdict = vi
     .fn()
     .mockRejectedValueOnce(new Error("Missing file"))
+    .mockResolvedValueOnce("hiRes")
+    .mockResolvedValueOnce("hiRes")
     .mockResolvedValue("genuine");
-  vi.stubGlobal("api", { analysis: { verdict } });
+  const restore = vi.fn().mockResolvedValue([[analysisKey(library.tracks[1]), "hiRes"]]);
+  vi.stubGlobal("api", { analysis: { verdict, restore } });
   const wrapper = mount(Analysis, {
     global: {
       plugins: [
@@ -42,6 +46,11 @@ it("filters failed tracks alongside verdicts and clears failures on a successful
     },
   });
   try {
+    await flushPromises();
+    expect(restore).toHaveBeenCalledWith(["missing", "song"]);
+    expect(wrapper.text()).toContain("Lossless: (1)");
+    expect(wrapper.text()).not.toContain("Hi-Res");
+    expect(verdict).not.toHaveBeenCalled();
     const buttons = wrapper.findAll("button");
     const list = wrapper.getComponent({ name: "SongList" });
     await buttons[0].trigger("click");
@@ -55,6 +64,7 @@ it("filters failed tracks alongside verdicts and clears failures on a successful
     await flushPromises();
     expect(failed.text()).toBe("Failed: (0)");
     expect(wrapper.text()).toContain("Lossless: (2)");
+    expect(list.props("items")).toEqual(library.tracks);
     expect(verdict).toHaveBeenCalledTimes(4);
   } finally {
     wrapper.unmount();
