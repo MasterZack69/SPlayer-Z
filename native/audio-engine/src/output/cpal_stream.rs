@@ -32,6 +32,14 @@ pub(super) fn build_typed_stream_for_format(
     }
 }
 
+/// Build a typed output stream with a gain ramp only when the volume changes.
+/// @param device - Selected output device.
+/// @param config - Negotiated channel count and sample rate.
+/// @param source - Decoder and transition state owned by the callback.
+/// @param volume - Live output gain stored as float bits.
+/// @param stopped - Silence flag for paused and stopped streams.
+/// @param on_failure - Recovery notification for invalidated streams.
+/// @returns The CPAL stream ready for activation.
 fn build_typed_stream<T>(
     device: &cpal::Device,
     config: StreamConfig,
@@ -47,8 +55,8 @@ where
     let mut current_gain: Option<f32> = None;
     let channels = usize::from(config.channels).max(1);
     let stream = {
-        let _props_guard =
-            super::pipewire::pipewire_props::Guard::set_stream_props(config.sample_rate);
+        let _props_guard = matches!(device.as_inner(), cpal::platform::DeviceInner::PipeWire(_))
+            .then(|| super::pipewire::pipewire_props::Guard::set_stream_props(config.sample_rate));
 
         device.build_output_stream(
             config,
@@ -61,7 +69,13 @@ where
                 source.begin_callback(data.len());
                 // New streams start at the requested gain; only live changes need a ramp.
                 let target = f32::from_bits(volume.load(Ordering::Relaxed));
-                let from = current_gain.unwrap_or(target);
+                let from = current_gain.replace(target).unwrap_or(target);
+                if from == target {
+                    for output in data {
+                        *output = T::from_sample(source.next().unwrap_or(0.0) * target);
+                    }
+                    return;
+                }
                 let step = (target - from) / data.len().div_ceil(channels).max(1) as f32;
                 let mut gain = from;
                 for frame in data.chunks_mut(channels) {
@@ -70,7 +84,6 @@ where
                         *output = T::from_sample(source.next().unwrap_or(0.0) * gain);
                     }
                 }
-                current_gain = Some(target);
             },
             move |error| {
                 if !output_error_requires_rebuild(error.kind()) {

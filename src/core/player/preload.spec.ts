@@ -147,6 +147,22 @@ describe("切歌消费真实预载", () => {
     });
   });
 
+  it("shares simultaneous exclusive output selections and allows a later retry", async () => {
+    const id = "exclusive:alsa:hw:CARD=0,DEV=0";
+    const setOutputDevice = vi.fn().mockResolvedValue({ success: true });
+    Object.assign(window.api.player, { setOutputDevice });
+    const { switchDevice } = await import("./index");
+    mocks.volumeMemory = true;
+    try {
+      await Promise.all([switchDevice(id), switchDevice(id)]);
+      expect(setOutputDevice).toHaveBeenCalledOnce();
+      await switchDevice(id);
+      expect(setOutputDevice).toHaveBeenCalledTimes(2);
+    } finally {
+      mocks.volumeMemory = false;
+    }
+  });
+
   it.each(["app", "desktop"])(
     "restores the first track’s volume set through the %s",
     async (source) => {

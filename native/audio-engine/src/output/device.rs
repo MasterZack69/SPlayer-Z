@@ -101,12 +101,48 @@ pub fn default_device_id() -> Option<String> {
     .unwrap_or_default()
 }
 
-/// 按设备 ID（`None` 为默认设备）解析设备与输出配置。
-/// 设备支持 `requested_sample_rate` 时按该速率打开，否则使用设备默认配置。
-/// 样本格式优先沿用设备默认格式：PipeWire 等后端上报的 supported 列表包含
-/// 全部合成格式（顺序 I8…F64），首个条目不代表设备真实能力，直接采用会导致
-/// 以 i8 打开输出流而严重劣化音质。
-fn open_device_internal(
+/// Choose the source rate while preserving the backend's default format and channel preferences.
+/// @param ranges - Supported output formats in device enumeration order.
+/// @param default - Backend default, or None to derive the ALSA default from the same probe.
+/// @param rate - Source sample rate, when known.
+/// @returns The preferred supported configuration or None for an empty ALSA device.
+fn select_config(
+    ranges: &[cpal::SupportedStreamConfigRange],
+    default: Option<SupportedStreamConfig>,
+    rate: Option<u32>,
+) -> Option<SupportedStreamConfig> {
+    let default = match default {
+        Some(config) => config,
+        None => {
+            // CPAL's ALSA default uses the last highest-ranked range and prefers standard rates.
+            let best = ranges
+                .iter()
+                .copied()
+                .max_by(cpal::SupportedStreamConfigRange::cmp_default_heuristics)?;
+            best.try_with_standard_sample_rate()
+                .unwrap_or_else(|| best.with_max_sample_rate())
+        }
+    };
+    let Some(rate) = rate.filter(|&rate| rate != default.sample_rate()) else {
+        return Some(default);
+    };
+    let preferred = ranges
+        .iter()
+        .filter_map(|range| range.try_with_sample_rate(rate))
+        .min_by_key(|config| {
+            (
+                config.sample_format() != default.sample_format(),
+                config.channels() != default.channels(),
+            )
+        });
+    Some(preferred.unwrap_or(default))
+}
+
+/// Resolve the selected Linux endpoint and negotiate its output format.
+/// @param device_id - Saved endpoint ID, or None for the desktop default.
+/// @param requested_sample_rate - Source rate to prefer when supported.
+/// @returns The openable device and selected configuration.
+pub(super) fn open_device(
     device_id: Option<&str>,
     requested_sample_rate: Option<u32>,
 ) -> Result<(cpal::Device, SupportedStreamConfig)> {
@@ -126,66 +162,26 @@ fn open_device_internal(
             find_device(&host, &default_id).context("解析默认输出设备端点失败")?
         }
     };
-    let default_config = device
-        .default_output_config()
-        .context("读取输出设备配置失败")?;
-
-    {
-        let config = match requested_sample_rate {
-            Some(rate) => {
-                if rate == default_config.sample_rate() {
-                    default_config
-                } else {
-                    let default_format = default_config.sample_format();
-                    let default_channels = default_config.channels();
-                    let at_rate = device.supported_output_configs().ok().and_then(|configs| {
-                        let configs: Vec<_> = configs.collect();
-                        configs
-                            .iter()
-                            .copied()
-                            .find(|range| {
-                                range.min_sample_rate() <= rate
-                                    && rate <= range.max_sample_rate()
-                                    && range.sample_format() == default_format
-                                    && range.channels() == default_channels
-                            })
-                            .or_else(|| {
-                                configs.iter().copied().find(|range| {
-                                    range.min_sample_rate() <= rate
-                                        && rate <= range.max_sample_rate()
-                                        && range.sample_format() == default_format
-                                })
-                            })
-                            .or_else(|| {
-                                configs.iter().copied().find(|range| {
-                                    range.min_sample_rate() <= rate
-                                        && rate <= range.max_sample_rate()
-                                        && range.channels() == default_channels
-                                })
-                            })
-                            .or_else(|| {
-                                configs.iter().copied().find(|range| {
-                                    range.min_sample_rate() <= rate
-                                        && rate <= range.max_sample_rate()
-                                })
-                            })
-                            .map(|range| range.with_sample_rate(rate))
-                    });
-                    at_rate.unwrap_or(default_config)
-                }
-            }
-            None => default_config,
-        };
-        Ok((device, config))
-    }
-}
-
-/// Resolve the selected Linux endpoint and requested stream format.
-pub(super) fn open_device(
-    device_id: Option<&str>,
-    requested_sample_rate: Option<u32>,
-) -> Result<(cpal::Device, SupportedStreamConfig)> {
-    open_device_internal(device_id, requested_sample_rate)
+    // ALSA's default_output_config opens the PCM and enumerates all formats itself.
+    let default = if host.id() == cpal::HostId::Alsa {
+        None
+    } else {
+        let config = device
+            .default_output_config()
+            .context("Failed to read the output format")?;
+        if requested_sample_rate.is_none_or(|rate| rate == config.sample_rate()) {
+            return Ok((device, config));
+        }
+        Some(config)
+    };
+    let ranges = match device.supported_output_configs() {
+        Ok(configs) => configs.collect::<Vec<_>>(),
+        Err(_) if default.is_some() => Vec::new(),
+        Err(error) => return Err(error).context("Failed to read ALSA output formats"),
+    };
+    let config = select_config(&ranges, default, requested_sample_rate)
+        .context("No supported audio output formats")?;
+    Ok((device, config))
 }
 
 #[cfg(test)]

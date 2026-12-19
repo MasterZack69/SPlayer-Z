@@ -885,37 +885,63 @@ export const refreshDevices = async (): Promise<void> => {
   if (result.success && result.data) useStatusStore().outputDevices = result.data;
 };
 
-/**
- * 切换音频输出设备
- * @param deviceId - 设备 ID，传 null 跟随系统默认
- */
-export const switchDevice = async (deviceId: string | null): Promise<void> => {
-  const settings = useSettingsStore();
-  const pauseBeforeSwitch =
-    settings.player.pauseOnDeviceSwitch && useStatusStore().state === "playing";
-  const exclusive = settings.player.exclusiveMode;
-  const result = await window.api.player.setOutputDevice(
-    exclusive
-      ? (deviceId ??
-          useStatusStore().outputDevices.find((d) => d.isDefault && d.id.startsWith("exclusive:"))
-            ?.id ??
-          "exclusive:unselected")
-      : deviceId,
-    pauseBeforeSwitch,
-  );
-  if (!result.success && exclusive) toast.error(i18n.global.t("settings.exclusiveUnavailable"));
-  if (result.success) {
-    if (exclusive) settings.player.exclusiveDevice = deviceId;
-    else settings.player.outputDevice = deviceId;
-    const key = trackVolumeKey(useMediaStore().track);
-    const saved = key ? readTrackVolume(key) : null;
-    if (saved !== null) {
-      const result = await window.api.player.setVolume(saved);
-      if (result.success) useStatusStore().volume = saved;
-    } else if (settings.player.rememberDeviceVolume) {
-      await applySavedVolumeForActiveDevice();
+let pendingOutput:
+  | {
+      deviceId: string | null;
+      target: string | null;
+      pause: boolean;
+      done: Promise<void>;
     }
+  | undefined;
+
+/**
+ * Share overlapping exclusive selections from startup and desktop route changes.
+ * @param deviceId - Pinned output ID, or null to follow the desktop default.
+ * @returns Completion of device selection and any saved volume restoration.
+ */
+export const switchDevice = (deviceId: string | null): Promise<void> => {
+  const settings = useSettingsStore();
+  const status = useStatusStore();
+  const pause = settings.player.pauseOnDeviceSwitch && status.state === "playing";
+  const exclusive = settings.player.exclusiveMode;
+  const target = exclusive
+    ? (deviceId ??
+      status.outputDevices.find((d) => d.isDefault && d.id.startsWith("exclusive:"))?.id ??
+      "exclusive:unselected")
+    : deviceId;
+  if (
+    exclusive &&
+    pendingOutput?.target === target &&
+    pendingOutput.deviceId === deviceId &&
+    pendingOutput.pause === pause
+  ) {
+    return pendingOutput.done;
   }
+
+  const done: Promise<void> = window.api.player
+    .setOutputDevice(target, pause)
+    .then(async (result) => {
+      if (pendingOutput?.done !== done) return;
+      if (!result.success) {
+        if (exclusive) toast.error(i18n.global.t("settings.exclusiveUnavailable"));
+        return;
+      }
+      if (exclusive) settings.player.exclusiveDevice = deviceId;
+      else settings.player.outputDevice = deviceId;
+      const key = trackVolumeKey(useMediaStore().track);
+      const saved = key ? readTrackVolume(key) : null;
+      if (saved !== null) {
+        const applied = await window.api.player.setVolume(saved);
+        if (applied.success && pendingOutput?.done === done) status.volume = saved;
+      } else if (settings.player.rememberDeviceVolume) {
+        await applySavedVolumeForActiveDevice();
+      }
+    })
+    .finally(() => {
+      if (pendingOutput?.done === done) pendingOutput = undefined;
+    });
+  pendingOutput = { deviceId, target, pause, done };
+  return done;
 };
 
 /** Apply the saved hardware or shared endpoint when the output mode changes. */

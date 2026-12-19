@@ -740,13 +740,13 @@ export const registerPlayerIpc = (): void => {
     }
   });
 
-  // 设置音量（0.0 ~ 1.0）
+  // Exclusive writes publish the confirmed mixer level through the desktop volume callback.
   ipcMain.handle("player:setVolume", async (_event, volume: number) => {
     try {
       if (!Number.isFinite(volume) || volume < 0 || volume > 1)
         throw new RangeError("Invalid volume");
-      if (desktopVolume?.gain !== undefined) await desktopVolume.set(volume);
-      else getPlayer().setVolume(volume);
+      if (desktopVolume?.gain !== undefined) return { success: await desktopVolume.set(volume) };
+      getPlayer().setVolume(volume);
       mediaService.setVolume(volume);
       return { success: true };
     } catch (error) {

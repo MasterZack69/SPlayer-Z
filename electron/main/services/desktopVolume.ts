@@ -47,7 +47,12 @@ export async function matchExclusiveOutput(
 export class DesktopVolume {
   private closed = false;
   private tail: Promise<void> = Promise.resolve();
-  private pendingRead = false;
+  private pendingRead?: symbol;
+  private pendingWrite?: {
+    percent: number;
+    remember: boolean;
+    result: ReturnType<typeof Promise.withResolvers<boolean>>;
+  };
   private subscriber?: ReturnType<typeof spawn>;
   private retry?: NodeJS.Timeout;
   gain?: number;
@@ -63,7 +68,13 @@ export class DesktopVolume {
     return next;
   }
 
+  /**
+   * Synchronize the player with the desktop sink, including mute and hardware gain.
+   * @param external - Whether the change can update the current track's volume memory.
+   */
   private async read(external = false) {
+    // A write's readback also covers mixer notifications received before this snapshot.
+    this.pendingRead = undefined;
     const sink = await readDefaultSink();
     const channels = Object.values(sink.volume);
     const position = Math.max(...channels.map((v) => v.value)) / 65536;
@@ -82,12 +93,13 @@ export class DesktopVolume {
     );
   }
 
+  /** Queue one refresh for mixer notifications that a scheduled read has not covered. */
   refresh() {
     if (this.closed || this.pendingRead) return;
-    this.pendingRead = true;
+    const token = Symbol();
+    this.pendingRead = token;
     void this.queue(async () => {
-      this.pendingRead = false;
-      await this.read(true);
+      if (this.pendingRead === token) await this.read(true);
     }).catch(() => {});
   }
 
@@ -110,19 +122,43 @@ export class DesktopVolume {
     return this.queue(() => this.read());
   }
 
-  set(gain: number, remember = false) {
-    return this.queue(async () => {
-      const percent = Math.round(volumeGainToPosition(gain) * 100);
-      await pactl("set-sink-volume", "@DEFAULT_SINK@", `${percent}%`);
-      await this.read(remember);
-      if (!this.closed && this.gain !== volumePositionToGain(percent / 100)) {
-        throw new Error("The desktop output did not apply the requested volume");
-      }
-    });
+  /**
+   * Keep only the latest waiting volume while a mixer operation is in flight.
+   * @param gain - Requested player gain.
+   * @param remember - Whether to remember an adjustment from desktop media controls.
+   * @returns True for a confirmed write, false for a superseded or closed request.
+   */
+  set(gain: number, remember = false): Promise<boolean> {
+    if (this.closed) return Promise.resolve(false);
+    const result = Promise.withResolvers<boolean>();
+    const previous = this.pendingWrite;
+    this.pendingWrite = { percent: Math.round(volumeGainToPosition(gain) * 100), remember, result };
+    if (previous) {
+      previous.result.resolve(false);
+    } else {
+      void this.queue(async () => {
+        const write = this.pendingWrite!;
+        this.pendingWrite = undefined;
+        try {
+          await pactl("set-sink-volume", "@DEFAULT_SINK@", `${write.percent}%`);
+          if (!this.closed) await this.read(write.remember);
+          if (!this.closed && this.gain !== volumePositionToGain(write.percent / 100)) {
+            throw new Error("The desktop output did not apply the requested volume");
+          }
+          write.result.resolve(!this.closed);
+        } catch (error) {
+          write.result.reject(error);
+        }
+      });
+    }
+    return result.promise;
   }
 
+  /** Release the mixer subscription and settle any write still waiting to start. */
   stop() {
     this.closed = true;
+    this.pendingWrite?.result.resolve(false);
+    this.pendingWrite = undefined;
     clearTimeout(this.retry);
     this.subscriber?.kill();
   }

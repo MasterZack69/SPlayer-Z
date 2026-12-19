@@ -26,7 +26,10 @@ it.skipIf(!process.env.SPLAYER_TEST_VOLUME_SOCKET)(
       await vi.waitFor(() =>
         expect(apply).toHaveBeenCalledWith(volumePositionToGain(0.47), expect.any(Number), true),
       );
-      await bridge.set(volumePositionToGain(0.71));
+      const writes = [0.53, 0.65, 0.71].map((position) =>
+        bridge.set(volumePositionToGain(position)),
+      );
+      expect(await Promise.all(writes)).toEqual([false, false, true]);
       expect((await run("get-sink-volume", sink)).stdout).toContain("71%");
       await run("set-sink-mute", sink, "1");
       await vi.waitFor(() =>
