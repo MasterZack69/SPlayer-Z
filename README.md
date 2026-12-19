@@ -12,8 +12,13 @@ A cut-down fork of SPlayer-Next primarily focused on local music and user-owned 
 Same as upstream: LRC, eLRC, KRC, QRC, TTML
 
 ## Images
+
 <img width="1920" height="1080" alt="Screenshot From 2026-10-26 11-50-48" src="https://github.com/user-attachments/assets/a455f6ea-bafc-4665-b766-731273cb7fcd" />
 <img width="1920" height="1080" alt="Screenshot From 2026-10-17 17-09-31" src="https://github.com/user-attachments/assets/6f81b209-e8bd-4cc3-b430-e75a2fc6dc27" />
+
+## And a video
+
+https://github.com/user-attachments/assets/a3e984fe-96fb-4b7b-bab6-6505af02e8c7
 
 ## Removed app features
 
@@ -35,6 +40,7 @@ Same as upstream: LRC, eLRC, KRC, QRC, TTML
 See the [contribution guide](docs/en/contributing.md) for setup and contribution requirements. All future commit messages, pull request titles and descriptions, reviews, and new or updated documentation must be in English. Application localization strings may remain in their target languages.
 
 ## Credits
+
 - SPlayer-Z couldn't be possible without [SPlayer-Next](https://github.com/SPlayer-Dev/SPlayer-Next), and that could not be possible without the various people who contribute to it. Special thanks to imsyy, MoYingJi, Kyv001, PhantomPixel and a dozen other cool and awesome people!
 - Audio Analysis logic adapted from [Specty](https://github.com/RoTatsuLabs/Specty), thanks RoTatsu! 
 
