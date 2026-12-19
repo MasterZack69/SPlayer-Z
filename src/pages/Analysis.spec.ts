@@ -18,7 +18,7 @@ const library = vi.hoisted(() => ({
 }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => library }));
 vi.mock("@/components/list/SongList.vue", () => ({
-  default: { name: "SongList", props: ["items"], template: "<div />" },
+  default: { name: "SongList", props: ["items", "searchQuery"], template: "<div />" },
 }));
 
 it("updates unchecked and failed filters as tracks are analyzed and retried", async () => {
@@ -30,12 +30,14 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     .mockResolvedValue("genuine");
   const restore = vi.fn().mockResolvedValue([[analysisKey(library.tracks[1]), "hiRes"]]);
   vi.stubGlobal("api", { analysis: { verdict, restore } });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/analysis", name: "analysis", component: Analysis }],
+  });
+  await router.push("/analysis?filter=Night");
   const wrapper = mount(Analysis, {
     global: {
-      plugins: [
-        createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } }),
-        createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: {} }] }),
-      ],
+      plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } }), router],
       stubs: {
         SButton: { template: "<button><slot /></button>" },
         IconLucidePlay: true,
@@ -55,6 +57,9 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     const list = wrapper.getComponent({ name: "SongList" });
     const unchecked = buttons.find((button) => button.text() === "Unchecked: (1)")!;
     await unchecked.trigger("click");
+    expect(list.props("searchQuery")).toBe("Night");
+    await router.replace({ query: {} });
+    expect(list.props("searchQuery")).toBe("");
     expect(list.props("items")).toEqual([library.tracks[0]]);
     await buttons[0].trigger("click");
     await flushPromises();

@@ -49,7 +49,7 @@ const streaming = reactive({
   init: vi.fn().mockResolvedValue(undefined),
 });
 const SongList = defineComponent({
-  props: { items: { type: Array, required: true } },
+  props: { items: { type: Array, required: true }, preview: Boolean },
   setup: (props) => () =>
     h(
       "div",
@@ -141,6 +141,18 @@ beforeEach(() => {
 });
 
 describe("categorized global search view", () => {
+  it("uses a five-song preview only on the All tab", async () => {
+    library.tracks = Array.from({ length: 6 }, (_, index) => ({ ...track, id: String(index) }));
+    const { wrapper } = await setup();
+    expect(wrapper.getComponent(SongList).props("preview")).toBe(true);
+    expect(wrapper.getComponent(SongList).props("items")).toHaveLength(5);
+    await wrapper.get('[data-category="songs"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.getComponent(SongList).props("preview")).toBe(false);
+    expect(wrapper.getComponent(SongList).props("items")).toHaveLength(6);
+    wrapper.unmount();
+  });
+
   it("renders translated headings and all six result categories without public API calls", async () => {
     const { wrapper } = await setup();
     expect(wrapper.get("h1").text()).toBe("Search: Night");

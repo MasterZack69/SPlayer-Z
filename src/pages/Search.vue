@@ -166,9 +166,7 @@ onMounted(load);
               {{ t("search.showAll") }}
             </SButton>
           </div>
-          <div :style="{ height: `${Math.min(results.songs.length, 5) * 88 + 48}px` }">
-            <SongList :items="results.songs.slice(0, 5)" />
-          </div>
+          <SongList :items="results.songs.slice(0, 5)" preview />
         </section>
         <section v-for="group in groups" :key="group">
           <div class="flex justify-between items-center mb-3 gap-3">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SongList from "@/components/list/SongList.vue";
+import { usePageSearch } from "@/composables/usePageSearch";
 import { useLibraryStore } from "@/stores/library";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import {
@@ -14,6 +15,7 @@ import type { Track } from "@shared/types/player";
 const { t, tm } = useI18n();
 const library = useLibraryStore();
 const router = useRouter();
+const searchQuery = usePageSearch();
 onMounted(() => {
   if (!library.initialized) void library.load();
 });
@@ -125,7 +127,12 @@ function label(track: Track) {
       </div>
     </header>
     <div class="min-h-0 flex-1">
-      <SongList :items="visible" analysis-layout @analysis-select="open">
+      <SongList
+        :items="visible"
+        :search-query="searchQuery"
+        analysis-layout
+        @analysis-select="open"
+      >
         <template #verdict="{ track }">{{ label(track) }}</template>
       </SongList>
     </div>

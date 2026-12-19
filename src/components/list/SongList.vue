@@ -40,6 +40,8 @@ const props = withDefaults(
     /** 歌曲列表数据 */
     items: Track[];
     analysisLayout?: boolean;
+    /** Fit a short preview inside a page that handles its own scrolling. */
+    preview?: boolean;
     /** 搜索关键词 */
     searchQuery?: string;
     /** 显示序号 */
@@ -599,7 +601,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative h-full" @contextmenu.capture="onListContextMenu">
+  <div class="relative" :class="{ 'h-full': !preview }" @contextmenu.capture="onListContextMenu">
     <div class="h-full overflow-x-auto overflow-y-hidden" data-song-scroll>
       <div class="h-full" :style="{ minWidth: minimumWidth }">
         <SContextMenu :items="contextMenuItems" @select="onContextMenu">
@@ -624,9 +626,9 @@ defineExpose({
             :item-height="rowHeight"
             :item-fixed="!discLayout"
             :exact-item-heights="discItemHeights"
-            :padding-bottom="isFloatingPlayerBar ? PLAYER_BAR_GAP : 80"
+            :padding-bottom="preview ? 0 : isFloatingPlayerBar ? PLAYER_BAR_GAP : 80"
             :get-item-key="(item: Track) => item.id"
-            height="100%"
+            :height="preview ? 'auto' : '100%'"
             @scroll="onScroll"
             @reach-bottom="emit('reachBottom')"
           >
@@ -1239,7 +1241,7 @@ defineExpose({
                 </div>
               </div>
             </template>
-            <template #footer>
+            <template v-if="!preview" #footer>
               <slot name="footer">
                 <div
                   v-if="sortedItems.length > 0 && loadingMore"
@@ -1262,6 +1264,7 @@ defineExpose({
     </div>
     <!-- 浮动按钮 -->
     <div
+      v-if="!preview"
       class="absolute right-6 z-20 flex flex-col gap-3 transition-[bottom] duration-300"
       :class="isFloatingPlayerBar ? 'bottom-26' : 'bottom-5'"
     >

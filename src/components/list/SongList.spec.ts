@@ -95,6 +95,7 @@ const VirtualList = defineComponent({
         slots.sticky?.(),
         slots.header?.(),
         ...(props.items as Track[]).map((item, index) => slots.default?.({ item, index })),
+        slots.footer?.(),
       ]),
 });
 /** Mount the real list while keeping virtualization and unrelated popovers out of the test. */
@@ -117,6 +118,18 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
+  it("omits the end message and player spacer in a song preview", async () => {
+    const wrapper = mountList({ preview: true });
+    const list = wrapper.findComponent(VirtualList);
+    expect(wrapper.text()).not.toContain(en.common.noMore);
+    expect(list.attributes("padding-bottom")).toBe("0");
+    expect(list.attributes("height")).toBe("auto");
+    await wrapper.setProps({ preview: false });
+    expect(wrapper.text()).toContain(en.common.noMore);
+    expect(list.attributes("height")).toBe("100%");
+    wrapper.unmount();
+  });
+
   it("renders analysis with the library title cell and opens the report from its row", async () => {
     appearance.songListHiddenColumns = ["index", "album"];
     const wrapper = mountList({ analysisLayout: true });

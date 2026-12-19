@@ -14,6 +14,7 @@ export const matchesSearch = (query: string, ...values: (string | undefined)[]):
 
 export const PAGE_SEARCH_SCOPES: Record<string, string> = {
   library: "library",
+  analysis: "library",
   liked: "liked",
   collection: "collection",
   artist: "artist",
