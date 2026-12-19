@@ -122,4 +122,28 @@ describe("parseArtists", () => {
     assert.deepEqual(parseArtists(""), []);
     assert.deepEqual(parseArtists("  / ; &  "), []);
   });
+
+  it("supports custom literal separators and disables splitting when empty", () => {
+    assert.deepEqual(parseArtists("  A / B & C  ", []), [{ name: "A / B & C" }]);
+    assert.deepEqual(parseArtists("   ", []), []);
+    assert.deepEqual(parseArtists("AC/DC + Artist B", ["+"]), [
+      { name: "AC/DC" },
+      { name: "Artist B" },
+    ]);
+    assert.deepEqual(parseArtists("Artist A + Royal & the Serpent + Artist B", ["+", "&"]), [
+      { name: "Artist A" },
+      { name: "Royal & the Serpent" },
+      { name: "Artist B" },
+    ]);
+    assert.deepEqual(parseArtists("Artist A with Artist B feat Artist C", ["WITH", "feat."]), [
+      { name: "Artist A" },
+      { name: "Artist B" },
+      { name: "Artist C" },
+    ]);
+    assert.deepEqual(parseArtists("Artist A;Artist B", [";"]), [
+      { name: "Artist A" },
+      { name: "Artist B" },
+    ]);
+    assert.deepEqual(parseArtists("Artist A;Artist B", ["   "]), [{ name: "Artist A;Artist B" }]);
+  });
 });

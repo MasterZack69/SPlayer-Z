@@ -580,6 +580,7 @@
       "systemConfig": "System",
       "streaming": "Media Source Config",
       "mediaServerManagement": "Media Source Management",
+      "localLibrary": "Local library",
       "cache": "Cache Management",
       "backupReset": "Backup & Reset",
       "debug": "Debug",
@@ -1198,6 +1199,17 @@
     "systemMediaControls": {
       "label": "System Media Controls",
       "description": "Show playback info in system media controls"
+    },
+    "artistSeparators": {
+      "label": "Artist separators",
+      "description": "Choose how to split multiple artists in local music tags",
+      "button": "Manage",
+      "hint": "Clear the list to keep artist names together. After saving, run a full scan in your local library to update existing tracks.",
+      "placeholder": "Enter a separator",
+      "duplicate": "This separator already exists",
+      "empty": "Artist names will stay together",
+      "clear": "Clear list",
+      "reset": "Restore defaults"
     },
     "rememberWindowState": {
       "label": "Remember Window State",

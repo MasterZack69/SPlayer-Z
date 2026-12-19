@@ -51,6 +51,7 @@ vi.mock("./cue", () => ({
   extractCuePath: vi.fn(() => null),
 }));
 vi.mock("@main/utils/encoding", () => ({ readFileAutoEncoding: vi.fn(async () => "") }));
+vi.mock("@main/store", () => ({ store: { get: () => undefined } }));
 
 import { startScan } from "./scanner";
 

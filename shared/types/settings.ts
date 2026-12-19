@@ -68,6 +68,8 @@ export interface MediaSettings {
 export interface LibrarySettings {
   /** 扫描目录列表 */
   scanDirs: string[];
+  /** Separators used when splitting multiple artists in local music tags. */
+  artistSeparators: string[];
 }
 
 /** 流媒体总开关 */

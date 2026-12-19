@@ -33,6 +33,7 @@ export const defaultSystemConfig: SystemConfig = {
   },
   library: {
     scanDirs: [],
+    artistSeparators: ["/", "&", ";", ",", "×", "|", "、", "，", "feat.", "ft."],
   },
   cache: {
     dir: null,

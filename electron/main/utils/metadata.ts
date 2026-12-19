@@ -1,30 +1,70 @@
+import { defaultSystemConfig } from "../../../shared/defaults/settings";
 import type { Artist, Album } from "@shared/types/player";
-
-/** Common separators between separate artist credits. */
-const ARTIST_SEPARATOR = /\s*(?:\bfeat\.?|\bft\.?)\s+|\s*[/&;,×|、，]\s*/i;
 
 /** Names whose internal separators belong to one artist, not a collaboration. */
 const ARTIST_NAME_EXCEPTIONS = [/Royal\s*&\s*the\s+Serpent/];
 
-const ARTIST_EXCEPTION_PATTERN = new RegExp(
-  `(^|${ARTIST_SEPARATOR.source})\\s*(${ARTIST_NAME_EXCEPTIONS.map((pattern) => pattern.source).join("|")})\\s*(?=$|${ARTIST_SEPARATOR.source})`,
-  "gi",
-);
+// Config saves replace the array reference, so caching only the latest rules is bounded.
+let cachedArtistRules:
+  { values: string[]; separator: RegExp | null; exceptionPattern: RegExp | null } | undefined;
 
 /**
- * Split artist credits while preserving known names containing separator characters.
+ * Compile and cache artist separator and exception regular expressions for a separator list.
+ * @param separators - Configured separators, falling back to defaults when omitted.
+ * @returns Compiled separator and exception matchers, or nulls when splitting is disabled.
+ */
+const getArtistRules = (
+  separators?: string[],
+): { separator: RegExp | null; exceptionPattern: RegExp | null } => {
+  const values = Array.isArray(separators)
+    ? separators
+    : defaultSystemConfig.library.artistSeparators;
+  if (cachedArtistRules?.values !== values) {
+    const patterns = values
+      .filter((value) => typeof value === "string" && value.trim())
+      .sort((a, b) => b.length - a.length)
+      .map((value) => {
+        // Keep word-boundary, optional dot, and trailing-space rules for collaboration credits.
+        if (/^(feat|ft)\.$/i.test(value)) return `\\s*\\b${value.slice(0, -1)}\\.?\\s+`;
+        return `\\s*${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`;
+      });
+    if (!patterns.length) {
+      cachedArtistRules = { values, separator: null, exceptionPattern: null };
+    } else {
+      const separatorSource = patterns.join("|");
+      cachedArtistRules = {
+        values,
+        separator: new RegExp(separatorSource, "i"),
+        exceptionPattern: new RegExp(
+          `(^|${separatorSource})\\s*(${ARTIST_NAME_EXCEPTIONS.map((pattern) => pattern.source).join("|")})\\s*(?=$|${separatorSource})`,
+          "gi",
+        ),
+      };
+    }
+  }
+  return cachedArtistRules;
+};
+
+/**
+ * Split artist credits using configured separators while preserving known exception names.
  * @param raw - Original artist tag, possibly containing multiple credited artists.
+ * @param separators - Optional list of separators; an empty array disables splitting.
  * @returns Artist records retaining the tag's spelling and order.
  */
-export const parseArtists = (raw: string): Artist[] => {
+export const parseArtists = (raw: string, separators?: string[]): Artist[] => {
   if (!raw) return [];
+  const { separator, exceptionPattern } = getArtistRules(separators);
+  if (!separator || !exceptionPattern) {
+    const trimmed = raw.trim();
+    return trimmed ? [{ name: trimmed }] : [];
+  }
   const names: string[] = [];
   let position = 0;
-  for (const match of raw.matchAll(ARTIST_EXCEPTION_PATTERN)) {
-    names.push(...raw.slice(position, match.index).split(ARTIST_SEPARATOR), match[2]);
+  for (const match of raw.matchAll(exceptionPattern)) {
+    names.push(...raw.slice(position, match.index).split(separator), match[2]);
     position = match.index + match[0].length;
   }
-  names.push(...raw.slice(position).split(ARTIST_SEPARATOR));
+  names.push(...raw.slice(position).split(separator));
   return names
     .map((name) => name.trim())
     .filter(Boolean)
