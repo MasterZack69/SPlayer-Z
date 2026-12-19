@@ -1444,8 +1444,8 @@
   "errors": {
     "PERMISSION_DENIED": "当前账号没有执行此操作的权限",
     "dialogTitle": "出错了",
-    "deviceHint": "未检测到可用的音频输出设备，请连接耳机或音箱后重试。",
-    "DEVICE_NOT_FOUND": "未找到音频输出设备",
+    "deviceHint": "请连接或重新连接耳机或音箱，然后重试。如果使用独占播放，请尝试关闭所有其他应用。",
+    "DEVICE_NOT_FOUND": "未找到音频输出设备。",
     "DEVICE_INIT_FAILED": "音频设备初始化失败",
     "FILE_NOT_FOUND": "文件不存在或无法访问",
     "FILE_NO_AUDIO_STREAM": "文件中未找到音频流",
