@@ -13,6 +13,8 @@ export type HotkeyActionId =
   | "player.volumeDown"
   | "player.cycleRepeat"
   | "player.toggleShuffle"
+  | "view.goBack"
+  | "view.goForward"
   | "view.openPlayer"
   | "view.closePlayer"
   | "view.togglePlayer"

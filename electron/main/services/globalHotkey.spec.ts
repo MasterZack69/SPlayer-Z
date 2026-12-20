@@ -5,7 +5,7 @@ import { defaultSystemConfig } from "@shared/defaults/settings";
 import { deepMerge } from "@main/store/utils";
 
 const mocks = vi.hoisted(() => ({
-  saved: undefined as Partial<HotkeyConfig> | undefined,
+  saved: undefined as Partial<typeof defaultSystemConfig.hotkeys> | undefined,
   register: vi.fn(() => true),
   unregisterAll: vi.fn(),
   broadcast: vi.fn(),
@@ -67,6 +67,15 @@ describe("global shortcut defaults", () => {
     mocks.saved = { bindings: defaultHotkeyConfig.bindings };
     initGlobalHotkey();
     expect(mocks.register).not.toHaveBeenCalled();
+  });
+  it("only assigns new navigation defaults when the keys are free", () => {
+    mocks.saved = {
+      bindings: { "view.openPlayer": { inApp: "Alt+Left", global: null } },
+    };
+    const { bindings } = getHotkeyConfig();
+    expect(bindings["view.openPlayer"].inApp).toBe("Alt+Left");
+    expect(bindings["view.goBack"].inApp).toBeNull();
+    expect(bindings["view.goForward"].inApp).toBe("Alt+Right");
   });
   it("honors an explicitly saved opt-in", () => {
     mocks.saved = { ...defaultHotkeyConfig, globalEnabled: true };

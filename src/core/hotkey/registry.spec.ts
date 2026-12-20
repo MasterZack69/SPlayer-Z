@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultHotkeyBindings } from "@shared/defaults/hotkeys";
 
 const mocks = vi.hoisted(() => ({
+  back: vi.fn(),
+  forward: vi.fn(),
   isPlayerExpanded: false,
   setPlayerExpanded: vi.fn(),
 }));
 
+vi.mock("@/router", () => ({ default: { back: mocks.back, forward: mocks.forward } }));
 vi.mock("@/services/playerTransition", () => ({
   setPlayerExpanded: (expanded: boolean) => {
     mocks.setPlayerExpanded(expanded);
@@ -25,8 +28,21 @@ import { buildRegistry, dispatch } from "./registry";
 describe("hotkey action registry", () => {
   beforeEach(() => {
     mocks.isPlayerExpanded = false;
-    mocks.setPlayerExpanded.mockClear();
+    vi.clearAllMocks();
     buildRegistry();
+  });
+
+  it.each([
+    ["view.goBack", "Alt+Left", "back"],
+    ["view.goForward", "Alt+Right", "forward"],
+  ] as const)("navigates with the in-app shortcut for %s", (action, shortcut, method) => {
+    expect(defaultHotkeyBindings[action]).toEqual({ inApp: shortcut, global: null });
+    const matches = Object.values(defaultHotkeyBindings).filter(
+      ({ inApp, global }) => inApp === shortcut || global === shortcut,
+    );
+    expect(matches).toHaveLength(1);
+    expect(dispatch(action)).toBe(true);
+    expect(mocks[method]).toHaveBeenCalledOnce();
   });
 
   it("defines default binding for view.togglePlayer", () => {

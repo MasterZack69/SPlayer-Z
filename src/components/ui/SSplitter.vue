@@ -201,7 +201,7 @@ const finishDrag = (event?: PointerEvent): void => {
  * @param event - Keyboard event on the separator handle.
  */
 const onKeyDown = (event: KeyboardEvent): void => {
-  if (props.disabled || !rootRef.value) return;
+  if (event.defaultPrevented || props.disabled || !rootRef.value) return;
   const increaseKey = isHorizontal.value ? "ArrowRight" : "ArrowDown";
   const decreaseKey = isHorizontal.value ? "ArrowLeft" : "ArrowUp";
   const { min, max } = getBounds();

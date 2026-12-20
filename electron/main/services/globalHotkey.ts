@@ -29,18 +29,21 @@ let conflicts: HotkeyConflict[] = [];
 let suspended = false;
 
 /**
- * Read the complete shortcut configuration, filling missing fields from defaults
- * while preserving explicit `null` unbindings.
+ * Fill missing shortcuts without overriding saved assignments or explicit unbindings.
  * @returns Normalized hotkey configuration.
  */
 const readConfig = (): HotkeyConfig => {
   const stored = store.get("hotkeys");
   const storedBindings = stored?.bindings ?? {};
+  const assigned = new Set(
+    Object.values(storedBindings).flatMap((binding) => [binding.inApp, binding.global]),
+  );
   const bindings = {} as HotkeyBindingsMap;
   for (const { id, defaultBinding, allowGlobal } of HOTKEY_ACTIONS) {
     const entry = storedBindings[id];
+    const inAppDefault = assigned.has(defaultBinding.inApp) ? null : defaultBinding.inApp;
     bindings[id] = {
-      inApp: entry?.inApp === undefined ? defaultBinding.inApp : entry.inApp,
+      inApp: entry?.inApp === undefined ? inAppDefault : entry.inApp,
       global: !allowGlobal
         ? null
         : entry?.global === undefined

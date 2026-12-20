@@ -288,7 +288,7 @@ const onPointerCancel = (): void => {
  * @param event - Keyboard event targeting the slider.
  */
 const onKeyDown = (event: KeyboardEvent): void => {
-  if (!props.label || props.disabled) return;
+  if (event.defaultPrevented || !props.label || props.disabled) return;
   let value = displayValue.value;
   if (event.key === "ArrowRight" || event.key === "ArrowUp") value += props.step;
   else if (event.key === "ArrowLeft" || event.key === "ArrowDown") value -= props.step;

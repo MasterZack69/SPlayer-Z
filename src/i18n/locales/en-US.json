@@ -856,6 +856,8 @@
         "volumeDown": "Volume down",
         "cycleRepeat": "Cycle repeat mode",
         "toggleShuffle": "Toggle shuffle",
+        "goBack": "Go back",
+        "goForward": "Go forward",
         "openPlayer": "Open player view",
         "closePlayer": "Close player view",
         "togglePlayer": "Expand / collapse player view",

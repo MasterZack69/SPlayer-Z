@@ -25,6 +25,8 @@ These are local library and playback statistics, not online recommendations. Emp
 
 ## Organize and find music
 
+Press **Alt+Left** to go back or **Alt+Right** to go forward through your page history. You can change both shortcuts in **Settings → Hotkey Settings**.
+
 - **Songs** shows indexed local songs.
 - **Artists**, **Albums**, **Genres**, and **Folders** offer different views of that library.
 - **Liked Songs** holds locally liked tracks; personal playlists remain available.

@@ -6,6 +6,7 @@ import { setPlayerExpanded } from "@/services/playerTransition";
  */
 
 import type { HotkeyActionId } from "@shared/types/hotkey";
+import router from "@/router";
 import { useStatusStore } from "@/stores/status";
 import { useSettingsDialog } from "@/settings/useSettingsDialog";
 import * as player from "@/core/player";
@@ -57,6 +58,8 @@ export const buildRegistry = (): void => {
   handlers.set("player.cycleRepeat", () => player.cycleRepeatMode());
   // 随机模式
   handlers.set("player.toggleShuffle", () => player.toggleShuffleMode());
+  handlers.set("view.goBack", () => router.back());
+  handlers.set("view.goForward", () => router.forward());
   // 打开播放器
   handlers.set("view.openPlayer", () => {
     setPlayerExpanded(true);

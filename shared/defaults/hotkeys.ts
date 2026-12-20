@@ -92,6 +92,18 @@ export const HOTKEY_ACTIONS: HotkeyActionMeta[] = [
     allowGlobal: true,
   },
   {
+    id: "view.goBack",
+    labelKey: "settings.hotkeys.actions.goBack",
+    defaultBinding: { inApp: "Alt+Left", global: null },
+    allowGlobal: false,
+  },
+  {
+    id: "view.goForward",
+    labelKey: "settings.hotkeys.actions.goForward",
+    defaultBinding: { inApp: "Alt+Right", global: null },
+    allowGlobal: false,
+  },
+  {
     id: "view.openPlayer",
     labelKey: "settings.hotkeys.actions.openPlayer",
     defaultBinding: { inApp: "CommandOrControl+Enter", global: null },

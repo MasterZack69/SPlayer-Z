@@ -856,6 +856,8 @@
         "volumeDown": "音量减小",
         "cycleRepeat": "切换循环模式",
         "toggleShuffle": "切换随机播放",
+        "goBack": "后退",
+        "goForward": "前进",
         "openPlayer": "打开播放界面",
         "closePlayer": "关闭播放界面",
         "togglePlayer": "展开 / 收起播放界面",
