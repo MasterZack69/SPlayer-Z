@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getWordSweepProgress } from "lyric-kit";
+import { getCurrentTime } from "@/services/playback";
 import { useStatusStore } from "@/stores/status";
 import { useMediaStore } from "@/stores/media";
 import { useSettingsStore } from "@/stores/settings";
@@ -37,14 +38,6 @@ const wordMode = computed(() => {
   );
 });
 const active = computed(() => visibility.value === "visible" && !status.isPlayerExpanded);
-const time = computed(() => (active.value ? status.position + status.lyricOffsetMs : null));
-const scroll = computed(() => {
-  if (!line.value || time.value === null || !overflow.value) return 0;
-  const duration = line.value.endTime - line.value.startTime;
-  const progress =
-    duration > 0 ? Math.max(0, Math.min(1, (time.value - line.value.startTime) / duration)) : 0;
-  return -overflow.value * progress;
-});
 /** Measure overflow after lyric or viewport changes. */
 const measure = (): void => {
   overflow.value = Math.max(
@@ -54,6 +47,50 @@ const measure = (): void => {
 };
 useResizeObserver([viewport, textElement], measure);
 watch(original, () => nextTick(measure));
+
+// Share one frame timestamp across overflow scroll and word sweep to avoid desynced transitions.
+watchPostEffect((onCleanup) => {
+  const content = textElement.value;
+  const current = toRaw(line.value);
+  if (!content || !current || !active.value) return;
+
+  const distance = overflow.value;
+  if (!distance) content.style.removeProperty("transform");
+  const words = wordMode.value ? (Array.from(content.children) as HTMLElement[]) : [];
+  if (!words.length && !distance) return;
+
+  const offset = status.lyricOffsetMs;
+  const lastProgress: number[] = [];
+  let lastOffset: number | undefined;
+  let frame = 0;
+
+  /** Update changed scroll offset and word progress from the current interpolated playback time. */
+  const renderFrame = (): void => {
+    frame = requestAnimationFrame(renderFrame);
+    const currentMs = getCurrentTime() + offset;
+    if (distance) {
+      const duration = current.endTime - current.startTime;
+      const progress =
+        duration > 0 ? Math.max(0, Math.min(1, (currentMs - current.startTime) / duration)) : 0;
+      const x = -distance * progress;
+      if (x !== lastOffset) {
+        content.style.transform = `translateX(${x}px)`;
+        lastOffset = x;
+      }
+    }
+    const count = Math.min(words.length, current.words.length);
+    for (let i = 0; i < count; i++) {
+      const progress = getWordSweepProgress(current.words[i], current.startTime, currentMs);
+      if (progress !== lastProgress[i]) {
+        words[i].style.setProperty("--progress", String(progress));
+        lastProgress[i] = progress;
+      }
+    }
+  };
+
+  renderFrame();
+  onCleanup(() => cancelAnimationFrame(frame));
+});
 </script>
 
 <template>
@@ -65,19 +102,13 @@ watch(original, () => nextTick(measure));
       class="min-w-0 overflow-hidden text-on-surface-variant"
       :class="compact ? 'text-xs leading-tight mt-0.5' : 'text-sm mt-1'"
     >
-      <span
-        ref="textElement"
-        class="inline-block whitespace-pre align-top transition-transform duration-200 ease-linear motion-reduce:transition-none"
-        :style="{ transform: `translateX(${scroll}px)` }"
-      >
+      <span ref="textElement" class="inline-block whitespace-pre align-top">
         <template v-if="wordMode">
           <span
             v-for="(word, index) in line.words"
             :key="index"
             class="bar-word"
-            :style="{
-              '--progress': time === null ? 1 : getWordSweepProgress(word, line.startTime, time),
-            }"
+            :style="!active ? { '--progress': 1 } : undefined"
           >
             {{ word.word }}
           </span>
@@ -96,8 +127,8 @@ watch(original, () => nextTick(measure));
   -webkit-text-fill-color: transparent;
   background-image: linear-gradient(
     90deg,
-    rgb(var(--s-on-surface)) calc(var(--progress) * 100%),
-    rgb(var(--s-on-surface-variant) / 0.55) calc(var(--progress) * 100%)
+    rgb(var(--s-on-surface)) calc(var(--progress, 1) * 100%),
+    rgb(var(--s-on-surface-variant) / 0.55) calc(var(--progress, 1) * 100%)
   );
 }
 </style>
