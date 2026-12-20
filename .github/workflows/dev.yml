@@ -92,15 +92,33 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Upload Artifact
+      - name: Upload AppImage
         uses: actions/upload-artifact@v7
         with:
-          name: SPlayer-Z-${{ matrix.target }}
-          path: |
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.rpm
-            dist/*.tar.gz
-            dist/*.pacman
-          compression-level: 0
+          path: dist/*.AppImage
+          archive: false
+          if-no-files-found: error
+      - name: Upload deb
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.deb
+          archive: false
+          if-no-files-found: error
+      - name: Upload rpm
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.rpm
+          archive: false
+          if-no-files-found: error
+      - name: Upload tar.gz
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.tar.gz
+          archive: false
+          if-no-files-found: error
+      - name: Upload pacman
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.pacman
+          archive: false
           if-no-files-found: error
