@@ -1534,8 +1534,8 @@
       "lossySource": "A low, steep cutoff and supporting evidence across the track suggest it was transcoded from a lossy source.",
       "upsampled": "Sample interpolation or a corroborated source-rate cutoff indicates upsampling."
     },
-    "loading": "Reading the audio…",
-    "loadingDetail": "The track is decoded separately from playback.",
+    "loading": "Loading analysis…",
+    "loadingDetail": "Audio is decoded only when no matching report is available.",
     "failed": "Analysis could not be completed for this track.",
     "noTrack": "Choose Analyze from a track's More menu to begin.",
     "measurements": "Level measurements",

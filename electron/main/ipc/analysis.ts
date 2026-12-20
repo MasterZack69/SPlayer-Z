@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, rm, stat, utimes } from "node:fs/promises";
+import { opendir, readFile, rm, stat } from "node:fs/promises";
 import { writeFile } from "atomically";
 import { mkdtempSync, rmSync } from "node:fs";
 import { serialize, deserialize } from "node:v8";
 import { ANALYSIS_WORKERS, analysisKey, type AnalysisSource } from "@shared/types/analysis";
-import { join, extname } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { app, ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
 import type { AudioAnalysis } from "@shared/types/analysis";
@@ -83,9 +83,11 @@ function reportKey(track: AnalysisSource, version?: string): string {
     .digest("base64url");
 }
 
-// Each report includes a 192 KiB spectrogram. Repeat bulk scans only need the verdict.
-const REPORT_LIMIT = 256;
+// Only reports outside the local library compete for temporary storage.
+const TEMPORARY_REPORT_LIMIT = 256;
 const VERDICT_LIMIT = 16_384;
+const REPORT_REFERENCE = "SELECT 1 FROM analysis_verdicts WHERE file_key = ? LIMIT 1";
+type LoadedReport = { data: AudioAnalysis; file?: string };
 
 /**
  * Refresh a cache entry and evict the least recently used value at capacity.
@@ -109,43 +111,52 @@ function remember(cache: Map<string, string>, key: string, value: string, limit:
 export const registerAnalysisIpc = (): void => {
   let directory: string | undefined;
   let cacheRoot: string | undefined;
-  let indexing: Promise<void> | undefined;
   let active = 0;
   const waiting: Array<() => void> = [];
-  const pending = new Map<string, Promise<AudioAnalysis>>();
-  const files = new Map<string, string>();
+  const pending = new Map<string, Promise<LoadedReport>>();
+  const temporary = new Map<string, string>();
   const verdicts = new Map<string, string>();
 
   /**
-   * Restore the disk cache in recency order and prune surplus files after an interrupted write.
+   * Delete a superseded or expired report only when no track or request still needs it.
+   * @param root - Directory containing the report.
+   * @param key - Versioned report identifier.
+   * @param referenced - Reusable library lookup for directory cleanup.
+   */
+  const discardUnused = async (
+    root: string,
+    key: string,
+    referenced = getDb().prepare<[string]>(REPORT_REFERENCE),
+  ): Promise<void> => {
+    if (!/^[\w-]{43}$/.test(key) || pending.has(key) || temporary.has(key) || referenced.get(key))
+      return;
+    await rm(join(root, key + ".bin"), { force: true }).catch(() => {
+      streamingLog.warn("Could not remove an unused analysis report");
+    });
+  };
+
+  /**
+   * Remove orphaned reports without building a library-sized file list in memory.
    * @param root - Current analysis cache directory.
    */
-  const indexReports = async (root: string) => {
-    await mkdir(root, { recursive: true });
-    const names = (await readdir(root)).filter((name) => /^[\w-]{43}\.bin$/.test(name));
-    const entries = await Promise.all(
-      names.map(async (name) => {
-        const file = join(root, name);
-        const info = await stat(file).catch(() => undefined);
-        return { file, key: name.slice(0, -4), time: info?.mtimeMs ?? 0 };
-      }),
-    );
-    for (const { file, key, time } of entries.sort((a, b) => a.time - b.time)) {
+  const pruneReports = async (root: string): Promise<void> => {
+    const referenced = getDb().prepare<[string]>(REPORT_REFERENCE);
+    for await (const entry of await opendir(root)) {
       if (root !== cacheRoot) return;
-      if (!time) continue;
-      const evicted = remember(files, key, file, REPORT_LIMIT);
-      if (evicted) await rm(evicted, { force: true });
+      if (entry.isFile() && entry.name.endsWith(".bin")) {
+        await discardUnused(root, entry.name.slice(0, -4), referenced);
+      }
     }
   };
 
   /**
-   * Load a recent report or measure the current source within the worker limit.
+   * Read a versioned report directly or measure the source within the worker limit.
    * @param track - Track or CUE range to measure.
    * @param key - Cache key for the requested version.
    * @param version - Local file identity at dispatch.
-   * @returns The full report for this request.
+   * @returns The report and its file when successfully cached.
    */
-  const load = async (track: Track, key: string, version?: string): Promise<AudioAnalysis> => {
+  const load = async (track: Track, key: string, version?: string): Promise<LoadedReport> => {
     if (active === ANALYSIS_WORKERS) {
       await new Promise<void>((resolve) => waiting.push(resolve));
     } else {
@@ -153,52 +164,45 @@ export const registerAnalysisIpc = (): void => {
     }
     try {
       const root = version ? getAnalysisCacheDir() : undefined;
-      if (root) {
-        if (root !== cacheRoot) {
-          if (cacheRoot) {
-            for (const [id, path] of files) {
-              if (path.startsWith(cacheRoot + "/")) files.delete(id);
-            }
+      if (root && root !== cacheRoot) {
+        if (cacheRoot) {
+          for (const [id, path] of temporary) {
+            if (path.startsWith(cacheRoot + "/")) temporary.delete(id);
           }
-          cacheRoot = root;
-          indexing = indexReports(root).catch(() => {
-            if (cacheRoot === root) cacheRoot = undefined;
-            streamingLog.warn("Could not open the analysis report cache");
-          });
         }
-        await indexing;
+        cacheRoot = root;
+        void pruneReports(root).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT")
+            streamingLog.warn("Could not clean up the analysis report cache");
+        });
       }
-      const cached = files.get(key);
+      const cached = root ? join(root, key + ".bin") : temporary.get(key);
       if (cached) {
-        remember(files, key, cached, REPORT_LIMIT);
         try {
           const data = deserialize(await readFile(cached)) as AudioAnalysis;
-          if (version) {
-            const now = new Date();
-            await utimes(cached, now, now).catch(() => {});
+          return { data, file: cached };
+        } catch (error) {
+          temporary.delete(key);
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            await rm(cached, { force: true }).catch(() => {});
           }
-          return data;
-        } catch {
-          files.delete(key);
-          await rm(cached, { force: true }).catch(() => {});
         }
       }
       const data = await measure(track);
       if (version !== (await fileVersion(track))) {
         throw new Error("Audio file changed during analysis");
       }
-      if (root && (root !== cacheRoot || root !== getAnalysisCacheDir())) return data;
+      if (root && (root !== cacheRoot || root !== getAnalysisCacheDir())) return { data };
       const destination =
         root ?? (directory ??= mkdtempSync(join(app.getPath("temp"), "splayer-analysis-")));
       const file = join(destination, key + ".bin");
       try {
         await writeFile(file, serialize(data));
-        const evicted = remember(files, key, file, REPORT_LIMIT);
-        if (evicted) await rm(evicted, { force: true });
+        return { data, file };
       } catch {
         streamingLog.warn("Could not cache the analysis report");
+        return { data };
       }
-      return data;
     } finally {
       const next = waiting.shift();
       if (next) next();
@@ -215,20 +219,22 @@ export const registerAnalysisIpc = (): void => {
   const lookup = async (track: Track, summary: boolean) => {
     const version = await fileVersion(track);
     const key = reportKey(track, version);
-    if (summary) {
-      let verdict = verdicts.get(key);
-      if (!verdict && version && track.id) {
-        const saved = getDb()
-          .prepare<[string, string], { verdict: string }>(
-            "SELECT verdict FROM analysis_verdicts WHERE track_id = ? AND file_key = ?",
-          )
-          .get(track.id, key);
-        verdict = saved?.verdict;
-      }
-      if (verdict) {
-        remember(verdicts, key, verdict, VERDICT_LIMIT);
-        return verdict;
-      }
+    const recent = summary && verdicts.get(key);
+    if (recent) {
+      remember(verdicts, key, recent, VERDICT_LIMIT);
+      return recent;
+    }
+    const saved =
+      version && track.id
+        ? getDb()
+            .prepare<[string], { fileKey: string; verdict: string }>(
+              "SELECT file_key AS fileKey, verdict FROM analysis_verdicts WHERE track_id = ?",
+            )
+            .get(track.id)
+        : undefined;
+    if (summary && saved?.fileKey === key) {
+      remember(verdicts, key, saved.verdict, VERDICT_LIMIT);
+      return saved.verdict;
     }
     let report = pending.get(key);
     if (!report) {
@@ -238,8 +244,8 @@ export const registerAnalysisIpc = (): void => {
       report = load(track, key, version).finally(() => pending.delete(key));
       pending.set(key, report);
     }
-    const data = await report;
-    if (version && track.id) {
+    const { data, file } = await report;
+    if (version && track.id && (saved?.fileKey !== key || saved.verdict !== data.verdict)) {
       getDb()
         .prepare(
           `INSERT INTO analysis_verdicts (track_id, file_key, verdict)
@@ -248,6 +254,15 @@ export const registerAnalysisIpc = (): void => {
            WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict`,
         )
         .run(key, data.verdict, track.id);
+      if (saved && saved.fileKey !== key) {
+        await discardUnused(getAnalysisCacheDir(), saved.fileKey);
+      }
+    }
+    if (version && getDb().prepare(REPORT_REFERENCE).get(key)) {
+      temporary.delete(key);
+    } else if (file) {
+      const evicted = remember(temporary, key, file, TEMPORARY_REPORT_LIMIT);
+      if (evicted) await discardUnused(dirname(evicted), basename(evicted, ".bin"));
     }
     remember(verdicts, key, data.verdict, VERDICT_LIMIT);
     return summary ? data.verdict : data;
@@ -279,6 +294,7 @@ export const registerAnalysisIpc = (): void => {
   ipcMain.handle("analysis:analyze", (_event, track: Track) => lookup(track, false));
   ipcMain.handle("analysis:verdict", (_event, track: Track) => lookup(track, true));
   app.once("will-quit", () => {
+    cacheRoot = undefined;
     if (directory) rmSync(directory, { recursive: true, force: true });
   });
 };

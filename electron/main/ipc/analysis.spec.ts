@@ -92,6 +92,7 @@ it("restores verified CUE results after restart and rejects changed or missing a
   mocks.measure.mockResolvedValue({ ...report, verdict: "damaged" });
   expect(await restarted.get("analysis:verdict")(null, track)).toBe("damaged");
   expect(await restore(null, [track.id])).toEqual([[analysisKey(track), "damaged"]]);
+  expect(readdirSync(join(directory, "analysis"))).toHaveLength(1);
   rmSync(path);
   expect(await restore(null, [track.id])).toEqual([]);
 });
@@ -170,7 +171,41 @@ it("limits native analysis concurrency and releases a worker after failure", asy
   ]);
 });
 
-it("evicts old reports while retaining recent details and lightweight verdicts", async () => {
+it("keeps all indexed reports across restarts when the library exceeds 256 tracks", async () => {
+  const path = join(directory, "album.flac");
+  writeFileSync(path, "audio");
+  const insert = db.prepare(
+    "INSERT INTO tracks (id, path, cue_audio_path, cue_start_ms, cue_end_ms) VALUES (?, ?, ?, ?, ?)",
+  );
+  const tracks = Array.from({ length: 257 }, (_, index) => {
+    const id = String(index);
+    const start = index * 1000;
+    insert.run(id, "album.cue#" + id, path, start, start + 1000);
+    return { id, source: "local", cueAudioPath: path, cueStartMs: start, cueEndMs: start + 1000 };
+  });
+  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([12, 34]) };
+  mocks.measure.mockResolvedValue(report);
+  const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  for (const track of tracks) await first.get("analysis:verdict")(null, track);
+  expect(readdirSync(join(directory, "analysis"))).toHaveLength(tracks.length);
+
+  mocks.once.mock.calls.at(-1)![1]();
+  db.close();
+  const orphan = "a".repeat(43) + ".bin";
+  writeFileSync(join(directory, "analysis", orphan), "orphaned report");
+  db = new DatabaseSync(join(directory, "library.db"));
+  registerAnalysisIpc();
+  const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  for (const track of tracks) {
+    expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
+  }
+  expect(mocks.measure).toHaveBeenCalledTimes(tracks.length);
+  await vi.waitFor(() =>
+    expect(readdirSync(join(directory, "analysis"))).toHaveLength(tracks.length),
+  );
+});
+
+it("bounds reports outside the library while retaining recent details and lightweight verdicts", async () => {
   const handlers = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   const path = join(directory, "album.flac");
   writeFileSync(path, "audio");

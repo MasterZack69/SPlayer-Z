@@ -24,7 +24,9 @@ Track analysis uses a separate FFmpeg decoder on a Rust worker thread, leaving p
 
 Analyze All processes up to three tracks at a time. Pause lets dispatched tracks finish and keeps their results. Resume continues with the remaining tracks from the same library snapshot, skipping removed or replaced entries.
 
-The library database saves successful local verdicts across restarts. Opening Analysis restores results for matching files and CUE ranges. The main process keeps up to 16,384 recent verdicts in memory and caches up to 256 full reports. Local reports use the configured cache directory. Clearing the report cache keeps the library verdicts. Opening an evicted report measures that track again. Server results last for the current session. Bulk and detail requests share active measurements.
+The library database saves successful local verdicts across restarts. Each analyzed library track or CUE range can keep its full report in the configured cache directory, including a 192 KiB spectrogram. The main process reads reports on demand by file version and removes unreferenced files when it first opens the cache. Clearing the report cache keeps the library verdicts. Opening a missing report measures that track again.
+
+The main process keeps up to 16,384 recent verdicts in memory. Up to 256 temporary reports can be kept for tracks outside the local library. Server results last for the current session. Bulk and detail requests share active measurements.
 
 Opening a report or running Analyze All checks the current local audio file before reusing a result. For CUE tracks, this check uses the underlying audio file. Select **Failed** to find tracks that could not be analyzed. Open a track or run Analyze All to retry it. A successful retry replaces the failure with the new verdict.
 

@@ -28,5 +28,5 @@ export const getCoverCacheDir = (): string => path.join(getAppCacheDir(), "cover
 /** 当前生效的背景图目录 */
 export const getBackgroundsDir = (): string => path.join(getAppCacheDir(), "backgrounds");
 
-/** @returns Directory for recent local spectrogram reports. */
+/** @returns Directory for local spectrogram reports. */
 export const getAnalysisCacheDir = (): string => path.join(getAppCacheDir(), "analysis");

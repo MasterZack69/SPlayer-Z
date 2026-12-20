@@ -64,6 +64,7 @@ export const initDatabase = (): void => {
       file_key TEXT NOT NULL,
       verdict TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS idx_analysis_verdicts_file_key ON analysis_verdicts(file_key);
     CREATE TRIGGER IF NOT EXISTS delete_analysis_verdict AFTER DELETE ON tracks
     BEGIN
       DELETE FROM analysis_verdicts WHERE track_id = OLD.id;

@@ -68,7 +68,7 @@ Enable **Settings → Player → Keep Screen Awake During Playback** to prevent 
 
 Local PCM preloading and crossfade remain available without a song cache. Streaming tracks play directly from your server. Manage cover thumbnails, backgrounds and analysis reports under **Local & Cache**.
 
-**Analysis** restores saved verdicts for unchanged local songs when you reopen the app. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs. Clearing cached reports keeps your saved verdicts. Opening a song whose report was cleared regenerates its spectrogram.
+**Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs. Clearing cached reports keeps your saved verdicts. If a report is missing, opening that song regenerates its spectrogram and saves it for next time.
 
 About identifies MasterZack69 as maintainer and acknowledges upstream SPlayer-Next contributors. Application updates are installed manually, not checked for in the background.
 
