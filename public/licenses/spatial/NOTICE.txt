@@ -1,0 +1,15 @@
+SPlayer-Z headphone rendering
+
+Omniphony v0.8.0 and Harletty Bridge v0.10.0 are distributed under the
+GNU General Public License, version 3 or later. See GPL-3.0.txt.
+https://github.com/mgth/Omniphony
+https://github.com/harletty/harletty-bridge
+
+The TrueHD decoder and object audio metadata parser are distributed under
+the Apache License, version 2.0. See Apache-2.0.txt.
+https://github.com/harletty/truehdd
+https://github.com/harletty/oamd
+
+Omniphony's measured headphone profile includes the Spatial Audio
+Framework KEMAR measurements. See saf_kemar.LICENSE for attribution
+and the ISC license.

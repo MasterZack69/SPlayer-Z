@@ -92,3 +92,58 @@ fn real_decoder_preserves_duration_and_pitch_across_output_rates() {
         );
     }
 }
+
+/// Check opt-in rendering through the bounded decoder and DSP queues at a different device rate.
+#[test]
+fn spatial_stereo_requires_opt_in_and_preserves_duration() {
+    use crate::decoder::spatial::SpatialAudioSettings;
+    let path = tone_file(44_100, "spatial");
+    let source = path.to_str().unwrap();
+    for (enabled, stereo) in [(false, true), (true, false), (true, true)] {
+        let prepared = prepare_decode(source, None, HttpCancelHandle::new())
+            .unwrap()
+            .with_spatial_audio(
+                source,
+                SpatialAudioSettings {
+                    enabled,
+                    stereo,
+                    multichannel: true,
+                    ..Default::default()
+                },
+            );
+        let shared = Shared::new(48_000, 2);
+        let (_, worker, _) = start_prepared_decode(
+            prepared,
+            Arc::clone(&shared),
+            Arc::new(Mutex::new(Equalizer::new(48_000, 2))),
+            Arc::new(Mutex::new(StretchProcessor::new(2, 48_000))),
+        )
+        .unwrap();
+        assert_eq!(
+            shared.spatial_mode.get().copied(),
+            (enabled && stereo).then_some("binaural")
+        );
+        let mut count = 0;
+        let mut peak = 0.0f32;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            assert!(Instant::now() < deadline, "Spatial playback timed out");
+            match shared.try_pop() {
+                PopResult::Chunk(chunk) => {
+                    count += chunk.player_samples.len();
+                    for sample in chunk.player_samples {
+                        assert!(sample.is_finite());
+                        peak = peak.max(sample.abs());
+                    }
+                }
+                PopResult::Pending => std::thread::sleep(Duration::from_millis(1)),
+                PopResult::Finished => break,
+            }
+        }
+        worker.join().unwrap();
+        assert!(!shared.is_decode_failed());
+        assert_eq!(count, 96_000);
+        assert!(peak > 0.01 && peak <= 1.0);
+    }
+    std::fs::remove_file(path).unwrap();
+}

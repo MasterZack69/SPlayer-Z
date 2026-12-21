@@ -52,6 +52,19 @@ The **Fluid** background starts initializing during player entry rather than fir
 
 Open **Queue** from the player controls to inspect or rearrange upcoming tracks. The compact popover and full Now Playing queue share the same order. See [Queue](queue.md).
 
+### Spatial audio for headphones
+
+Enable **Settings → Player → Spatial Audio → Spatial Audio for Headphones** to play supported local Dolby Atmos tracks through stereo headphones. Changes apply when a track loads. Reload the current track to hear new settings immediately.
+
+Dolby Digital Plus with JOC and Dolby TrueHD with Atmos are supported. The player can open M4A, MKA and raw E-AC-3 or TrueHD files. AC-4 is unsupported. Streaming playback keeps its usual audio path.
+
+- **Spatialize Surround Sound** places ordinary multichannel mixes on virtual speakers. It starts on.
+- **Spatialize Stereo** places two virtual speakers in front of you. It starts off.
+- **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model.
+- **Room Reflections** adds early reflections from nearby surfaces. **Reverb** adds a fading tail. Both start off.
+
+Open **Song Information → Audio Processing** to see the active renderer. **Dolby Atmos • Binaural** indicates detected Atmos content. **Binaural stereo** indicates channel-based rendering. The row is hidden during ordinary playback. Spatial processing changes the samples even when exclusive output is selected.
+
 ## Settings
 
 Use Settings for appearance, playback, lyrics, shortcuts, services, media sources, local caches, and application information. Settings search includes section headings, nested controls, and translated descriptions. Selecting a heading scrolls to and highlights that section; selecting a control highlights it, or its nearest visible parent if collapsed. Optional Last.fm integration remains under **Services**. Media-server credentials are separate from those integrations.

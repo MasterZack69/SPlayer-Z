@@ -472,6 +472,8 @@
     "songInfo": "歌曲信息",
     "outputSection": "输出信息",
     "outputMode": "输出模式",
+    "atmosHeadphones": "杜比全景声 · 双耳渲染",
+    "binauralHeadphones": "双耳立体声",
     "dspSection": "音频处理",
     "details": "音质详情",
     "codec": "编码格式",
@@ -555,6 +557,7 @@
       "aboutApp": "关于软件",
       "developers": "开发人员",
       "language": "语言",
+      "spatialAudio": "空间音频",
       "exclusiveMode": "独占模式",
       "playControl": "播放控制",
       "playbackTransition": "播放过渡",
@@ -675,6 +678,32 @@
     "fadeDuration": {
       "label": "渐变时长",
       "description": "渐入渐出的持续时长（毫秒）"
+    },
+    "spatialAudio": {
+      "label": "耳机空间音频",
+      "description": "将本地杜比全景声曲目渲染为双耳立体声。支持杜比数字增强版（JOC）和杜比 TrueHD。更改在加载曲目时生效。"
+    },
+    "spatialMultichannel": {
+      "label": "环绕声空间化",
+      "description": "使用虚拟扬声器在周围呈现多声道音频。"
+    },
+    "spatialStereo": {
+      "label": "立体声空间化",
+      "description": "通过前方的两个虚拟扬声器播放立体声曲目。"
+    },
+    "spatialHrtf": {
+      "label": "头相关传递函数（HRTF）",
+      "description": "选择如何模拟不同方向的声音到达双耳时的差异。",
+      "kemar": "KEMAR（实测）",
+      "synthetic": "合成"
+    },
+    "spatialReflections": {
+      "label": "房间反射",
+      "description": "模拟声音从虚拟房间的墙壁、地板和天花板传来的早期反射。"
+    },
+    "spatialReverb": {
+      "label": "混响",
+      "description": "让声音在虚拟房间中逐渐消散。"
     },
     "loudnessNormalization": {
       "label": "音量均衡",

@@ -7,6 +7,10 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
+orender_engine = { git = "https://github.com/mgth/Omniphony", rev = "0fc72d78179354e673fa28eb218b68ce8663c5d3" }
+harletty-dolby-bridge = { git = "https://github.com/harletty/harletty-bridge", rev = "e28d54b3171acbda13f27b343c120b48b12d9860" }
+bridge_api = { git = "https://github.com/mgth/Omniphony", rev = "0fc72d78179354e673fa28eb218b68ce8663c5d3" }
+renderer = { git = "https://github.com/mgth/Omniphony", rev = "0fc72d78179354e673fa28eb218b68ce8663c5d3" }
 napi = { workspace = true, features = ["napi9", "serde-json", "tokio_rt"] }
 napi-derive = { workspace = true }
 ffmpeg_audio = { version = "0.3.1", default-features = false, features = [

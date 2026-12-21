@@ -472,6 +472,8 @@
     "songInfo": "Song Information",
     "outputSection": "Output Information",
     "outputMode": "Output Mode",
+    "atmosHeadphones": "Dolby Atmos • Binaural",
+    "binauralHeadphones": "Binaural stereo",
     "dspSection": "Audio Processing",
     "details": "Audio Details",
     "codec": "Codec",
@@ -555,6 +557,7 @@
       "aboutApp": "About",
       "developers": "Developers",
       "language": "Language",
+      "spatialAudio": "Spatial Audio",
       "exclusiveMode": "Exclusive Mode",
       "playControl": "Playback Control",
       "playbackTransition": "Playback Transition",
@@ -675,6 +678,32 @@
     "fadeDuration": {
       "label": "Fade Duration",
       "description": "Fade in/out duration (ms)"
+    },
+    "spatialAudio": {
+      "label": "Spatial Audio for Headphones",
+      "description": "Render local Dolby Atmos tracks in binaural stereo. Supports Dolby Digital Plus (JOC) and Dolby TrueHD. Changes apply when a track loads."
+    },
+    "spatialMultichannel": {
+      "label": "Spatialize Surround Sound",
+      "description": "Place multichannel audio around you using virtual speakers."
+    },
+    "spatialStereo": {
+      "label": "Spatialize Stereo",
+      "description": "Play stereo tracks through two virtual speakers in front of you."
+    },
+    "spatialHrtf": {
+      "label": "HRTF Profile",
+      "description": "Choose how sounds from different directions reach each ear.",
+      "kemar": "KEMAR (measured)",
+      "synthetic": "Synthetic"
+    },
+    "spatialReflections": {
+      "label": "Room Reflections",
+      "description": "Add the first reflections from the walls, floor and ceiling of a virtual room."
+    },
+    "spatialReverb": {
+      "label": "Reverb",
+      "description": "Let sounds fade away gradually in the virtual room."
     },
     "loudnessNormalization": {
       "label": "Loudness Normalization",

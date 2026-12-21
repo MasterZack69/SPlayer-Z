@@ -18,7 +18,8 @@ use crate::metadata;
 
 /// 支持的音频文件扩展名
 const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "wav", "ogg", "aac", "m4a", "wma", "opus", "ape",
+    "mp3", "flac", "wav", "ogg", "aac", "m4a", "wma", "opus", "ape", "mka", "eac3", "ec3",
+    "truehd", "thd",
 ];
 
 /// 每批回调的文件数

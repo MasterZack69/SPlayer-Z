@@ -34,6 +34,14 @@ For whole 16-bit or 24-bit mono and stereo FLAC streams, analysis compares the d
 
 JavaScript-facing times are milliseconds. Rust works in seconds internally; conversion occurs at the main-process boundary.
 
+## Headphone rendering
+
+The audio engine links [Omniphony v0.8.0](https://github.com/mgth/Omniphony/tree/v0.8.0) and the Dolby family of [Harletty Bridge v0.10.0](https://github.com/harletty/harletty-bridge/tree/v0.10.0) directly. The app supplies the renderer configuration and a single in-process bridge. It starts no external process, bridge discovery or network control service. Cargo pins the shared bridge ABI and the matching TrueHD and OAMD decoder revisions. Nix resolves Harletty’s sibling workspace paths when vendoring those revisions. License notices ship in `public/licenses/spatial/`.
+
+For local E-AC-3 and TrueHD, the decoder probes up to 64 compressed packets and retains the first rendered audio. Confirmed object audio uses the Dolby bridge. Ordinary channel mixes use FFmpeg and opt-in headphone rendering. Failed initialization falls back to the original reader. Both paths feed the existing bounded DSP queues, output limiter and spectrum analysis. Each active or preloaded decoder owns its render history. Seeking clears delayed samples and prerolls compressed packets to recover object state.
+
+To run the optional Atmos regression, point `SPLAYER_JOC_FIXTURE` at `harletty/tests/fixtures/joc_atmos_1s.eac3` from the pinned Harletty checkout, then run `cargo test -p audio-engine --locked spatial_joc -- --ignored`.
+
 ## Build prerequisites
 
 Use the Node and pnpm versions required by `package.json`, a Rust toolchain with Cargo, the platform C/C++ toolchain, and Python for native Node dependencies. Linux builds also require development packages for the selected audio backends and system libraries.

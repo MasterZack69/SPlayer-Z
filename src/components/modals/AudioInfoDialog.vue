@@ -212,6 +212,18 @@ const sections = computed<InfoSection[]>(() => [
   {
     title: t("quality.dspSection"),
     items: [
+      ...(streamInfo.value?.spatialMode
+        ? [
+            {
+              label: t("settings.section.spatialAudio"),
+              value:
+                streamInfo.value.spatialMode === "atmos"
+                  ? t("quality.atmosHeadphones")
+                  : t("quality.binauralHeadphones"),
+              colSpan: true,
+            },
+          ]
+        : []),
       { label: t("equalizer.title"), value: equalizerStatusText.value },
       { label: t("quality.tempoPitch"), value: tempoPitchStatusText.value },
       { label: t("settings.loudnessNormalization.label"), value: loudnessNormalizationText.value },

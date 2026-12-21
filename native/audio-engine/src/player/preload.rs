@@ -29,6 +29,7 @@ impl Drop for PreparedPlayback {
 pub(crate) struct PreloadConfig {
     pub sample_rate: u32,
     pub channels: u16,
+    pub spatial: decoder::spatial::SpatialAudioSettings,
     pub normalization: bool,
     pub eq_enabled: bool,
     pub bands: [f32; EQ_BAND_COUNT],
@@ -64,7 +65,7 @@ impl Drop for PreloadSlot {
 }
 
 impl InnerPlayer {
-    /// 获取当前输出和音效参数，未打开设备时使用默认输出格式
+    /// @returns Output and DSP preferences that must match for reuse of preloaded audio.
     pub(crate) fn preload_config(&self) -> PreloadConfig {
         PreloadConfig {
             sample_rate: self
@@ -77,6 +78,7 @@ impl InnerPlayer {
                 .output
                 .as_ref()
                 .map_or(decoder::DEFAULT_OUTPUT_CHANNELS, |output| output.channels()),
+            spatial: self.spatial,
             normalization: self.normalization_enabled,
             eq_enabled: self.equalizer_enabled(),
             bands: self.equalizer_bands(),

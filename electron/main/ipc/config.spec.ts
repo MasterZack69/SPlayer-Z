@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   eqPreamp: vi.fn(),
   eqEnabled: vi.fn(),
   fadeDuration: vi.fn(),
+  spatial: vi.fn(),
 }));
 vi.mock("electron", () => ({
   app: { on: vi.fn() },
@@ -30,6 +31,7 @@ vi.mock("@main/utils/logger", () => ({ systemLog: { error: vi.fn() } }));
 vi.mock("@main/services/media", () => ({}));
 vi.mock("@main/services/engine", () => ({
   setFadeDuration: mocks.fadeDuration,
+  syncSpatialAudio: mocks.spatial,
   setNormalizationEnabled: vi.fn(),
   setEqualizerEnabled: mocks.eqEnabled,
   setEqualizerBands: mocks.eqBands,
@@ -49,6 +51,23 @@ describe("screen-awake configuration side effects", () => {
     store.replaceAll({});
     mocks.write.mockClear();
     registerConfigIpc();
+  });
+
+  it("restores headphone defaults and applies persisted changes to the player", () => {
+    const set = mocks.handlers.get("config:set")!;
+    expect(store.get("player.spatialAudio")).toEqual(defaultSystemConfig.player.spatialAudio);
+    set(null, "player.spatialAudio.enabled", true);
+    set(null, "player.spatialAudio.hrtf", "synthetic");
+    expect(store.get("player.spatialAudio")).toMatchObject({ enabled: true, hrtf: "synthetic" });
+    expect(mocks.spatial).toHaveBeenCalledTimes(2);
+    mocks.handlers.get("config:reset")!();
+    expect(store.get("player.spatialAudio.enabled")).toBe(false);
+    mocks.handlers.get("config:replaceAll")!(null, { player: { spatialAudio: { stereo: true } } });
+    expect(store.get("player.spatialAudio")).toEqual({
+      ...defaultSystemConfig.player.spatialAudio,
+      stereo: true,
+    });
+    expect(mocks.spatial).toHaveBeenCalledTimes(4);
   });
 
   it.each([

@@ -52,6 +52,15 @@ export interface PlayerSettings {
   volume: number;
   /** 音量均衡（响度归一化） */
   loudnessNormalization: boolean;
+  /** Local headphone rendering preferences applied when a track is loaded. */
+  spatialAudio: {
+    enabled: boolean;
+    multichannel: boolean;
+    stereo: boolean;
+    hrtf: "kemar" | "synthetic";
+    reflections: boolean;
+    reverb: boolean;
+  };
   /** 均衡器配置 */
   equalizer: EqualizerSettings;
   /** 按 `{Track.id}|{歌词源}` 记忆的歌词偏移（ms，正值为歌词提前）；为 0 时不写入 */

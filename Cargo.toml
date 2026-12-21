@@ -29,3 +29,19 @@ redundant_pattern_matching = "allow"
 lto = true
 strip = "symbols"
 
+[patch."https://github.com/harletty/harletty-bridge"]
+bridge_api = { git = "https://github.com/mgth/Omniphony", rev = "0fc72d78179354e673fa28eb218b68ce8663c5d3" }
+
+[patch.crates-io]
+truehd = { git = "https://github.com/harletty/truehdd", rev = "5ac9d75f5f39f92fcb970685416c911c8a371022" }
+oamd = { git = "https://github.com/harletty/oamd", rev = "2a9e9070f084a00699308ee05a5f9ba1cb5cdf7d" }
+
+# Keep headphone convolution and object decoding fast enough for real-time development playback.
+[profile.dev.package.renderer]
+opt-level = 2
+
+[profile.dev.package.eac3]
+opt-level = 2
+
+[profile.dev.package.truehd]
+opt-level = 2

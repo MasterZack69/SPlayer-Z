@@ -312,6 +312,8 @@ export interface AudioStreamInfo {
   speed: number;
   /** 响度均衡是否启用 */
   isNormalizationActive: boolean;
+  /** Active renderer reported by the playback decoder. */
+  spatialMode?: string;
   /** 输出限幅器是否激活（DSP 介入时为 true，纯直通时为 false） */
   isLimiterActive: boolean;
 }

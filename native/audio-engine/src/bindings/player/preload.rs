@@ -20,7 +20,8 @@ impl Task for PrepareNextTask {
     type Output = Option<PreparedPlayback>;
     type JsValue = bool;
 
-    /// 执行文件读取与解码，取消时释放尚未提交的备用资源
+    /// Prepare local audio with the captured DSP and headphone settings.
+    /// @returns Standby playback, or None after cancellation.
     fn compute(&mut self) -> Result<Self::Output> {
         (|| -> anyhow::Result<Self::Output> {
             if self.cancelled.load(Ordering::Acquire) {
@@ -50,7 +51,7 @@ impl Task for PrepareNextTask {
             let equalizer = Arc::new(Mutex::new(equalizer));
             let tempo = Arc::new(Mutex::new(tempo));
             let (metadata, decoder, cancel) = decoder::start_prepared_decode(
-                prepared,
+                prepared.with_spatial_audio(&self.source, config.spatial),
                 Arc::clone(&shared),
                 Arc::clone(&equalizer),
                 Arc::clone(&tempo),

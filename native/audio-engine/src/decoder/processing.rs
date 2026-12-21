@@ -1,6 +1,15 @@
 use super::*;
 use crate::dsp::limiter::OutputLimiter;
 
+/// Process one playback block and limit peaks when any processing stage is active.
+/// @param chunk - Device and FFT audio.
+/// @param equalizer - Equalizer state.
+/// @param tempo - Time stretch and pitch state.
+/// @param limiter - Output peak limiter.
+/// @param tempo_scratch - Reusable time stretch buffer.
+/// @param channels - Playback channel count.
+/// @param input_processed - Whether spatial rendering or normalization changed the input.
+/// @returns Audio ready for the output queue.
 fn process_audio_chunk(
     mut chunk: AudioChunk,
     equalizer: &Mutex<Equalizer>,
@@ -8,7 +17,7 @@ fn process_audio_chunk(
     limiter: &mut OutputLimiter,
     tempo_scratch: &mut Vec<f32>,
     channels: u16,
-    normalization_enabled: bool,
+    input_processed: bool,
 ) -> AudioChunk {
     if chunk.player_samples.is_empty() {
         return chunk;
@@ -25,8 +34,8 @@ fn process_audio_chunk(
     };
 
     if tempo.lock().is_bypass() {
-        // 直通模式下（未启用均衡器、未变速变调且未启用响度归一化），绕过限幅器以保障满幅 1.0 母带原样输出（Bit-perfect）
-        if eq_enabled || normalization_enabled {
+        // Preserve the original samples only when all processing is bypassed.
+        if eq_enabled || input_processed {
             limiter.process(&mut chunk.player_samples, channels);
         }
         return chunk;
@@ -39,6 +48,10 @@ fn process_audio_chunk(
     chunk
 }
 
+/// Drain decoded blocks until playback completes or stops.
+/// @param shared - Decoder and playback buffers.
+/// @param equalizer - Active equalizer state.
+/// @param tempo - Active time stretch and pitch state.
 fn run_dsp_loop(shared: &Shared, equalizer: &Mutex<Equalizer>, tempo: &Mutex<StretchProcessor>) {
     let mut limiter = OutputLimiter::new();
     let mut tempo_scratch = shared.take_player_buffer();
@@ -50,7 +63,7 @@ fn run_dsp_loop(shared: &Shared, equalizer: &Mutex<Equalizer>, tempo: &Mutex<Str
             &mut limiter,
             &mut tempo_scratch,
             shared.channels(),
-            shared.is_normalization_enabled(),
+            shared.is_normalization_enabled() || shared.spatial_mode.get().is_some(),
         );
         shared.push_output(chunk);
         if shared.is_stopping() {

@@ -7,6 +7,42 @@
   outputs =
     { self, nixpkgs, ... }:
     let
+      spatialSourceHashes = {
+        "orender_engine-0.8.0" = "sha256-wVFArzFkhOXa2cAeHZEDcF6svayIaPaRpDOgSRVi7Os=";
+        "harletty-dolby-bridge-0.10.0" = "sha256-rVzhHAJKBvT4PoF8kDm4ka/XIMZGIXshL4rDOQ1Q3Fk=";
+        "oamd-0.1.3" = "sha256-VyTwmexHswMdscQpGNEs3vY+KZ2x0Ti2QIX1Lw5p+Iw=";
+        "truehd-0.9.0" = "sha256-/+genZhQHu2IZBqROuw+ohqhtheNWO/ZuqfDjDuhhN0=";
+      };
+      cargoDepsFor =
+        pkgs:
+        let
+          # Harletty expects a sibling Omniphony checkout. Nix runs cargo metadata
+          # in isolation before Cargo can apply the root bridge_api patch.
+          importLock = pkgs.rustPlatform.importCargoLock.override {
+            fetchgit =
+              args:
+              let
+                src = pkgs.fetchgit args;
+                manifest = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+                api = manifest.patch."https://github.com/harletty/harletty-bridge".bridge_api;
+              in
+              if args.url == "https://github.com/harletty/harletty-bridge" then
+                pkgs.runCommand "harletty-bridge-source" { } ''
+                  cp -R ${src} "$out"
+                  chmod -R u+w "$out"
+                  substituteInPlace "$out"/*/Cargo.toml \
+                    --replace-quiet 'path = "../../Omniphony/omniphony-renderer/bridge_api"' \
+                      'git = "${api.git}", rev = "${api.rev}"' \
+                    --replace-quiet ', path = "../../Omniphony/omniphony-renderer/spdif"' ""
+                ''
+              else
+                src;
+          };
+        in
+        importLock {
+          lockFile = ./Cargo.lock;
+          outputHashes = spatialSourceHashes;
+        };
       eachSystem = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
     in
     {
@@ -32,9 +68,7 @@
               fetcherVersion = 4;
             };
 
-            cargoDeps = pkgs.rustPlatform.importCargoLock {
-              lockFile = ./Cargo.lock;
-            };
+            cargoDeps = cargoDepsFor pkgs;
 
             nativeBuildInputs = [
               pkgs.pnpmConfigHook
@@ -175,9 +209,7 @@
             version = "0.0.0";
             src = ./.;
 
-            cargoDeps = pkgs.rustPlatform.importCargoLock {
-              lockFile = ./Cargo.lock;
-            };
+            cargoDeps = cargoDepsFor pkgs;
 
             nativeBuildInputs = [
               pkgs.rustPlatform.cargoSetupHook

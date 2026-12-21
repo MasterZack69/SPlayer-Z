@@ -1,4 +1,5 @@
 use super::*;
+use crate::decoder::spatial::SpatialAudioSettings;
 
 #[napi]
 impl AudioPlayer {
@@ -101,6 +102,17 @@ impl AudioPlayer {
     #[napi]
     pub fn get_fft_enabled(&self) -> bool {
         self.inner.lock().fft_enabled()
+    }
+
+    /// Apply headphone preferences to future loads and invalidate incompatible standby audio.
+    /// @param settings - Spatial rendering options from the saved player configuration.
+    #[napi]
+    pub fn set_spatial_audio(&self, settings: SpatialAudioSettings) {
+        let mut player = self.inner.lock();
+        if player.spatial != settings {
+            player.spatial = settings;
+            player.preload.clear();
+        }
     }
 
     /// 启用/禁用音量归一化（实时响度均衡）

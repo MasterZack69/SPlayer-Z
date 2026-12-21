@@ -130,6 +130,8 @@ pub struct JsAudioStreamInfo {
     pub speed: f64,
     /// 响度均衡是否启用
     pub is_normalization_active: bool,
+    /// Active headphone render path, absent for standard playback.
+    pub spatial_mode: Option<String>,
     /// 输出限幅器是否激活（DSP 介入时为 true，纯直通时为 false）
     pub is_limiter_active: bool,
 }

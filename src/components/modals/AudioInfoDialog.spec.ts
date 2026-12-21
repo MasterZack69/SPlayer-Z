@@ -113,6 +113,18 @@ describe("audio information", () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ["atmos", "en-US", "Dolby Atmos • Binaural"],
+    ["binaural", "en-US", "Binaural stereo"],
+    ["atmos", "zh-CN", "杜比全景声 · 双耳渲染"],
+  ])("identifies the active %s renderer in %s", async (spatialMode, locale, label) => {
+    getStreamInfo.mockResolvedValue({ success: true, data: { ...stream, spatialMode } });
+    const wrapper = setup(locale);
+    await flushPromises();
+    expect(wrapper.findAll("section")[1].text()).toContain(label);
+    wrapper.unmount();
+  });
+
   it("shows unknown values instead of substituting song data for missing output data", async () => {
     getStreamInfo.mockResolvedValue({
       success: true,

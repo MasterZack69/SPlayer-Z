@@ -20,6 +20,14 @@ export const defaultSystemConfig: SystemConfig = {
     outputDevice: null,
     volume: 1,
     loudnessNormalization: false,
+    spatialAudio: {
+      enabled: false,
+      multichannel: true,
+      stereo: false,
+      hrtf: "kemar",
+      reflections: false,
+      reverb: false,
+    },
     equalizer: {
       enabled: false,
       preset: "flat",

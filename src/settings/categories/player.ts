@@ -70,6 +70,56 @@ const playerCategory: SettingCategory = {
       ],
     },
     {
+      id: "spatialAudio",
+      items: [
+        {
+          key: "spatialAudio",
+          type: "switch",
+          binding: { store: "settings", path: "system.player.spatialAudio.enabled" },
+          defaultValue: false,
+          tag: { text: "Beta" },
+          children: [
+            {
+              key: "spatialMultichannel",
+              type: "switch",
+              binding: { store: "settings", path: "system.player.spatialAudio.multichannel" },
+              defaultValue: true,
+            },
+            {
+              key: "spatialStereo",
+              type: "switch",
+              binding: { store: "settings", path: "system.player.spatialAudio.stereo" },
+              defaultValue: false,
+            },
+            {
+              key: "spatialHrtf",
+              type: "select",
+              binding: { store: "settings", path: "system.player.spatialAudio.hrtf" },
+              options: [
+                { value: "kemar", labelKey: "settings.spatialHrtf.kemar" },
+                { value: "synthetic", labelKey: "settings.spatialHrtf.synthetic" },
+              ],
+              defaultValue: "kemar",
+            },
+            {
+              key: "spatialReflections",
+              type: "switch",
+              binding: { store: "settings", path: "system.player.spatialAudio.reflections" },
+              defaultValue: false,
+            },
+            {
+              key: "spatialReverb",
+              type: "switch",
+              binding: { store: "settings", path: "system.player.spatialAudio.reverb" },
+              defaultValue: false,
+            },
+          ],
+          hideChildren: true,
+          childrenCondition: () => useSettingsStore().system.player.spatialAudio.enabled,
+        },
+      ],
+    },
+    {
       id: "exclusiveMode",
       items: [
         {

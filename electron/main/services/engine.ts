@@ -1,3 +1,4 @@
+import { store } from "@main/store";
 import { loadNativeModule } from "@main/utils/nativeLoader";
 import { getCoverCacheDir, isDev } from "@main/utils/config";
 import { playerLog, nativeLogsDir } from "@main/utils/logger";
@@ -42,12 +43,23 @@ export const onPlayerCreated = (callback: (inst: PlayerInstance) => void): void 
   onCreatedCallbacks.push(callback);
 };
 
-/** 获取播放器实例 */
+/** Apply saved headphone preferences without creating a player or interrupting the current song. */
+export const syncSpatialAudio = (): void => {
+  if (!playerInstance) return;
+  const { hrtf, ...settings } = store.get("player.spatialAudio");
+  playerInstance.setSpatialAudio({ ...settings, syntheticHrtf: hrtf === "synthetic" });
+};
+
+/**
+ * Create the native player lazily and restore output preferences after a reset.
+ * @returns Active audio player instance.
+ */
 export const getPlayer = (): PlayerInstance => {
   if (!playerInstance) {
     const mod = getEngine();
     playerInstance = new mod.AudioPlayer();
     playerInstance.setCoverCacheDir(getCoverCacheDir());
+    syncSpatialAudio();
     for (const cb of onCreatedCallbacks) {
       cb(playerInstance);
     }

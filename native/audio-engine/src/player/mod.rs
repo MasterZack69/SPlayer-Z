@@ -70,6 +70,7 @@ pub struct InnerPlayer {
     /// 用户选择的输出设备（设备 ID，None = 跟随系统默认）
     selected_device: Option<String>,
     /// 音量归一化开关
+    pub(crate) spatial: decoder::spatial::SpatialAudioSettings,
     normalization_enabled: bool,
     /// 跨曲目共享的均衡器（load/seek 时交给 DSP 线程）
     equalizer: Arc<Mutex<Equalizer>>,
@@ -127,6 +128,7 @@ impl InnerPlayer {
         self.output_generation.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// @returns An idle player with no active output or decoder.
     pub fn new() -> Result<Self> {
         // 延迟初始化：构造时不要求有音频设备，load 时再打开
         let output = None;
@@ -159,6 +161,7 @@ impl InnerPlayer {
             fft_timer_stop: None,
             fft_timer_handle: None,
             selected_device: None,
+            spatial: Default::default(),
             normalization_enabled: false,
             equalizer: Arc::new(Mutex::new(Equalizer::new(
                 initial_rate,
@@ -580,7 +583,7 @@ impl InnerPlayer {
         self.tempo.lock().pitch_sync()
     }
 
-    /// 获取当前真实的音频流与输出信息
+    /// @returns Negotiated device format and processing applied to the active stream.
     pub fn stream_info(&self) -> crate::bindings::JsAudioStreamInfo {
         let (device_name, output_sample_rate, output_channels, output_bits) =
             if let Some(output) = &self.output {
@@ -607,7 +610,15 @@ impl InnerPlayer {
         drop(tempo_locked);
 
         let is_normalization_active = self.normalization_enabled;
-        let is_limiter_active = is_equalizer_active || is_tempo_active || is_normalization_active;
+        let spatial_mode = self
+            .shared
+            .as_ref()
+            .and_then(|shared| shared.spatial_mode.get())
+            .map(|mode| (*mode).to_owned());
+        let is_limiter_active = is_equalizer_active
+            || is_tempo_active
+            || is_normalization_active
+            || spatial_mode.is_some();
 
         crate::bindings::JsAudioStreamInfo {
             device_name,
@@ -621,6 +632,7 @@ impl InnerPlayer {
             is_tempo_active,
             speed,
             is_normalization_active,
+            spatial_mode,
             is_limiter_active,
         }
     }

@@ -31,6 +31,11 @@ export declare class AudioPlayer {
   setFftEnabled(enabled: boolean): void
   /** 获取 FFT 推送开关状态 */
   getFftEnabled(): boolean
+  /**
+   * Apply headphone preferences to future loads and invalidate incompatible standby audio.
+   * @param settings - Spatial rendering options from the saved player configuration.
+   */
+  setSpatialAudio(settings: SpatialAudioSettings): void
   /** 启用/禁用音量归一化（实时响度均衡） */
   setNormalizationEnabled(enabled: boolean): void
   /** 获取音量归一化开关状态 */
@@ -166,7 +171,7 @@ export declare class AudioPlayer {
  */
 export declare function analyzeAudio(source: string, startMs: number, endMs: number): Promise<JsAudioAnalysis>
 
-/** Stop the current analysis when the page closes or a new track is selected.  */
+/** Cancel all active analysis requests.  */
 export declare function cancelAudioAnalysis(): void
 
 /** 取消正在进行的扫描任务 */
@@ -241,6 +246,8 @@ export interface JsAudioStreamInfo {
   speed: number
   /** 响度均衡是否启用 */
   isNormalizationActive: boolean
+  /** Active headphone render path, absent for standard playback. */
+  spatialMode?: string
   /** 输出限幅器是否激活（DSP 介入时为 true，纯直通时为 false） */
   isLimiterActive: boolean
 }
@@ -444,6 +451,15 @@ export declare function readTrackTags(path: string): Promise<JsTrackTags>
  * 每处理约 20 个文件回调一次 progress 事件，完成后回调 done 事件。
  */
 export declare function scanDirs(dirs: Array<string>, callback: (event: JsScanEvent) => void, coverCacheDir?: string | undefined | null, incrementalData?: Array<FileRecord> | undefined | null): void
+
+export interface SpatialAudioSettings {
+  enabled: boolean
+  stereo: boolean
+  multichannel: boolean
+  syntheticHrtf: boolean
+  reflections: boolean
+  reverb: boolean
+}
 
 /**
  * 批量写入标签（异步），逐项返回结果，单项失败不中断整批。

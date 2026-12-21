@@ -36,7 +36,12 @@ impl AudioPlayer {
 
 impl AudioPlayer {
     /// Prepare decoding at an optional start position and commit atomically.
-    /// When recovering a previous source, requires `expected_generation` to still be current.
+    /// @param source - Local path or authorized stream URL.
+    /// @param auto_play - Whether playback should start immediately.
+    /// @param prepared_id - Pending standby slot to reuse.
+    /// @param start_position - Initial offset in seconds.
+    /// @param expected_generation - Generation required when recovering a previous source.
+    /// @returns Loaded track metadata.
     pub(super) async fn load_at(
         &self,
         source: String,
@@ -55,6 +60,7 @@ impl AudioPlayer {
             load_token,
             cover_dir,
             normalization_enabled,
+            spatial,
             device_id,
             output_generation,
             failure_callback,
@@ -84,6 +90,7 @@ impl AudioPlayer {
                 player.load_token_handle(),
                 player.cover_cache_dir().map(String::from),
                 player.is_normalization_enabled(),
+                player.spatial,
                 player.selected_device().map(String::from),
                 output_generation,
                 failure_callback,
@@ -169,7 +176,9 @@ impl AudioPlayer {
                     .set_output_format(output.sample_rate(), output.channels());
                 tempo.lock().reset();
                 let (metadata, decode_handle, cancel) = decoder::start_prepared_decode(
-                    prepared.unwrap(),
+                    prepared
+                        .unwrap()
+                        .with_spatial_audio(&source_for_decoder, spatial),
                     Arc::clone(&shared),
                     Arc::clone(&equalizer),
                     Arc::clone(&tempo),

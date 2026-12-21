@@ -1,6 +1,7 @@
 pub(crate) mod input;
 mod processing;
 pub(crate) mod reader;
+pub(crate) mod spatial;
 use processing::run_dsp_safely;
 use reader::{build_resamplers, open_source, run_decoding_loop, seek_reader};
 
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use ffmpeg_audio::{
-    sys, AudioError, AudioReader, HttpAudioSource, HttpCancelHandle, ResampleOptions, Resampler,
+    AudioError, AudioReader, HttpAudioSource, HttpCancelHandle, ResampleOptions, Resampler,
     SeekMode,
 };
 use parking_lot::Mutex;
@@ -42,18 +43,15 @@ pub const FFT_TARGET_SAMPLE_RATE: u32 = 48_000;
 /// FFT 始终分析双声道视图，与真实播放输出声道链路相互独立
 const FFT_CHANNELS: u16 = 2;
 
-/// 自定义 File IO 读取失败时，ffmpeg_audio 的 read 回调可能映射为此错误码
-const AVERROR_EIO: i32 = sys::averror(libc::EIO);
+enum RenderPath {
+    Standard(Box<(Resampler, Resampler)>),
+    Spatial(Box<spatial::SpatialDecoder>),
+}
 
-/// 解码会话所需的资源（跨 seek 复用，避免重建 ffmpeg_audio 上下文）
-///
-/// 此处必须进行 1-to-N 分发，因为需要两个可能存在采样率差异的音源
-///  - 播放重采样器输出设备采样率、设备声道数的交错 f32
-///  - FFT 重采样器输出 48kHz 的 stereo f32
+/// The active decoder and converters move between workers only after a seek joins the old one.
 pub struct DecoderData {
+    path: RenderPath,
     reader: AudioReader,
-    player_resampler: Resampler,
-    fft_resampler: Resampler,
     /// 网络中断句柄仅由远端源持有，stop() 取消后可在 seek 前重置
     cancel_handle: Option<HttpCancelHandle>,
     input_failure: Arc<Mutex<Option<AudioErrorKind>>>,
@@ -61,6 +59,8 @@ pub struct DecoderData {
 
 /// 已打开且完成元数据读取的音源，等待按实际输出流采样率创建重采样器
 pub struct PreparedDecoder {
+    spatial: Option<(String, spatial::SpatialAudioSettings)>,
+    position: f64,
     reader: AudioReader,
     metadata: AudioMetadata,
     replay_gain_db: Option<f32>,
@@ -69,12 +69,28 @@ pub struct PreparedDecoder {
 }
 
 impl PreparedDecoder {
+    /// Capture settings only for local sources that could use a headphone renderer.
+    /// @param source - Original file path or streaming URL.
+    /// @param settings - Player preferences for this load.
+    /// @returns The prepared decoder with an optional local rendering request.
+    pub(crate) fn with_spatial_audio(
+        mut self,
+        source: &str,
+        settings: spatial::SpatialAudioSettings,
+    ) -> Self {
+        if self.cancel_handle.is_none() && settings.enabled {
+            self.spatial = Some((source.to_owned(), settings));
+        }
+        self
+    }
+
     /// CUE preload seeks to the sub-track start so buffered PCM is ready on transition.
     /// @param position_secs - Target start offset in seconds.
     /// @returns `Ok(())` on success, or an error preserving the input failure kind.
     pub fn seek_start(&mut self, position_secs: f64) -> Result<()> {
         if position_secs > 0.0 {
             seek_reader(&mut self.reader, &self.input_failure, position_secs)?;
+            self.position = position_secs;
         }
         Ok(())
     }
@@ -146,6 +162,8 @@ pub fn prepare_decode(
     };
 
     Ok(PreparedDecoder {
+        spatial: None,
+        position: 0.0,
         reader,
         metadata,
         replay_gain_db,
@@ -154,7 +172,12 @@ pub fn prepare_decode(
     })
 }
 
-/// 按已经打开的输出流采样率启动解码，避免为探测音源信息重复打开网络源
+/// Start a decoder and DSP worker for the negotiated output format.
+/// @param prepared - Source, metadata and captured rendering preferences.
+/// @param shared - Bounded playback queues and output format.
+/// @param equalizer - Current equalizer state.
+/// @param tempo - Current speed and pitch state.
+/// @returns Track metadata, worker handle and optional network cancellation handle.
 pub fn start_prepared_decode(
     prepared: PreparedDecoder,
     shared: Arc<Shared>,
@@ -166,6 +189,8 @@ pub fn start_prepared_decode(
     Option<HttpCancelHandle>,
 )> {
     let PreparedDecoder {
+        spatial,
+        position,
         reader,
         mut metadata,
         replay_gain_db,
@@ -173,8 +198,6 @@ pub fn start_prepared_decode(
         input_failure,
     } = prepared;
     let target_rate = shared.sample_rate();
-    let (player_resampler, fft_resampler) =
-        build_resamplers(&reader, target_rate, shared.channels())?;
     metadata.sample_rate = target_rate;
 
     if let Some(db) = replay_gain_db {
@@ -184,10 +207,29 @@ pub fn start_prepared_decode(
         shared.bind_cancel_handle(handle.clone());
     }
 
+    let spatial = spatial.and_then(|(path, settings)| {
+        match spatial::SpatialDecoder::open(&path, &reader, &metadata, settings, &shared, position)
+        {
+            Ok(decoder) => decoder,
+            Err(error) => {
+                tracing::warn!(%error, "Headphone rendering unavailable, using standard playback");
+                None
+            }
+        }
+    });
+    let path = if let Some(decoder) = spatial {
+        let _ = shared.spatial_mode.set(decoder.mode);
+        RenderPath::Spatial(decoder)
+    } else {
+        RenderPath::Standard(Box::new(build_resamplers(
+            &reader,
+            target_rate,
+            shared.channels(),
+        )?))
+    };
     let data = DecoderData {
+        path,
         reader,
-        player_resampler,
-        fft_resampler,
         cancel_handle: cancel_handle.clone(),
         input_failure,
     };
@@ -221,13 +263,21 @@ pub fn start_prepared_decode(
     Ok((metadata, handle, cancel_handle))
 }
 
-/// 用已有的 DecoderData 继续解码（seek 后复用）
+/// Resume the selected rendering path after a seek.
+/// @param data - Repositioned decoder and converters.
+/// @param shared - New playback buffers.
+/// @param equalizer - Active equalizer state.
+/// @param tempo - Active speed and pitch state.
+/// @returns Worker that owns the resumed decoder.
 pub fn resume_decode(
     data: DecoderData,
     shared: Arc<Shared>,
     equalizer: Arc<Mutex<Equalizer>>,
     tempo: Arc<Mutex<StretchProcessor>>,
 ) -> Result<JoinHandle<DecoderData>> {
+    if let RenderPath::Spatial(decoder) = &data.path {
+        let _ = shared.spatial_mode.set(decoder.mode);
+    }
     if let Some(handle) = data.cancel_handle() {
         shared.bind_cancel_handle(handle);
     }

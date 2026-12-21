@@ -8,6 +8,7 @@ import { enable as enableMedia, disable as disableMedia } from "@main/services/m
 import {
   setFadeDuration,
   setNormalizationEnabled,
+  syncSpatialAudio,
   setEqualizerEnabled,
   setEqualizerBands,
   setPreampGain,
@@ -29,6 +30,10 @@ const applyConfigChange = (
   value: unknown,
   previousEqualizer?: EqualizerSettings,
 ): void => {
+  if (keyPath === "player.spatialAudio" || keyPath.startsWith("player.spatialAudio.")) {
+    syncSpatialAudio();
+    return;
+  }
   switch (keyPath) {
     case "player.keepScreenAwake":
       refreshPowerBlocker();
@@ -93,6 +98,7 @@ export const registerConfigIpc = (): void => {
   ipcMain.handle("config:getAll", () => store.store);
   ipcMain.handle("config:reset", () => {
     store.clear();
+    syncSpatialAudio();
     refreshPowerBlocker();
     pruneLocalLyricRepos();
     return store.store;
@@ -101,6 +107,7 @@ export const registerConfigIpc = (): void => {
   /** 替换整盘配置 */
   ipcMain.handle("config:replaceAll", (_event, payload: unknown) => {
     store.replaceAll(payload);
+    syncSpatialAudio();
     refreshPowerBlocker();
     pruneLocalLyricRepos();
     return store.store;
