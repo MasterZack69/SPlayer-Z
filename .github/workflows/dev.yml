@@ -38,9 +38,11 @@ jobs:
           - name: Linux x64
             runner: ubuntu-24.04
             target: linux-x64
+            arch: x64
           - name: Linux arm64
             runner: ubuntu-24.04-arm
             target: linux-arm64
+            arch: arm64
     steps:
       - name: Check out git repository
         uses: actions/checkout@v5
@@ -92,6 +94,19 @@ jobs:
               exit 1
               ;;
           esac
+      - name: Rename artifacts
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          for ext in AppImage deb rpm tar.gz pacman; do
+            matches=(dist/*."$ext")
+            if [ ! -e "${matches[0]}" ] || [ "${#matches[@]}" -ne 1 ]; then
+              echo "Expected exactly 1 .$ext file, found: ${matches[*]}"
+              exit 1
+            fi
+            mv "${matches[0]}" "dist/splayer-z-${VERSION}-nightly-${SHORT_SHA}-${{ matrix.arch }}.${ext}"
+          done
       - name: Upload AppImage
         uses: actions/upload-artifact@v7
         with:
