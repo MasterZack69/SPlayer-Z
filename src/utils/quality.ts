@@ -83,12 +83,14 @@ export const getQualityLevel = (quality: AudioQuality | undefined): QualityLevel
 };
 
 /**
- * 取音质等级短码文案
- * @param quality - 音质信息；缺少信息时使用默认 LQ
- * @returns 短码文案（LQ / SQ / HQ / Lossless / Hi-Res）
+ * Use the Dolby badge in place of a bitrate grade while retaining lossless labels.
+ * @param quality - Audio metadata for the displayed track.
+ * @returns The short label, or an empty string when the Dolby mark stands alone.
  */
-export const getQualityLabel = (quality: AudioQuality | undefined): string =>
-  QUALITY_LABELS[getQualityLevel(quality)];
+export const getQualityLabel = (quality: AudioQuality | undefined): string => {
+  if (quality && getDolbyFormatKey(quality.codec) && !isLosslessCodec(quality.codec)) return "";
+  return QUALITY_LABELS[getQualityLevel(quality)];
+};
 
 /**
  * 取音质等级完整文案

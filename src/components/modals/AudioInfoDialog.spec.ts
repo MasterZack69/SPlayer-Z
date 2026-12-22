@@ -110,6 +110,7 @@ describe("audio information", () => {
     expect(sections[0].text()).toContain("Output DeviceSpeakers");
     expect(sections[0].text()).not.toContain("Codec");
     expect(sections[1].text()).toContain("Audio Processing");
+    expect(sections[1].text()).toMatch(/Output LimiterDisabledSpatial AudioDisabled$/);
     wrapper.unmount();
   });
 
@@ -121,7 +122,15 @@ describe("audio information", () => {
     getStreamInfo.mockResolvedValue({ success: true, data: { ...stream, spatialMode } });
     const wrapper = setup(locale);
     await flushPromises();
-    expect(wrapper.findAll("section")[1].text()).toContain(label);
+    const copy = locale === "zh-CN" ? zh : en;
+    const processing = wrapper.findAll("section")[1];
+    const lastRow = processing.get(".grid > div:last-child");
+    expect(lastRow.classes()).toContain("col-span-2");
+    expect(lastRow.text()).toBe(copy.settings.section.spatialAudio + label);
+    getStreamInfo.mockResolvedValueOnce({ success: true, data: stream });
+    media.track = { ...media.track!, id: "regular" };
+    await flushPromises();
+    expect(lastRow.text()).toBe(copy.settings.section.spatialAudio + copy.common.disabled);
     wrapper.unmount();
   });
 

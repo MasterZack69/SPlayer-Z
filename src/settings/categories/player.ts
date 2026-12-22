@@ -114,8 +114,6 @@ const playerCategory: SettingCategory = {
               defaultValue: false,
             },
           ],
-          hideChildren: true,
-          childrenCondition: () => useSettingsStore().system.player.spatialAudio.enabled,
         },
       ],
     },

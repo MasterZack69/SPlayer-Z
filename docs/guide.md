@@ -58,14 +58,14 @@ Enable **Settings → Player → Spatial Audio → Spatial Audio for Headphones*
 
 Dolby Digital Plus with JOC and Dolby TrueHD with Atmos are supported. The player can open M4A, MKA and raw E-AC-3 or TrueHD files. AC-4 is unsupported. Streaming playback keeps its usual audio path.
 
-The Double-D icon beside the quality badge identifies Dolby audio. Hover over it to see the format. **Atmos** appears only when the stream profile or decoder confirms it, even if headphone rendering is off. An incremental library scan checks older Dolby Digital Plus and TrueHD entries once.
+The Double-D icon identifies Dolby audio and replaces bitrate labels such as **HQ**. Dolby TrueHD keeps its **Lossless** or **Hi-Res** label. **Atmos** appears only when the stream profile or decoder confirms it, even if headphone rendering is off. Select the badge in Now Playing to open **Song Information**. An incremental library scan checks older Dolby Digital Plus and TrueHD entries once.
 
 - **Spatialize Surround Sound** places ordinary multichannel mixes on virtual speakers. It starts on.
 - **Spatialize Stereo** places two virtual speakers in front of you. It starts off.
 - **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model. For Dolby Atmos, KEMAR also softens the upper mids and treble. This correction works even when the player equalizer is off.
 - **Room Reflections** adds early reflections from nearby surfaces. **Reverb** adds a fading tail. Both start off.
 
-Open **Song Information → Audio Processing** to see the active renderer. **Dolby Atmos • Binaural** indicates detected Atmos content. **Binaural stereo** indicates channel-based rendering. The row is hidden during ordinary playback. Spatial processing changes the samples even when exclusive output is selected.
+Open **Song Information → Audio Processing** and check **Spatial Audio**. **Dolby Atmos • Binaural** indicates Atmos rendering. **Binaural stereo** indicates channel-based rendering. **Disabled** means the current track plays without spatial processing. Spatial processing changes the samples even when exclusive output is selected.
 
 ## Settings
 

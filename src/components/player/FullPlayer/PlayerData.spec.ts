@@ -2,6 +2,7 @@ import { shallowMount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { beforeEach, expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en-US.json";
+import DolbyBadge from "@/components/ui/DolbyBadge.vue";
 
 const defaultTrack = {
   id: "one",
@@ -56,6 +57,8 @@ const mountPlayerData = (props?: { align?: "center" | "left" | "right"; simple?:
     props,
     global: {
       stubs: {
+        DolbyBadge,
+        IconSpDolby: { template: "<svg />" },
         SMarquee: { template: "<div><slot /></div>" },
         IconLucideDisc3: true,
         IconLucideGuitar: true,
@@ -67,6 +70,27 @@ const mountPlayerData = (props?: { align?: "center" | "left" | "right"; simple?:
       plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } })],
     },
   });
+
+it("uses the Dolby mark and Atmos alone in the song information button", () => {
+  Object.assign(fixture.track, {
+    quality: {
+      codec: "eac3",
+      channels: 6,
+      sampleRate: 48000,
+      bitsPerSample: 16,
+      bitRate: 768000,
+      dolbyAtmos: true,
+    },
+  });
+  const wrapper = mountPlayerData();
+  const button = wrapper.get("button");
+  expect(button.text()).toBe("Atmos");
+  expect(button.get('[role="img"]').attributes("aria-label")).toBe(
+    "Dolby Atmos · Dolby Digital Plus",
+  );
+  expect(button.find("[title]").exists()).toBe(false);
+  wrapper.unmount();
+});
 
 it("filters every Music capitalization in Now Playing and restores original labels on opt-out", async () => {
   const wrapper = mountPlayerData();

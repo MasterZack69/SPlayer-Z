@@ -183,6 +183,13 @@ const limiterStatusText = computed(() => {
   return isLimiterActive.value ? t("common.enabled") : t("common.disabled");
 });
 
+const spatialStatusText = computed(() => {
+  const mode = streamInfo.value?.spatialMode;
+  if (mode === "atmos") return t("quality.atmosHeadphones");
+  if (mode === "binaural") return t("quality.binauralHeadphones");
+  return t("common.disabled");
+});
+
 interface InfoItem {
   label: string;
   value: string;
@@ -212,22 +219,11 @@ const sections = computed<InfoSection[]>(() => [
   {
     title: t("quality.dspSection"),
     items: [
-      ...(streamInfo.value?.spatialMode
-        ? [
-            {
-              label: t("settings.section.spatialAudio"),
-              value:
-                streamInfo.value.spatialMode === "atmos"
-                  ? t("quality.atmosHeadphones")
-                  : t("quality.binauralHeadphones"),
-              colSpan: true,
-            },
-          ]
-        : []),
       { label: t("equalizer.title"), value: equalizerStatusText.value },
       { label: t("quality.tempoPitch"), value: tempoPitchStatusText.value },
       { label: t("settings.loudnessNormalization.label"), value: loudnessNormalizationText.value },
       { label: t("quality.limiter"), value: limiterStatusText.value },
+      { label: t("settings.section.spatialAudio"), value: spatialStatusText.value, colSpan: true },
     ],
   },
 ]);

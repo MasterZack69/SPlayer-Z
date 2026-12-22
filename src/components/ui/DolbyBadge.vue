@@ -19,10 +19,9 @@ const label = computed(() =>
     v-if="format"
     role="img"
     :aria-label="label"
-    :title="label"
-    class="inline-flex shrink-0 items-center gap-[0.25em] whitespace-nowrap font-semibold leading-none"
+    class="inline-flex h-[1em] shrink-0 items-center gap-[0.3em] whitespace-nowrap font-semibold leading-none"
   >
-    <IconSpDolby class="h-[1.15em] w-[1.38em]" aria-hidden="true" />
+    <IconSpDolby class="h-[1em] w-[1.2em]" aria-hidden="true" />
     <span v-if="quality.dolbyAtmos">Atmos</span>
   </span>
 </template>

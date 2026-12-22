@@ -192,7 +192,7 @@ const alignItems = computed(() => {
       >
         <IconSpLossless v-if="showLosslessIcon" class="text-[1.4em] -my-[0.4em]" />
         {{ qualityLabel }}
-        <DolbyBadge v-if="quality" :quality="quality" class="ml-0.5 text-[0.9em]" />
+        <DolbyBadge v-if="quality" :quality="quality" />
       </button>
       <span
         class="inline-flex items-center justify-center leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30"

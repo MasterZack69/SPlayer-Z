@@ -34,12 +34,14 @@ describe("Dolby format badge", () => {
     ]) {
       await wrapper.setProps({ quality: { ...quality, codec } });
       expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe(name);
+      expect(wrapper.attributes("title")).toBeUndefined();
       expect(wrapper.get("svg").attributes("aria-hidden")).toBe("true");
       expect(wrapper.text()).toBe("");
     }
     await wrapper.setProps({ quality: { ...quality, dolbyAtmos: true } });
     expect(wrapper.text()).toBe("Atmos");
-    expect(wrapper.attributes("title")).toBe("Dolby Atmos · Dolby Digital Plus");
+    expect(wrapper.attributes("title")).toBeUndefined();
+    expect(wrapper.attributes("aria-label")).toBe("Dolby Atmos · Dolby Digital Plus");
     i18n.global.locale.value = "zh-CN";
     await wrapper.vm.$nextTick();
     expect(wrapper.attributes("aria-label")).toBe("杜比全景声 · 杜比数字增强版");

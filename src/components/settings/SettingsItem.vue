@@ -194,6 +194,7 @@ const descriptionText = computed(() =>
     </div>
     <div
       v-if="item.children?.length && (!item.hideChildren || isChildrenActive)"
+      :inert="!isChildrenActive"
       class="mt-2.5 flex flex-col gap-2.5 transition-opacity duration-200"
       :class="isChildrenActive ? '' : 'opacity-50 pointer-events-none'"
     >

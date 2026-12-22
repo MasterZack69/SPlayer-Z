@@ -171,7 +171,7 @@ const setVolume = (value: number): void => {
           <template v-else-if="quality">
             <IconSpLossless v-if="isLosslessQuality(quality)" />
             {{ getQualityLabel(quality) }}
-            <DolbyBadge :quality="quality" class="ml-0.5" />
+            <DolbyBadge :quality="quality" />
           </template>
         </button>
         <span v-else />

@@ -1057,23 +1057,20 @@ defineExpose({
                           playingId === item.id ? 'text-primary/70' : 'text-on-surface-variant'
                         "
                       >
-                        <template
+                        <STag
                           v-if="!analysisLayout && item.quality && !settings.preset.hideQualityTag"
+                          :type="isLosslessQuality(item.quality) ? 'warning' : 'default'"
+                          variant="outline"
+                          size="tiny"
+                          class="h-5 shrink-0 gap-1"
                         >
-                          <STag
-                            :type="isLosslessQuality(item.quality) ? 'warning' : 'default'"
-                            variant="outline"
-                            size="tiny"
-                            class="shrink-0"
-                          >
-                            {{ getQualityLabel(item.quality) }}
-                          </STag>
+                          {{ getQualityLabel(item.quality) }}
                           <DolbyBadge
                             v-if="getDolbyFormatKey(item.quality.codec)"
                             :quality="item.quality"
-                            class="mx-0.5 text-xs"
+                            class="text-[11px]"
                           />
-                        </template>
+                        </STag>
                         <span class="truncate">
                           <template
                             v-for="(artist, i) in item.artists"

@@ -123,7 +123,31 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
-  it("shows Dolby alongside quality and respects both ways of hiding the tags", async () => {
+  it("replaces bitrate grades with Dolby and restores them when the track changes", async () => {
+    const quality = {
+      codec: "eac3",
+      dolbyAtmos: true,
+      channels: 6,
+      sampleRate: 48000,
+      bitsPerSample: 16,
+      bitRate: 768000,
+    };
+    const wrapper = mountList({ items: [{ ...track, quality }] });
+    const title = wrapper.get('[data-song-item] [data-song-column="title"]');
+    const badge = title.get('[role="img"]');
+    expect(badge.text()).toBe("Atmos");
+    expect(badge.attributes("title")).toBeUndefined();
+    expect(badge.attributes("aria-label")).toBe("Dolby Atmos · Dolby Digital Plus");
+    expect(title.text()).not.toContain("HQ");
+    await wrapper.setProps({
+      items: [{ ...track, quality: { ...quality, codec: "aac", dolbyAtmos: false } }],
+    });
+    expect(title.text()).toContain("HQ");
+    expect(title.find('[role="img"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps lossless Dolby labels and respects both ways of hiding the tags", async () => {
     const quality = {
       codec: "truehd",
       dolbyAtmos: true,
@@ -136,14 +160,14 @@ describe("shared song-list columns", () => {
     const title = wrapper.get('[data-song-item] [data-song-column="title"]');
     expect(title.text()).toContain("Lossless");
     expect(title.get('[role="img"]').text()).toBe("Atmos");
-    expect(title.get('[role="img"]').attributes("title")).toBe("Dolby Atmos · Dolby TrueHD");
+    expect(title.get('[role="img"]').attributes("aria-label")).toBe("Dolby Atmos · Dolby TrueHD");
     preset.hideQualityTag = true;
     await wrapper.vm.$nextTick();
     expect(title.text()).not.toContain("Lossless");
     expect(title.find('[role="img"]').exists()).toBe(false);
     preset.hideQualityTag = false;
     await wrapper.setProps({ analysisLayout: true });
-    expect(wrapper.find('[title="Dolby Atmos · Dolby TrueHD"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Dolby Atmos · Dolby TrueHD"]').exists()).toBe(false);
     expect(wrapper.get('[data-song-item] [data-song-column="title"]').text()).not.toContain(
       "Lossless",
     );
