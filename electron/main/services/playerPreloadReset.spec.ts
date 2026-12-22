@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultSystemConfig } from "@shared/defaults/settings";
 
 const mocks = vi.hoisted(() => {
   const instances: MockPlayer[] = [];
   class MockPlayer {
     setCoverCacheDir = vi.fn();
+    setSpatialAudio = vi.fn();
     prepareNext = vi.fn().mockResolvedValue(true);
     cancelPrepared = vi.fn();
     stop = vi.fn();
@@ -23,7 +25,14 @@ vi.mock("@main/utils/logger", () => ({
   playerLog: { info: vi.fn(), warn: vi.fn() },
   nativeLogsDir: "logs",
 }));
-vi.mock("@main/store", () => ({ store: { get: () => true } }));
+vi.mock("@main/store", () => ({
+  store: {
+    get: (key: string) =>
+      key === "player.spatialAudio"
+        ? { ...defaultSystemConfig.player.spatialAudio, enabled: true, hrtf: "synthetic" }
+        : undefined,
+  },
+}));
 
 describe("播放器重置时清理预载", () => {
   beforeEach(() => {
@@ -42,7 +51,11 @@ describe("播放器重置时清理预载", () => {
     expect(previous.stop).toHaveBeenCalledOnce();
     service.cancelPreparedTrack();
     expect(previous.cancelPrepared).toHaveBeenCalledOnce();
-    expect(engine.getPlayer()).not.toBe(previous);
+    const replacement = engine.getPlayer();
+    expect(replacement).not.toBe(previous);
+    expect(replacement.setSpatialAudio).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, syntheticHrtf: true }),
+    );
   });
 
   it("reset finishes even when native slot cancellation fails", async () => {
