@@ -1,14 +1,15 @@
 # SPlayer-Z
 
-A cut-down fork of SPlayer-Next primarily focused on local music and user-owned media servers, with some extra additions such as Genre, Year, Audio Analysis, Exclusive playback and Atmos support.
+A fork of SPlayer-Next primarily focused on local music and user-owned media servers, with some extra additions such as Genre, Year, Audio Analysis, Exclusive playback and Atmos support.
 
 ## Supported music sources
 
 - Local Audio Files
-- Subsonic-compatible servers, including Navidrome, OpenSubsonic, Airsonic, Gonic, and LMS
+- Subsonic-compatible servers: Navidrome, OpenSubsonic, Airsonic, Gonic, and LMS
 - Jellyfin and Emby servers
 
 ## Supported lyric formats
+
 Same as upstream: LRC, eLRC, KRC, QRC, TTML
 
 ## Images
@@ -23,15 +24,17 @@ https://github.com/user-attachments/assets/a3e984fe-96fb-4b7b-bab6-6505af02e8c7
 ## Removed app features
 
 - Public online music playback and discovery (NetEase, QQ Music, and Kugou)
-- Public-platform accounts, My Cloud, online playlists, daily picks, heart mode, and Personal FM
+- Platform accounts, My Cloud, online playlists
+- Daily picks, heart mode, and Personal FM
 - Playback History and Favorites sidebar shortcuts
 - Home discovery sections
-- Desktop/Dynamic Island lyric controls
-- Discord RPC and NCM Scrobble
+- Desktop/Dynamic Island
+- Discord RPC, lastfm and NCM Scrobble
 - Online lyric matching and AMLL TTML network fetching
 - Online Cover and Artist fetching
 - Plugin initialization, plugin playback/lyric/cover fallbacks, and plugin settings
-- Download UI/service startup, music recognition, external API servers, and AI/MCP integration
+- Download UI/service startup, music recognition
+- External API servers and AI/MCP integration
 - Windows and MacOS compatibility
 - AutoMix and Vocal Balance
 
