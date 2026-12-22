@@ -10,6 +10,7 @@ import {
   getBackgroundsDir,
 } from "@main/utils/config";
 import { syncCoverCacheDir } from "@main/services/engine";
+import { t } from "@main/utils/i18n";
 import { systemLog } from "@main/utils/logger";
 import { defaultCacheDir } from "@main/utils/paths";
 
@@ -165,7 +166,7 @@ export const registerCacheIpc = (): void => {
     async (): Promise<{ ok: boolean; dir: string; reason?: "canceled" | "notEmpty" }> => {
       const current = getAppCacheDir();
       const result = await dialog.showOpenDialog({
-        title: "选择缓存目录",
+        title: t("selectCacheFolder"),
         properties: ["openDirectory", "createDirectory"],
       });
       if (result.canceled || result.filePaths.length === 0) {

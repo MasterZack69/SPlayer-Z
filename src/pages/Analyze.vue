@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { analysisKey, type AudioAnalysis } from "@shared/types/analysis";
+import * as player from "@/core/player";
 import { requestAnalysis, verdictCategory } from "@/services/libraryAnalysis";
 import { analysisTrack } from "@/services/analysisSelection";
 import { useLibraryStore } from "@/stores/library";
+import { useMediaStore } from "@/stores/media";
+import { useStatusStore } from "@/stores/status";
 import { getDolbyFormatKey } from "@/utils/quality";
 
 defineOptions({ name: "AnalyzePage" });
 
 const { t } = useI18n();
 const library = useLibraryStore();
+const media = useMediaStore();
+const status = useStatusStore();
 const result = shallowRef<AudioAnalysis | null>(null);
 const loading = ref(false);
 const error = ref("");
@@ -27,6 +32,8 @@ let resizeObserver: ResizeObserver | null = null;
 let requestId = 0;
 
 const track = analysisTrack;
+const isCurrent = computed(() => media.track?.id === track.value?.id);
+const isPlaying = computed(() => isCurrent.value && status.isPlaying);
 const artist = computed(() => track.value?.artists.map((item) => item.name).join(", ") || "—");
 const metrics = computed(() => {
   const data = result.value;
@@ -240,8 +247,36 @@ onBeforeUnmount(() => {
           <div class="header-copy">
             <h1>{{ t("analysis.title") }}</h1>
             <div class="track-meta">
-              <img v-if="track.cover" :src="track.cover" alt="" decoding="async" />
-              <div v-else class="cover-placeholder"><IconLucideMusic2 class="size-7" /></div>
+              <button
+                type="button"
+                class="group relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-[5px] border-none bg-surface-panel text-on-surface-variant cursor-pointer focus-visible:ring-2 focus-visible:ring-primary"
+                :aria-label="
+                  t(isPlaying ? 'songList.pauseTrack' : 'songList.playTrack', {
+                    title: track.title,
+                  })
+                "
+                @click="isCurrent ? player.togglePlay() : player.playNow(track)"
+              >
+                <img
+                  v-if="track.cover"
+                  :src="track.cover"
+                  class="size-full object-cover"
+                  alt=""
+                  decoding="async"
+                />
+                <IconLucideMusic2
+                  v-else
+                  class="size-7 group-hover:opacity-0 group-focus-visible:opacity-0"
+                  aria-hidden="true"
+                />
+                <span
+                  class="absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  aria-hidden="true"
+                >
+                  <IconLucidePause v-if="isPlaying" class="size-5" />
+                  <IconLucidePlay v-else class="size-5" />
+                </span>
+              </button>
               <div class="min-w-0">
                 <strong>{{ track.title }}</strong>
                 <span>
@@ -467,22 +502,8 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 50%;
 }
-.track-meta img,
-.cover-placeholder {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 5px;
-  object-fit: cover;
-  background: #34405a;
-}
-.cover-placeholder {
-  display: grid;
-  place-items: center;
-  color: #a0afc8;
-}
 .track-meta strong,
-.track-meta span {
+.track-meta strong + span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -491,7 +512,7 @@ onBeforeUnmount(() => {
 .track-meta strong {
   font-size: 15px;
 }
-.track-meta span {
+.track-meta strong + span {
   color: #aebbd2;
   font-size: 12px;
   margin-top: 3px;

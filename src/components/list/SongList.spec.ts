@@ -10,8 +10,11 @@ import type { Track } from "@shared/types/player";
 
 import { createPinia, setActivePinia } from "pinia";
 import { useStatusStore } from "@/stores/status";
+import { useTrackMenu } from "@/composables/useTrackMenu";
+import * as player from "@/core/player";
 beforeEach(() => {
   localStorage.clear();
+  media.track = null;
   appearance.songListStyle = "comfortable";
   appearance.songListColumnOrder = [...SONG_LIST_COLUMNS];
   appearance.songListHiddenColumns = [];
@@ -31,18 +34,24 @@ vi.mock("vue-router", () => ({
   useRoute: () => ({ name: "library" }),
   useRouter: () => navigation,
 }));
-vi.mock("@/stores/media", () => ({ useMediaStore: () => ({ track: null }) }));
+const media = reactive({ track: null as Track | null });
+vi.mock("@/stores/media", () => ({ useMediaStore: () => media }));
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({ preset, player: {}, appearance }),
 }));
-vi.mock("@/core/player", () => ({ playNow: vi.fn(), playFrom: vi.fn() }));
+vi.mock("@/core/player", () => ({
+  __v_isRef: false,
+  playNow: vi.fn(),
+  playFrom: vi.fn(),
+  togglePlay: vi.fn(),
+}));
 vi.mock("@/utils/navigate", () => ({
   navigateToAlbum: vi.fn(),
   navigateToArtist: vi.fn(),
   navigateToGenre: vi.fn(),
 }));
 vi.mock("@/composables/useTrackMenu", () => ({
-  useTrackMenu: () => ({ items: ref([]), handleSelect: vi.fn() }),
+  useTrackMenu: vi.fn(() => ({ items: ref([]), handleSelect: vi.fn() })),
 }));
 vi.mock("@/composables/useMultiSelect", () => ({
   useMultiSelect: () => ({
@@ -193,7 +202,7 @@ describe("shared song-list columns", () => {
     wrapper.unmount();
   });
 
-  it("renders analysis with the library title cell and opens the report from its row", async () => {
+  it("opens the report only from the verdict without starting playback", async () => {
     appearance.songListHiddenColumns = ["index", "album"];
     const wrapper = mountList({ analysisLayout: true });
     const row = wrapper.get("[data-song-item]");
@@ -202,7 +211,43 @@ describe("shared song-list columns", () => {
       row.findAll("[data-song-column]").map((cell) => cell.attributes("data-song-column")),
     ).toEqual(["index", "title", "verdict"]);
     await row.trigger("click");
-    expect(wrapper.emitted("analysisSelect")?.[0]).toEqual([track]);
+    expect(wrapper.emitted("analysisSelect")).toBeUndefined();
+    const verdict = row.get('button[data-song-column="verdict"]');
+    await verdict.trigger("click");
+    await verdict.trigger("dblclick");
+    expect(wrapper.emitted("analysisSelect")).toEqual([[track]]);
+    expect(player.playFrom).not.toHaveBeenCalled();
+    expect(player.playNow).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("plays from the filtered analysis rows and targets the right-clicked song", async () => {
+    const other = { ...track, id: "other", title: "Other Song" };
+    const context = { originType: "page", originId: "analysis" };
+    const wrapper = mountList({
+      analysisLayout: true,
+      playbackContext: context,
+      items: [{ ...track, id: "hidden", title: "Hidden" }, track, other],
+      searchQuery: "Song",
+    });
+    const row = wrapper.findAll("[data-song-item]")[1];
+    const play = row.get('[data-song-column="index"] button');
+    await play.trigger("click");
+    expect(player.playNow).toHaveBeenCalledWith(other, context);
+    media.track = other;
+    useStatusStore().state = "playing";
+    await wrapper.vm.$nextTick();
+    expect(play.attributes("aria-label")).toBe("Pause Other Song");
+    await play.trigger("click");
+    expect(player.togglePlay).toHaveBeenCalledOnce();
+    await row.trigger("dblclick");
+    expect(player.playFrom).toHaveBeenCalledWith([track, other], { startIndex: 1, context });
+    await row.get('[data-song-column="title"]').trigger("contextmenu");
+    const [target, options] = vi.mocked(useTrackMenu).mock.calls[0];
+    expect(target.value).toEqual(other);
+    expect(options?.playbackContext?.value).toEqual(context);
+    expect(wrapper.emitted("analysisSelect")).toBeUndefined();
+    wrapper.unmount();
   });
   it("switches density without losing shared year/header alignment", async () => {
     const wrapper = mountList();

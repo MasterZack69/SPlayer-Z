@@ -547,10 +547,13 @@ const { items: contextMenuItems, handleSelect: onContextMenu } = useTrackMenu(co
   },
 });
 
-/** 仅当右键命中歌曲行时放行上下文菜单 */
+/**
+ * Allow the shared track menu only on song rows.
+ * @param event - Context menu request from the list.
+ */
 const onListContextMenu = (event: MouseEvent): void => {
   const target = event.target as HTMLElement | null;
-  if (props.analysisLayout || !target?.closest("[data-song-item]")) {
+  if (!target?.closest("[data-song-item]")) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -930,18 +933,8 @@ defineExpose({
                   :style="columnStyle"
                   class="song-list-columns"
                   :class="trackRowClass(item)"
-                  :role="analysisLayout ? 'button' : undefined"
-                  :tabindex="analysisLayout ? 0 : undefined"
-                  @keydown.enter.self="analysisLayout && emit('analysisSelect', item)"
-                  @keydown.space.self="
-                    analysisLayout && ($event.preventDefault(), emit('analysisSelect', item))
-                  "
-                  @click="
-                    analysisLayout
-                      ? emit('analysisSelect', item)
-                      : batch.active.value && batch.toggle(item.id)
-                  "
-                  @dblclick="!analysisLayout && onTrackDblClick(item, index)"
+                  @click="batch.active.value && batch.toggle(item.id)"
+                  @dblclick="onTrackDblClick(item, index)"
                   @contextmenu="contextTrack = item"
                 >
                   <!-- 序号 / 多选 -->
@@ -957,15 +950,6 @@ defineExpose({
                     "
                     data-song-column="index"
                     :style="cellStyle('index')"
-                    @click.stop="
-                      analysisLayout
-                        ? emit('analysisSelect', item)
-                        : batch.active.value
-                          ? batch.toggle(item.id)
-                          : playingId === item.id
-                            ? player.togglePlay()
-                            : player.playNow(item, props.playbackContext)
-                    "
                   >
                     <!-- 多选模式 -->
                     <SCheckbox
@@ -976,29 +960,45 @@ defineExpose({
                       @click.stop
                     />
                     <!-- 普通模式 -->
-                    <template v-else>
+                    <button
+                      v-else
+                      type="button"
+                      class="group relative size-8 flex items-center justify-center cursor-pointer border-none bg-transparent rounded-md focus-visible:ring-1 focus-visible:ring-primary"
+                      :aria-label="
+                        t(
+                          playingId === item.id && status.isPlaying
+                            ? 'songList.pauseTrack'
+                            : 'songList.playTrack',
+                          { title: item.title },
+                        )
+                      "
+                      @click.stop="
+                        playingId === item.id
+                          ? player.togglePlay()
+                          : player.playNow(item, props.playbackContext)
+                      "
+                      @dblclick.stop
+                    >
                       <span
-                        v-if="analysisLayout || playingId !== item.id"
-                        class="text-sm font-bold tabular-nums transition-opacity duration-300"
-                        :class="{ 'group-hover:opacity-0': !analysisLayout }"
+                        v-if="playingId !== item.id"
+                        class="text-sm font-bold tabular-nums group-hover:opacity-0 group-focus-visible:opacity-0 transition-opacity duration-300"
                       >
                         {{ discLayout ? albumDiscs?.trackNumbers.get(item.id) : index + 1 }}
                       </span>
                       <IconLucideMusic
                         v-else
-                        class="size-5 group-hover:opacity-0 transition-opacity duration-300"
+                        class="size-5 group-hover:opacity-0 group-focus-visible:opacity-0 transition-opacity duration-300"
                       />
-                      <div
-                        v-if="!analysisLayout"
-                        class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,transform] duration-300 group-hover:scale-100 scale-80 cursor-pointer"
+                      <span
+                        class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-[opacity,transform] duration-300 group-hover:scale-100 group-focus-visible:scale-100 scale-80"
                       >
                         <IconLucidePause
                           v-if="playingId === item.id && status.isPlaying"
                           class="size-5"
                         />
                         <IconLucidePlay v-else class="size-5" />
-                      </div>
-                    </template>
+                      </span>
+                    </button>
                   </div>
                   <!-- 信息 -->
                   <div
@@ -1083,11 +1083,7 @@ defineExpose({
                                   ? 'cursor-pointer hover:opacity-70'
                                   : 'opacity-50'
                               "
-                              @click.stop="
-                                analysisLayout
-                                  ? emit('analysisSelect', item)
-                                  : goArtist(item, artist)
-                              "
+                              @click.stop="goArtist(item, artist)"
                             >
                               {{ artist.name }}
                             </span>
@@ -1102,14 +1098,20 @@ defineExpose({
                       </div>
                     </div>
                   </div>
-                  <span
+                  <button
                     v-if="analysisLayout"
+                    type="button"
                     data-song-column="verdict"
                     style="grid-column: 3; grid-row: 1"
-                    class="min-w-0 truncate text-sm text-on-surface-variant"
+                    class="min-w-8 max-w-full justify-self-start truncate border-none bg-transparent py-2 text-left text-sm text-on-surface-variant cursor-pointer hover:underline focus-visible:underline"
+                    @click.stop="emit('analysisSelect', item)"
+                    @dblclick.stop
                   >
+                    <span class="sr-only">
+                      {{ t("analysis.openReport", { title: item.title }) }}
+                    </span>
                     <slot name="verdict" :track="item" />
-                  </span>
+                  </button>
                   <!-- 专辑 -->
                   <div
                     v-if="isColumnVisible('album')"

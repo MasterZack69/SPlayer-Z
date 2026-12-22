@@ -414,6 +414,8 @@
     "size": "大小",
     "duration": "时长",
     "noResults": "没有匹配的歌曲",
+    "playTrack": "播放《{title}》",
+    "pauseTrack": "暂停《{title}》",
     "explicitTagLabel": "Explicit 内容（脏标）",
     "sort": {
       "mode": "排列方式",
@@ -1535,6 +1537,7 @@
     "title": "音频分析",
     "eyebrow": "音轨分析",
     "verdict": "频谱判断",
+    "openReport": "打开《{title}》的音频分析",
     "cutoff": "截止频率",
     "observedEdge": "观察到的边缘",
     "sections": "一致片段",

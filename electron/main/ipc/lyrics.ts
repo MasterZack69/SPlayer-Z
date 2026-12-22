@@ -2,6 +2,7 @@ import { dialog, ipcMain } from "electron";
 import type { LyricFormat, LyricTextResponse } from "@shared/types/lyrics";
 import type { Track } from "@shared/types/player";
 import { coreLog } from "@main/utils/logger";
+import { t } from "@main/utils/i18n";
 import { matchLocalLyric } from "@main/services/localLyricRepo";
 import { getMainWindow } from "@main/window";
 
@@ -22,7 +23,7 @@ export const registerLyricsIpc = (): void => {
   ipcMain.handle("lyrics:pickLyricRepoDir", async (): Promise<string | null> => {
     const win = getMainWindow();
     const options = {
-      title: "Select Local Lyric Folder",
+      title: t("selectLyricFolder"),
       properties: ["openDirectory" as const],
     };
     const res = win

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorCode } from "@shared/types/errors";
+import { getLocale, setLocale } from "@main/utils/i18n";
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
@@ -40,6 +41,24 @@ beforeEach(async () => {
   registerLibraryIpc();
 });
 afterEach(async () => rm(root, { recursive: true, force: true }));
+
+it("uses the current setup language each time the music folder picker opens", async () => {
+  const previous = getLocale();
+  mocks.picker.mockResolvedValue({ canceled: true, filePaths: [] });
+  try {
+    for (const [locale, title] of [
+      ["en-US", "Select Music Folder"],
+      ["zh-CN", "选择音乐文件夹"],
+    ] as const) {
+      setLocale(locale);
+      await mocks.handlers.get("library:addScanDir")!();
+      expect(mocks.picker).toHaveBeenLastCalledWith({ title, properties: ["openDirectory"] });
+    }
+    expect(mocks.set).not.toHaveBeenCalled();
+  } finally {
+    setLocale(previous);
+  }
+});
 
 describe("scan-root safety", () => {
   it.each(["child", "parent", "root", "trailing", "alias"])(

@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { getBackgroundsDir } from "@main/utils/config";
+import { t } from "@main/utils/i18n";
 import { toCacheUrl } from "@main/utils/protocol";
 import { systemLog } from "@main/utils/logger";
 
@@ -23,9 +24,9 @@ export const registerThemeIpc = (): void => {
   ipcMain.handle("theme:pickBackgroundImage", async (): Promise<string | null> => {
     try {
       const result = await dialog.showOpenDialog({
-        title: "选择背景图片",
+        title: t("selectBackgroundImage"),
         properties: ["openFile"],
-        filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "gif"] }],
+        filters: [{ name: t("images"), extensions: ["jpg", "jpeg", "png", "webp", "bmp", "gif"] }],
       });
       if (result.canceled) return null;
       const src = result.filePaths[0];

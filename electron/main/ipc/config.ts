@@ -3,6 +3,7 @@ import { refreshPowerBlocker } from "@main/utils/powerBlocker";
 import { dialog, ipcMain } from "electron";
 import { store } from "@main/store";
 import type { ConfigPath } from "@main/store/types";
+import { t } from "@main/utils/i18n";
 import { systemLog } from "@main/utils/logger";
 import { enable as enableMedia, disable as disableMedia } from "@main/services/media";
 import {
@@ -122,7 +123,7 @@ export const registerConfigIpc = (): void => {
     ): Promise<{ ok: boolean; reason?: "canceled" | "writeFailed" }> => {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
       const result = await dialog.showSaveDialog({
-        title: "导出设置备份",
+        title: t("exportSettingsBackup"),
         defaultPath: `splayer-settings-${stamp}.json`,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
@@ -145,7 +146,7 @@ export const registerConfigIpc = (): void => {
       { ok: true; data: unknown } | { ok: false; reason: "canceled" | "readFailed" | "parseFailed" }
     > => {
       const result = await dialog.showOpenDialog({
-        title: "选择设置备份文件",
+        title: t("selectSettingsBackup"),
         filters: [{ name: "JSON", extensions: ["json"] }],
         properties: ["openFile"],
       });

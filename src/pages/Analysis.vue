@@ -10,12 +10,17 @@ import {
   verdicts,
 } from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
-import type { Track } from "@shared/types/player";
+import type { PlaybackContext, Track } from "@shared/types/player";
 
 const { t, tm } = useI18n();
 const library = useLibraryStore();
 const router = useRouter();
 const searchQuery = usePageSearch();
+const playbackContext = computed<PlaybackContext>(() => ({
+  originId: "analysis",
+  originType: "page",
+  originName: t("analysis.libraryTitle"),
+}));
 onMounted(() => {
   if (!library.initialized) void library.load();
 });
@@ -69,6 +74,10 @@ function toggle(verdict: string) {
   if (selectedVerdicts.has(verdict)) selectedVerdicts.delete(verdict);
   else selectedVerdicts.add(verdict);
 }
+/**
+ * Open the spectrum report for the selected song.
+ * @param track - Song selected through its verdict.
+ */
 function open(track: Track) {
   analysisTrack.value = track;
   void router.push({ name: "analyze" });
@@ -130,6 +139,7 @@ function label(track: Track) {
       <SongList
         :items="visible"
         :search-query="searchQuery"
+        :playback-context="playbackContext"
         analysis-layout
         @analysis-select="open"
       >

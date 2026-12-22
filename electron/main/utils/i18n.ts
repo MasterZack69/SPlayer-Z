@@ -1,6 +1,14 @@
 import type { LocaleCode } from "@shared/types/settings";
 
 interface MainMessages {
+  selectMusicFolder: string;
+  selectCoverImage: string;
+  selectBackgroundImage: string;
+  selectCacheFolder: string;
+  selectLyricFolder: string;
+  exportSettingsBackup: string;
+  selectSettingsBackup: string;
+  images: string;
   prev: string;
   play: string;
   pause: string;
@@ -22,6 +30,14 @@ interface MainMessages {
 
 const messages: Record<LocaleCode, MainMessages> = {
   "zh-CN": {
+    selectMusicFolder: "选择音乐文件夹",
+    selectCoverImage: "选择封面图片",
+    selectBackgroundImage: "选择背景图片",
+    selectCacheFolder: "选择缓存目录",
+    selectLyricFolder: "选择本地歌词文件夹",
+    exportSettingsBackup: "导出设置备份",
+    selectSettingsBackup: "选择设置备份文件",
+    images: "图片",
     prev: "上一曲",
     play: "播放",
     pause: "暂停",
@@ -41,6 +57,14 @@ const messages: Record<LocaleCode, MainMessages> = {
     quit: "退出",
   },
   "en-US": {
+    selectMusicFolder: "Select Music Folder",
+    selectCoverImage: "Select Cover Image",
+    selectBackgroundImage: "Select Background Image",
+    selectCacheFolder: "Select Cache Folder",
+    selectLyricFolder: "Select Local Lyric Folder",
+    exportSettingsBackup: "Export Settings Backup",
+    selectSettingsBackup: "Select Settings Backup File",
+    images: "Images",
     prev: "Previous",
     play: "Play",
     pause: "Pause",

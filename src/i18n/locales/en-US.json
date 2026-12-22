@@ -414,6 +414,8 @@
     "size": "Size",
     "duration": "Duration",
     "noResults": "No matching songs",
+    "playTrack": "Play {title}",
+    "pauseTrack": "Pause {title}",
     "explicitTagLabel": "Explicit content",
     "sort": {
       "mode": "Sort Mode",
@@ -1536,6 +1538,7 @@
     "eyebrow": "Track analysis",
     "description": "Measured levels and frequency content.",
     "verdict": "Spectrum verdict",
+    "openReport": "Open audio analysis for {title}",
     "cutoff": "Cutoff",
     "observedEdge": "Observed edge",
     "sections": "Sections agreeing",

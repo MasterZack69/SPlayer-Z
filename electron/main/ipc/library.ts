@@ -23,6 +23,7 @@ import { startScan, cancelScan, isScanning, scannedToUpsert } from "@main/servic
 import { getEngine } from "@main/services/engine";
 import { fetchBytes } from "@main/utils/fetchBytes";
 import { getCoverCacheDir } from "@main/utils/config";
+import { t } from "@main/utils/i18n";
 import { libraryLog } from "@main/utils/logger";
 import { ErrorCode } from "@shared/types/errors";
 import type { JsTagWriteRequest } from "@splayer/audio-engine";
@@ -176,7 +177,7 @@ export const registerLibraryIpc = (): void => {
   // 弹出目录选择器，添加扫描目录
   ipcMain.handle("library:addScanDir", async () => {
     const result = await dialog.showOpenDialog({
-      title: "选择音乐文件夹",
+      title: t("selectMusicFolder"),
       properties: ["openDirectory"],
     });
     if (result.canceled || result.filePaths.length === 0) {
@@ -291,9 +292,9 @@ export const registerLibraryIpc = (): void => {
   // 弹出文件选择器，选择封面图片，返回路径与预览 dataUrl
   ipcMain.handle("library:pickCoverImage", async () => {
     const result = await dialog.showOpenDialog({
-      title: "选择封面图片",
+      title: t("selectCoverImage"),
       properties: ["openFile"],
-      filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png"] }],
+      filters: [{ name: t("images"), extensions: ["jpg", "jpeg", "png"] }],
     });
     if (result.canceled || result.filePaths.length === 0) {
       return { success: false, error: ErrorCode.FILE_NOT_SELECTED };

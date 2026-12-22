@@ -19,7 +19,11 @@ const library = vi.hoisted(() => ({
 }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => library }));
 vi.mock("@/components/list/SongList.vue", () => ({
-  default: { name: "SongList", props: ["items", "searchQuery"], template: "<div />" },
+  default: {
+    name: "SongList",
+    props: ["items", "searchQuery", "playbackContext"],
+    template: '<div><slot v-for="track in items" name="verdict" :track="track" /></div>',
+  },
 }));
 
 it("updates unchecked and failed filters as tracks are analyzed and retried", async () => {
@@ -56,9 +60,15 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     expect(verdict).not.toHaveBeenCalled();
     const buttons = wrapper.findAll("button");
     const list = wrapper.getComponent({ name: "SongList" });
+    expect(list.props("playbackContext")).toEqual({
+      originType: "page",
+      originId: "analysis",
+      originName: en.analysis.libraryTitle,
+    });
     const unchecked = buttons.find((button) => button.text() === "Unchecked: (1)")!;
     await unchecked.trigger("click");
     expect(list.props("searchQuery")).toBe("Night");
+    expect(list.text()).toBe("—");
     await router.replace({ query: {} });
     expect(list.props("searchQuery")).toBe("");
     expect(list.props("items")).toEqual([library.tracks[0]]);
