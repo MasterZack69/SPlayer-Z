@@ -11,7 +11,7 @@ beforeEach(() => {
   state.db.exec(`CREATE TABLE tracks (
     id TEXT PRIMARY KEY, path TEXT, cue_audio_path TEXT, title TEXT,
     artists TEXT DEFAULT '[]', album TEXT, genres TEXT, duration INTEGER DEFAULT 1000,
-    cover TEXT, codec TEXT, file_size INTEGER DEFAULT 10
+    cover TEXT, codec TEXT, dolby_atmos INTEGER, file_size INTEGER DEFAULT 10
   )`);
   const insert = state.db.prepare(
     "INSERT INTO tracks (id, path, genres, cover, cue_audio_path) VALUES (?, ?, ?, ?, ?)",

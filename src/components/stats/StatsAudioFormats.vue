@@ -2,97 +2,86 @@
 import type { LibraryStats } from "@shared/types/stats";
 import { isLosslessCodec } from "@/utils/quality";
 import StatsDonutChart from "./StatsDonutChart.vue";
+
 const props = defineProps<{ stats: LibraryStats | null; loading: boolean }>();
 const { t } = useI18n();
-interface CodecVisual {
-  id: string;
-  codec: string;
-  count: number;
-  percent: number;
-  opacity: number;
-}
 
-const codecs = computed(() => (props.stats?.codecs ?? []).filter((item) => item.codec.trim()));
-const chartCodecs = computed(() => codecs.value.slice(0, 4));
-const totalCodecCount = computed(() =>
-  chartCodecs.value.reduce((sum, item) => sum + item.count, 0),
-);
+/** Group Atmos mixes for display while measuring losslessness by their original codec. */
+const chart = computed(() => {
+  const formats: { id: string; label: string; count: number }[] = [];
+  let total = 0;
+  let lossless = 0;
+  let atmos = 0;
 
-/** Derive codec shares from the displayed library snapshot. */
-const codecVisuals = computed<CodecVisual[]>(() => {
-  return chartCodecs.value.map((item, index) => ({
-    ...item,
-    id: item.codec,
-    percent: totalCodecCount.value ? (item.count / totalCodecCount.value) * 100 : 0,
-    opacity: Math.max(0.24, 0.92 - index * 0.14),
-  }));
+  for (const { codec, count, atmosCount } of props.stats?.codecs ?? []) {
+    if (!codec) continue;
+    total += count;
+    if (isLosslessCodec(codec)) lossless += count;
+    atmos += atmosCount;
+    if (count > atmosCount) {
+      formats.push({ id: codec, label: codec.toUpperCase(), count: count - atmosCount });
+    }
+  }
+  if (atmos) formats.push({ id: "dolby-atmos", label: t("quality.dolbyAtmos"), count: atmos });
+  formats.sort((a, b) => b.count - a.count);
+
+  const opacityStep = Math.min(0.14, 0.68 / Math.max(1, formats.length - 1));
+  return {
+    losslessPercent: total ? (lossless / total) * 100 : 0,
+    formats: formats.map((format, index) => ({
+      ...format,
+      percent: (format.count / total) * 100,
+      opacity: 0.92 - index * opacityStep,
+    })),
+  };
 });
-
-const losslessCount = computed(() =>
-  chartCodecs.value.reduce((sum, item) => sum + (isLosslessCodec(item.codec) ? item.count : 0), 0),
-);
-
-const losslessPercent = computed(() =>
-  totalCodecCount.value ? (losslessCount.value / totalCodecCount.value) * 100 : 0,
-);
-
-/** Format a codec count as a share of the represented formats.
- * @param count - Tracks using this codec.
- */
-const codecPercent = (count: number): string => {
-  if (!totalCodecCount.value) return "0%";
-  return `${((count / totalCodecCount.value) * 100).toFixed(1)}%`;
-};
-
-/** Label a codec without exposing an empty format name.
- * @param codec - Audio codec from the index.
- */
-const codecLabel = (codec: string): string => {
-  return codec ? codec.toUpperCase() : t("stats.unknown");
-};
 </script>
+
 <template>
-  <!-- Audio formats retain their existing library-based distribution. -->
   <SCard radius="xl" class="flex h-60 min-w-0 flex-col gap-3">
     <div class="flex items-baseline justify-between gap-3">
       <h3 class="text-base font-semibold text-on-surface">
         {{ t("stats.audioQuality") }}
       </h3>
       <span class="text-xs text-on-surface-variant/45 tabular-nums">
-        {{ loading ? "--" : t("stats.formatCount", { count: chartCodecs.length }) }}
+        {{ loading ? "--" : t("stats.formatCount", { count: chart.formats.length }) }}
       </span>
     </div>
 
     <div
-      v-if="!loading && chartCodecs.length > 0"
+      v-if="!loading && chart.formats.length"
       class="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 items-center gap-4"
     >
-      <StatsDonutChart :segments="codecVisuals">
+      <StatsDonutChart :segments="chart.formats">
         <span class="text-[10px] text-on-surface-variant/55">
           {{ t("stats.losslessRatio") }}
         </span>
         <span class="mt-1 text-xl font-bold leading-none text-on-surface tabular-nums">
-          {{ losslessPercent.toFixed(1) }}%
+          {{ chart.losslessPercent.toFixed(1) }}%
         </span>
       </StatsDonutChart>
 
-      <div class="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-3">
-        <div
-          v-for="codec in codecVisuals"
-          :key="codec.codec"
+      <ul
+        class="grid max-h-full min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-x-3 gap-y-2 overflow-y-auto"
+        :aria-label="t('stats.audioQuality')"
+      >
+        <li
+          v-for="format in chart.formats"
+          :key="format.id"
           class="grid min-w-0 grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-2"
         >
-          <span class="size-2 rounded-full bg-primary" :style="{ opacity: codec.opacity }" />
+          <span class="size-2 rounded-full bg-primary" :style="{ opacity: format.opacity }" />
           <div class="min-w-0">
             <div class="truncate text-xs font-medium text-on-surface">
-              {{ codecLabel(codec.codec) }}
+              {{ format.label }}
             </div>
             <div class="truncate text-[10px] text-on-surface-variant/50 tabular-nums">
-              {{ codec.count }} {{ t("stats.trackUnit") }} · {{ codecPercent(codec.count) }}
+              {{ format.count }} {{ t("stats.trackUnit", format.count) }} ·
+              {{ format.percent.toFixed(1) }}%
             </div>
           </div>
-        </div>
-      </div>
+        </li>
+      </ul>
     </div>
 
     <div v-else-if="loading" class="flex min-h-0 flex-1 items-center justify-center">

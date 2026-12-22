@@ -23,6 +23,7 @@ import {
   getAllTracks,
   getAlbumList,
   getFileRecords,
+  getLibraryStats,
   getPendingMetadataPaths,
   upsertTracks,
   type UpsertTrack,
@@ -90,6 +91,27 @@ describe("one-time year backfill", () => {
 });
 
 describe("Dolby profile migration", () => {
+  it("counts confirmed Atmos tracks within each codec and excludes CUE containers", () => {
+    migrate(adapter());
+    upsertTracks([
+      { ...track("plain"), codec: "eac3", dolbyAtmos: false },
+      { ...track("pending"), codec: "eac3" },
+      { ...track("plus"), codec: "eac3", dolbyAtmos: true },
+      { ...track("container"), codec: "truehd", dolbyAtmos: true },
+      {
+        ...track("cue"),
+        cuePath: "/album.cue",
+        cueAudioPath: "/container.flac",
+        codec: "truehd",
+        dolbyAtmos: true,
+      },
+    ]);
+    expect(getLibraryStats().codecs).toEqual([
+      { codec: "eac3", count: 3, atmosCount: 1 },
+      { codec: "truehd", count: 1, atmosCount: 1 },
+    ]);
+  });
+
   it("checks only eligible older files once and clears Atmos when a mix changes", () => {
     migrate(adapter());
     const plus = { ...track("plus"), codec: "eac3" };

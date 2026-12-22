@@ -66,8 +66,8 @@ export interface LibraryStats {
   totalDurationMs: number;
   /** 总文件大小（字节） */
   totalFileSize: number;
-  /** 格式（编码）分布，按曲目数倒序 */
-  codecs: { codec: string; count: number }[];
+  /** Codec totals, including the subset with confirmed Dolby Atmos metadata. */
+  codecs: { codec: string; count: number; atmosCount: number }[];
 }
 
 /** 某天的播放统计，day 为本地时区 YYYY-MM-DD */

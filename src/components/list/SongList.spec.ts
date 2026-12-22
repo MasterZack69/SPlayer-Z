@@ -136,9 +136,15 @@ describe("shared song-list columns", () => {
     const title = wrapper.get('[data-song-item] [data-song-column="title"]');
     const badge = title.get('[role="img"]');
     expect(badge.text()).toBe("Atmos");
+    expect(badge.find("svg").exists()).toBe(false);
     expect(badge.attributes("title")).toBeUndefined();
     expect(badge.attributes("aria-label")).toBe("Dolby Atmos · Dolby Digital Plus");
     expect(title.text()).not.toContain("HQ");
+    await wrapper.setProps({
+      items: [{ ...track, quality: { ...quality, dolbyAtmos: false } }],
+    });
+    expect(title.get('[role="img"]').find("svg").exists()).toBe(true);
+    expect(title.text()).not.toContain("Atmos");
     await wrapper.setProps({
       items: [{ ...track, quality: { ...quality, codec: "aac", dolbyAtmos: false } }],
     });
@@ -160,6 +166,7 @@ describe("shared song-list columns", () => {
     const title = wrapper.get('[data-song-item] [data-song-column="title"]');
     expect(title.text()).toContain("Lossless");
     expect(title.get('[role="img"]').text()).toBe("Atmos");
+    expect(title.find('[role="img"] svg').exists()).toBe(false);
     expect(title.get('[role="img"]').attributes("aria-label")).toBe("Dolby Atmos · Dolby TrueHD");
     preset.hideQualityTag = true;
     await wrapper.vm.$nextTick();

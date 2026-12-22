@@ -1068,7 +1068,7 @@ defineExpose({
                           <DolbyBadge
                             v-if="getDolbyFormatKey(item.quality.codec)"
                             :quality="item.quality"
-                            class="text-[11px]"
+                            compact
                           />
                         </STag>
                         <span class="truncate">

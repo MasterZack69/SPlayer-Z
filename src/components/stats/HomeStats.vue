@@ -77,7 +77,7 @@ watch(
     <p v-if="error" role="alert" class="text-sm text-error">{{ t("common.error") }}</p>
     <StatsOverview :stats="libraryStats" />
     <div
-      class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+      class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]"
       data-year-formats-row
     >
       <StatsYearChart :tracks="library.tracks" />

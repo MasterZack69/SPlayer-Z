@@ -121,7 +121,7 @@ it.each([
     const buttons = wrapper.findAll("button");
     const filter = buttons.find((b) => b.text() === `${copy.verdicts.dolbyAtmos}: (1)`)!;
     const list = wrapper.getComponent({ name: "SongList" });
-    expect(filter.attributes("title")).toBe(copy.atmosFilterHint);
+    expect(wrapper.find("button[aria-pressed][title]").exists()).toBe(false);
     await filter.trigger("click");
     expect(filter.attributes("aria-pressed")).toBe("true");
     expect(list.props("items")).toEqual([atmos]);

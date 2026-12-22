@@ -85,6 +85,7 @@ it("uses the Dolby mark and Atmos alone in the song information button", () => {
   const wrapper = mountPlayerData();
   const button = wrapper.get("button");
   expect(button.text()).toBe("Atmos");
+  expect(button.find('[role="img"] svg').exists()).toBe(true);
   expect(button.get('[role="img"]').attributes("aria-label")).toBe(
     "Dolby Atmos · Dolby Digital Plus",
   );

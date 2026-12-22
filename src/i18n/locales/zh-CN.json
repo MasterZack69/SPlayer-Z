@@ -1546,7 +1546,6 @@
     },
     "contentReaches": "音频内容延伸到约 {frequency}。没有证据表明音源经过有损编码或升采样。",
     "wrongExtension": "文件扩展名为 .{extension}，但音频编码为 {codec}。",
-    "atmosFilterHint": "已确认含有杜比全景声元数据的曲目，不根据频谱判断音源质量。",
     "verdicts": {
       "damaged": "已损坏",
       "inconclusive": "不明确",

@@ -2,7 +2,7 @@
 import type { AudioQuality } from "@shared/types/player";
 import { getDolbyFormatKey } from "@/utils/quality";
 
-const props = defineProps<{ quality: AudioQuality }>();
+const props = defineProps<{ quality: AudioQuality; compact?: boolean }>();
 const { t } = useI18n();
 
 const format = computed(() => {
@@ -19,9 +19,13 @@ const label = computed(() =>
     v-if="format"
     role="img"
     :aria-label="label"
-    class="inline-flex h-[1em] shrink-0 items-center gap-[0.3em] whitespace-nowrap font-semibold leading-none"
+    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
   >
-    <IconSpDolby class="h-[1em] w-[1.2em]" aria-hidden="true" />
+    <IconSpDolby
+      v-if="!compact || !quality.dolbyAtmos"
+      class="h-[1em] w-[1.2em]"
+      aria-hidden="true"
+    />
     <span v-if="quality.dolbyAtmos">Atmos</span>
   </span>
 </template>

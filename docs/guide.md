@@ -16,7 +16,7 @@ The **Stats** section below the selection contains:
 
 - Song, album, artist, and genre counts, total duration, and library size.
 - Listening activity and listening hours.
-- Audio-format distribution.
+- **Audio Formats** lists all indexed formats. Confirmed Dolby Atmos tracks appear together and count once. The lossless percentage uses the underlying codec, so it includes TrueHD Atmos and excludes Dolby Digital Plus Atmos.
 - Most-played songs, albums, and artists.
 
 Hide this section with **Settings → Other → Miscellaneous → Hide Home Stats**. It is off by default; hiding the section does not stop listening-history recording.
@@ -58,7 +58,7 @@ Enable **Settings → Player → Spatial Audio → Spatial Audio for Headphones*
 
 Dolby Digital Plus with JOC and Dolby TrueHD with Atmos are supported. The player can open M4A, MKA and raw E-AC-3 or TrueHD files. AC-4 is unsupported. Streaming playback keeps its usual audio path.
 
-The Double-D icon identifies Dolby audio and replaces bitrate labels such as **HQ**. Dolby TrueHD keeps its **Lossless** or **Hi-Res** label. **Atmos** appears only when the stream profile or decoder confirms it, even if headphone rendering is off. Select the badge in Now Playing to open **Song Information**. An incremental library scan checks older Dolby Digital Plus and TrueHD entries once.
+Song lists show **Atmos** as text. Now Playing adds the Double-D icon beside it. **Atmos** appears only when the stream profile or decoder confirms it, even if headphone rendering is off. Dolby badges replace bitrate labels such as **HQ**. Dolby TrueHD keeps its **Lossless** or **Hi-Res** label. Select the badge in Now Playing to open **Song Information**. An incremental library scan checks older Dolby Digital Plus and TrueHD entries once.
 
 - **Spatialize Surround Sound** places ordinary multichannel mixes on virtual speakers. It starts on.
 - **Spatialize Stereo** places two virtual speakers in front of you. It starts off.
