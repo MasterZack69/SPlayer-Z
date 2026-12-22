@@ -1,6 +1,6 @@
 # SPlayer-Z
 
-A cut-down fork of SPlayer-Next primarily focused on local music and user-owned media servers, with some extra additions such as Genre and Year support.
+A cut-down fork of SPlayer-Next primarily focused on local music and user-owned media servers, with some extra additions such as Genre, Year, Audio Analysis, Exclusive playback and Atmos support.
 
 ## Supported music sources
 
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/a3e984fe-96fb-4b7b-bab6-6505af02e8c7
 - Plugin initialization, plugin playback/lyric/cover fallbacks, and plugin settings
 - Download UI/service startup, music recognition, external API servers, and AI/MCP integration
 - Windows and MacOS compatibility
-- AutoMix
+- AutoMix and Vocal Balance
 
 ## Contributing
 
@@ -42,5 +42,6 @@ See the [contribution guide](docs/en/contributing.md) for setup and contribution
 ## Credits
 
 - SPlayer-Z couldn't be possible without [SPlayer-Next](https://github.com/SPlayer-Dev/SPlayer-Next), and that could not be possible without the various people who contribute to it. Special thanks to imsyy, MoYingJi, Kyv001, PhantomPixel and a dozen other cool and awesome people!
-- Audio Analysis logic adapted from [Specty](https://github.com/RoTatsuLabs/Specty), thanks RoTatsu! 
-
+- Audio Analysis logic adapted from [Specty](https://github.com/RoTatsuLabs/Specty), thanks RoTatsu!
+- Atmos decoding and spatialization happens because SPlayer-Z has integrated [Omniphony](https://github.com/mgth/Omniphony) and [harletty-bridge](https://github.com/harletty/harletty-bridge), thanks guys!
+- At the end, thanks to everyone who contributes to the dependencies and languages from vue to applemusic-like-lyrics!
