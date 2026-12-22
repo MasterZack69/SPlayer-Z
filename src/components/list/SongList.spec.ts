@@ -202,20 +202,23 @@ describe("shared song-list columns", () => {
     wrapper.unmount();
   });
 
-  it("opens the report only from the verdict without starting playback", async () => {
+  it("opens the report from the analysis row without starting playback", async () => {
     appearance.songListHiddenColumns = ["index", "album"];
     const wrapper = mountList({ analysisLayout: true });
     const row = wrapper.get("[data-song-item]");
-    expect(row.get('[data-song-column="title"]').text()).toContain("Test Artist");
+    const title = row.get('[data-song-column="title"]');
+    const artist = title.get("span.truncate > span");
+    expect(artist.text()).toBe("Test Artist");
     expect(
       row.findAll("[data-song-column]").map((cell) => cell.attributes("data-song-column")),
     ).toEqual(["index", "title", "verdict"]);
-    await row.trigger("click");
-    expect(wrapper.emitted("analysisSelect")).toBeUndefined();
     const verdict = row.get('button[data-song-column="verdict"]');
-    await verdict.trigger("click");
-    await verdict.trigger("dblclick");
-    expect(wrapper.emitted("analysisSelect")).toEqual([[track]]);
+    for (const [index, target] of [row, title, artist, verdict].entries()) {
+      await target.trigger("click");
+      expect(wrapper.emitted("analysisSelect")).toHaveLength(index + 1);
+      expect(wrapper.emitted("analysisSelect")?.[index]).toEqual([track]);
+    }
+    await row.trigger("dblclick");
     expect(player.playFrom).not.toHaveBeenCalled();
     expect(player.playNow).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -240,8 +243,7 @@ describe("shared song-list columns", () => {
     expect(play.attributes("aria-label")).toBe("Pause Other Song");
     await play.trigger("click");
     expect(player.togglePlay).toHaveBeenCalledOnce();
-    await row.trigger("dblclick");
-    expect(player.playFrom).toHaveBeenCalledWith([track, other], { startIndex: 1, context });
+    expect(player.playFrom).not.toHaveBeenCalled();
     await row.get('[data-song-column="title"]').trigger("contextmenu");
     const [target, options] = vi.mocked(useTrackMenu).mock.calls[0];
     expect(target.value).toEqual(other);

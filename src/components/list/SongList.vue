@@ -933,8 +933,12 @@ defineExpose({
                   :style="columnStyle"
                   class="song-list-columns"
                   :class="trackRowClass(item)"
-                  @click="batch.active.value && batch.toggle(item.id)"
-                  @dblclick="onTrackDblClick(item, index)"
+                  @click="
+                    analysisLayout
+                      ? emit('analysisSelect', item)
+                      : batch.active.value && batch.toggle(item.id)
+                  "
+                  @dblclick="!analysisLayout && onTrackDblClick(item, index)"
                   @contextmenu="contextTrack = item"
                 >
                   <!-- 序号 / 多选 -->
@@ -1083,7 +1087,11 @@ defineExpose({
                                   ? 'cursor-pointer hover:opacity-70'
                                   : 'opacity-50'
                               "
-                              @click.stop="goArtist(item, artist)"
+                              @click.stop="
+                                analysisLayout
+                                  ? emit('analysisSelect', item)
+                                  : goArtist(item, artist)
+                              "
                             >
                               {{ artist.name }}
                             </span>

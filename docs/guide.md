@@ -85,7 +85,7 @@ Local PCM preloading and crossfade remain available without a song cache. Stream
 
 **Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs. Clearing cached reports keeps your saved verdicts. If a report is missing, opening that song regenerates its spectrogram and saves it for next time.
 
-Click a song number to play or pause, double-click a row to play from the filtered list, or right-click for the track menu. Click the verdict or the dash in the **Spectrum verdict** column to open a report. Hover over the cover or focus it with the keyboard to play or pause the song from the report.
+Click a song row in **Analysis** to open its report. Click the song number to play or pause, or right-click the row for the track menu. In the report, hover over the cover or focus it with the keyboard to play or pause the song.
 
 Select **Dolby Atmos** to find analyzed tracks with a confirmed Atmos stream. Their reports show the codec, spectrogram and level measurements. The verdict identifies the format and leaves the source’s encoding history unjudged. Headphone rendering can stay off during analysis.
 
