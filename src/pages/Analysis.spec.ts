@@ -3,6 +3,7 @@ import { createI18n } from "vue-i18n";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en-US.json";
+import zh from "@/i18n/locales/zh-CN.json";
 import { selectedVerdicts } from "@/services/analysisSelection";
 import { verdicts } from "@/services/libraryAnalysis";
 import type { Track } from "@shared/types/player";
@@ -77,6 +78,62 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     expect(wrapper.text()).toContain("Lossless: (2)");
     expect(list.props("items")).toEqual(library.tracks);
     expect(verdict).toHaveBeenCalledTimes(4);
+  } finally {
+    wrapper.unmount();
+    selectedVerdicts.clear();
+    verdicts.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  ["en-US", en.analysis],
+  ["zh-CN", zh.analysis],
+] as const)("keeps Atmos separate from ordinary lossy tracks in %s", async (locale, copy) => {
+  const [atmos, ordinary] = library.tracks;
+  const verdict = vi.fn(async (track: Track) =>
+    track.id === atmos.id ? "dolbyAtmos" : "lossyCodec",
+  );
+  const restore = vi.fn().mockResolvedValue([[analysisKey(atmos), "dolbyAtmos"]]);
+  vi.stubGlobal("api", { analysis: { verdict, restore } });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/analysis", name: "analysis", component: Analysis }],
+  });
+  await router.push("/analysis");
+  const wrapper = mount(Analysis, {
+    global: {
+      plugins: [
+        createI18n({ legacy: false, locale, messages: { "en-US": en, "zh-CN": zh } }),
+        router,
+      ],
+      stubs: {
+        SButton: { template: "<button><slot /></button>" },
+        IconLucidePlay: true,
+        IconLucidePause: true,
+        IconLucideX: true,
+        SLoading: true,
+      },
+    },
+  });
+  try {
+    await flushPromises();
+    const buttons = wrapper.findAll("button");
+    const filter = buttons.find((b) => b.text() === `${copy.verdicts.dolbyAtmos}: (1)`)!;
+    const list = wrapper.getComponent({ name: "SongList" });
+    expect(filter.attributes("title")).toBe(copy.atmosFilterHint);
+    await filter.trigger("click");
+    expect(filter.attributes("aria-pressed")).toBe("true");
+    expect(list.props("items")).toEqual([atmos]);
+    await buttons[0].trigger("click");
+    await flushPromises();
+    expect(verdict).toHaveBeenCalledTimes(2);
+    expect(list.props("items")).toEqual([atmos]);
+    const lossy = buttons.find((b) => b.text() === `${copy.verdicts.lossyCodec}: (1)`)!;
+    await lossy.trigger("click");
+    expect(list.props("items")).toEqual([atmos, ordinary]);
+    await filter.trigger("click");
+    expect(list.props("items")).toEqual([ordinary]);
   } finally {
     wrapper.unmount();
     selectedVerdicts.clear();

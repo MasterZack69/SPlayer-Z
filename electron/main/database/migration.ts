@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 
 /** 当前 schema 版本 */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 type TableInfoRow = { name: string };
 
@@ -11,7 +11,10 @@ const hasColumn = (d: Database.Database, table: string, column: string): boolean
   return rows.some((r) => r.name === column);
 };
 
-/** 执行数据库迁移 */
+/**
+ * Upgrade the local library in place.
+ * @param d - Open library database.
+ */
 export const migrate = (d: Database.Database): void => {
   const version = d.pragma("user_version", { simple: true }) as number;
   let v = version;
@@ -81,6 +84,12 @@ export const migrate = (d: Database.Database): void => {
     d.exec("ALTER TABLE tracks ADD COLUMN disc_title TEXT");
     d.exec("ALTER TABLE tracks ADD COLUMN disc_scanned INTEGER NOT NULL DEFAULT 0");
     v = 8;
+  }
+
+  if (v < 9) {
+    // NULL distinguishes existing files from a completed scan of an ordinary Dolby mix.
+    d.exec("ALTER TABLE tracks ADD COLUMN dolby_atmos INTEGER");
+    v = 9;
   }
 
   // 版本无关部分

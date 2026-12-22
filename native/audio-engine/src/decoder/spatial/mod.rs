@@ -1,4 +1,5 @@
 //! Local headphone rendering. All session state belongs to a single decoder, including preloads.
+mod joc;
 mod output;
 mod packets;
 
@@ -16,6 +17,7 @@ use orender_engine::{
     },
 };
 use output::Output;
+pub(crate) use packets::probe_atmos;
 use packets::Packets;
 use renderer::{
     config::{BinauralConfig, ReflectionsConfig, RenderConfig, ReverbConfig},
@@ -154,7 +156,7 @@ impl SpatialDecoder {
         }
         let mut engine = build_engine(config, &meta.codec, rate)?;
         let mut pending = Vec::new();
-        let mut object_input = None;
+        let mut atmos_input = None;
         if dolby {
             let mut packets = Packets::open(path)?;
             // Examine a bounded prefix. The compressed format alone does not identify Atmos.
@@ -179,11 +181,14 @@ impl SpatialDecoder {
                     break;
                 }
             }
+            // A TrueHD Atmos bed can carry no object metadata at all.
             if !pending.is_empty()
-                && (engine.object_count() > 0 || engine.source_label().contains("Atmos"))
+                && ((meta.codec == "truehd" && packets.atmos_profile)
+                    || engine.object_count() > 0
+                    || engine.source_label().contains("Atmos"))
             {
-                tracing::info!(format = engine.source_label(), "Binaural Atmos playback");
-                object_input = Some(packets);
+                tracing::info!(codec = meta.codec, "Binaural Atmos playback");
+                atmos_input = Some(packets);
             } else if spatialize {
                 // Keep FFmpeg's channel layout and gapless trimming for ordinary Dolby tracks.
                 pending.clear();
@@ -192,8 +197,8 @@ impl SpatialDecoder {
                 return Ok(None);
             }
         }
-        let objects = object_input.is_some();
-        let input = if let Some(packets) = object_input {
+        let atmos = atmos_input.is_some();
+        let input = if let Some(packets) = atmos_input {
             Input::Dolby(packets)
         } else {
             let Some(labels) = labels(channels) else {
@@ -222,7 +227,7 @@ impl SpatialDecoder {
             }
         };
         let mut decoder = Box::new(Self {
-            mode: if objects { "atmos" } else { "binaural" },
+            mode: if atmos { "atmos" } else { "binaural" },
             engine,
             input,
             rate,
@@ -233,7 +238,7 @@ impl SpatialDecoder {
             next_frame: 0,
             ended: false,
         });
-        if objects && position > 0.0 {
+        if atmos && position > 0.0 {
             decoder.seek(position)?;
         }
         Ok(Some(decoder))

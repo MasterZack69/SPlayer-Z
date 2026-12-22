@@ -35,6 +35,7 @@ const pathKey = (value: string): string => {
 /**
  * Preserve native scanner metadata under a stable path-derived library identity.
  * @param track - Scanned file metadata, also used after tag edits.
+ * @returns A record ready for the local library.
  */
 export const scannedToUpsert = (track: JsScannedTrack): UpsertTrack => {
   const id = createHash("sha256").update(track.path).digest("hex").slice(0, 16);
@@ -52,6 +53,7 @@ export const scannedToUpsert = (track: JsScannedTrack): UpsertTrack => {
     duration: toMs(track.duration),
     cover: toCacheUrl(track.cover),
     codec: track.codec,
+    dolbyAtmos: track.dolbyAtmos,
     sampleRate: track.sampleRate,
     bitRate: track.bitRate,
     channels: track.channels,
@@ -113,7 +115,9 @@ const syncCueTracks = async (
             audio &&
             (track.disc !== audio.disc ||
               track.discTitle !== audio.discTitle ||
-              track.year !== audio.year)
+              track.year !== audio.year ||
+              track.quality?.codec !== audio.quality?.codec ||
+              track.quality?.dolbyAtmos !== audio.quality?.dolbyAtmos)
           );
         })
       ) {
@@ -148,6 +152,7 @@ const syncCueTracks = async (
           duration: cueTrack.duration,
           cover: audio.cover,
           codec: audio.quality?.codec,
+          dolbyAtmos: audio.quality?.dolbyAtmos,
           sampleRate: audio.quality?.sampleRate,
           bitRate: audio.quality?.bitRate,
           channels: audio.quality?.channels,

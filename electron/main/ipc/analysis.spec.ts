@@ -23,7 +23,7 @@ let db: DatabaseSync;
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "analysis-test-"));
   db = new DatabaseSync(join(directory, "library.db"));
-  db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, cue_audio_path TEXT,
+  db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, codec TEXT, cue_audio_path TEXT,
     cue_start_ms INTEGER, cue_end_ms INTEGER, file_mtime INTEGER, file_size INTEGER);
     CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, verdict TEXT);`);
   registerAnalysisIpc();
@@ -55,6 +55,40 @@ it("shares one native measurement between bulk processing and concurrent or subs
   await handlers.get("analysis:verdict")(null, { ...track, cueStartMs: 1000 });
   expect(mocks.measure).toHaveBeenCalledTimes(2);
 });
+
+it.each(["eac3", "truehd"])(
+  "retires old %s reports while retaining unrelated results",
+  async (codec) => {
+    const dolby = { id: "dolby", source: "local", path: join(directory, "mix.mka") } as Track;
+    const other = { id: "other", source: "local", path: join(directory, "other.flac") } as Track;
+    const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+    for (const track of [dolby, other]) {
+      writeFileSync(track.path!, "audio");
+      db.prepare("INSERT INTO tracks (id, path) VALUES (?, ?)").run(track.id, track.path!);
+      mocks.measure.mockResolvedValueOnce({
+        codec: track === dolby ? codec : "flac",
+        verdict: track === dolby ? "lossyCodec" : "genuine",
+        spectrogram: new Uint8Array([1]),
+      });
+      await first.get("analysis:analyze")(null, track);
+    }
+    // The legacy namespace predates the codec-specific analysis revision.
+    db.prepare("UPDATE tracks SET codec = ? WHERE id = 'dolby'").run(codec);
+    db.exec("UPDATE tracks SET codec = 'flac' WHERE id = 'other'");
+    mocks.once.mock.calls.at(-1)![1]();
+    registerAnalysisIpc();
+    const current = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+    const restore = current.get("analysis:restore");
+    expect(await restore(null, ["dolby", "other"])).toEqual([[analysisKey(other), "genuine"]]);
+    const report = { codec, verdict: "dolbyAtmos", spectrogram: new Uint8Array([2]) };
+    mocks.measure.mockResolvedValueOnce(report);
+    expect(await current.get("analysis:verdict")(null, dolby)).toBe("dolbyAtmos");
+    expect(await current.get("analysis:analyze")(null, dolby)).toEqual(report);
+    expect(await restore(null, ["dolby"])).toEqual([[analysisKey(dolby), "dolbyAtmos"]]);
+    expect(mocks.measure).toHaveBeenCalledTimes(3);
+    expect(readdirSync(join(directory, "analysis"))).toHaveLength(2);
+  },
+);
 
 it("restores verified CUE results after restart and rejects changed or missing audio", async () => {
   const path = join(directory, "album.flac");

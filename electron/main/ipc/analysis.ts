@@ -74,11 +74,13 @@ async function fileVersion(track: AnalysisSource): Promise<string | undefined> {
  * Namespace stored results by analyzer revision, source identity and CUE range.
  * @param track - Source being measured or restored.
  * @param version - Verified identity of the local audio file.
+ * @param codec - Scanned codec used to retire pre-Atmos reports selectively.
  * @returns A filesystem-safe cache key.
  */
-function reportKey(track: AnalysisSource, version?: string): string {
+function reportKey(track: AnalysisSource, version?: string, codec?: string | null): string {
+  const revision = codec === "eac3" || codec === "truehd" ? "analysis-v2:" : "analysis-v1:";
   return createHash("sha256")
-    .update("analysis-v1:")
+    .update(revision)
     .update(analysisKey(track, version))
     .digest("base64url");
 }
@@ -218,21 +220,25 @@ export const registerAnalysisIpc = (): void => {
    */
   const lookup = async (track: Track, summary: boolean) => {
     const version = await fileVersion(track);
-    const key = reportKey(track, version);
+    const saved =
+      version && track.id
+        ? getDb()
+            .prepare<
+              [string],
+              { codec: string | null; fileKey: string | null; verdict: string | null }
+            >(
+              `SELECT t.codec, a.file_key AS fileKey, a.verdict FROM tracks t
+               LEFT JOIN analysis_verdicts a ON a.track_id = t.id WHERE t.id = ?`,
+            )
+            .get(track.id)
+        : undefined;
+    const key = reportKey(track, version, saved?.codec ?? track.quality?.codec);
     const recent = summary && verdicts.get(key);
     if (recent) {
       remember(verdicts, key, recent, VERDICT_LIMIT);
       return recent;
     }
-    const saved =
-      version && track.id
-        ? getDb()
-            .prepare<[string], { fileKey: string; verdict: string }>(
-              "SELECT file_key AS fileKey, verdict FROM analysis_verdicts WHERE track_id = ?",
-            )
-            .get(track.id)
-        : undefined;
-    if (summary && saved?.fileKey === key) {
+    if (summary && saved?.fileKey === key && saved.verdict) {
       remember(verdicts, key, saved.verdict, VERDICT_LIMIT);
       return saved.verdict;
     }
@@ -254,7 +260,7 @@ export const registerAnalysisIpc = (): void => {
            WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict`,
         )
         .run(key, data.verdict, track.id);
-      if (saved && saved.fileKey !== key) {
+      if (saved?.fileKey && saved.fileKey !== key) {
         await discardUnused(getAnalysisCacheDir(), saved.fileKey);
       }
     }
@@ -272,19 +278,23 @@ export const registerAnalysisIpc = (): void => {
     const rows = getDb()
       .prepare(
         `
-      SELECT t.id, 'local' AS source, t.path, t.cue_audio_path AS cueAudioPath,
+      SELECT t.id, 'local' AS source, t.path, t.codec, t.cue_audio_path AS cueAudioPath,
         t.cue_start_ms AS cueStartMs, t.cue_end_ms AS cueEndMs, t.file_mtime AS mtime,
         t.file_size AS fileSize, a.file_key AS fileKey, a.verdict
       FROM tracks t JOIN analysis_verdicts a ON a.track_id = t.id
       WHERE t.id IN (SELECT value FROM json_each(?))
     `,
       )
-      .all(JSON.stringify(trackIds)) as (AnalysisSource & { fileKey: string; verdict: string })[];
+      .all(JSON.stringify(trackIds)) as (AnalysisSource & {
+      codec: string | null;
+      fileKey: string;
+      verdict: string;
+    })[];
     const restored: [string, string][] = [];
     await Promise.all(
       rows.map(async (track) => {
         const version = await fileVersion(track).catch(() => undefined);
-        if (version && reportKey(track, version) === track.fileKey) {
+        if (version && reportKey(track, version, track.codec) === track.fileKey) {
           restored.push([analysisKey(track), track.verdict]);
         }
       }),

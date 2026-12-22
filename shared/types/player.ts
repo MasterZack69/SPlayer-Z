@@ -68,6 +68,8 @@ export interface Playlist {
 
 /** 音质信息 */
 export interface AudioQuality {
+  /** Confirmed by the stream profile or the Atmos decoder. */
+  dolbyAtmos?: boolean;
   sampleRate: number;
   channels: number;
   bitsPerSample: number;

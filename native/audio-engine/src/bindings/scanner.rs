@@ -42,6 +42,8 @@ pub struct JsScannedTrack {
     /// 时长（秒）
     pub duration: f64,
     pub codec: String,
+    /// Atmos profile result when the selected Dolby stream was checked.
+    pub dolby_atmos: Option<bool>,
     pub sample_rate: u32,
     pub bit_rate: i64,
     pub channels: u32,
@@ -57,6 +59,9 @@ pub struct JsScannedTrack {
 }
 
 impl From<scanner::ScannedTrack> for JsScannedTrack {
+    /// Convert a scanned track for the library IPC service.
+    /// @param track - Native metadata for one file.
+    /// @returns The corresponding JavaScript record.
     fn from(track: scanner::ScannedTrack) -> Self {
         Self {
             year: track.year,
@@ -70,6 +75,7 @@ impl From<scanner::ScannedTrack> for JsScannedTrack {
             genre: track.genre,
             duration: track.duration,
             codec: track.codec,
+            dolby_atmos: track.dolby_atmos,
             sample_rate: track.sample_rate,
             bit_rate: track.bit_rate,
             channels: track.channels,

@@ -3,6 +3,7 @@ import { analysisKey, type AudioAnalysis } from "@shared/types/analysis";
 import { requestAnalysis, verdictCategory } from "@/services/libraryAnalysis";
 import { analysisTrack } from "@/services/analysisSelection";
 import { useLibraryStore } from "@/stores/library";
+import { getDolbyFormatKey } from "@/utils/quality";
 
 defineOptions({ name: "AnalyzePage" });
 
@@ -41,6 +42,12 @@ const category = computed(() => result.value && verdictCategory(result.value.ver
 const verdictDetail = computed(() => {
   const data = result.value;
   if (!data) return "";
+  if (data.verdict === "dolbyAtmos") {
+    const format = getDolbyFormatKey(data.codec);
+    return t("analysis.verdictDetails.dolbyAtmos", {
+      format: format ? t(format) : data.codec.toUpperCase(),
+    });
+  }
   if (data.verdict === "genuine" && data.cutoffHz) {
     return t("analysis.contentReaches", { frequency: formatFrequency(data.cutoffHz) });
   }
@@ -272,7 +279,13 @@ onBeforeUnmount(() => {
             </div>
             <div class="verdict-evidence">
               <span v-if="result.verdict !== 'damaged' && result.cutoffHz">
-                {{ t(category === "genuine" ? "analysis.observedEdge" : "analysis.cutoff") }}
+                {{
+                  t(
+                    category === "genuine" || category === "dolbyAtmos"
+                      ? "analysis.observedEdge"
+                      : "analysis.cutoff",
+                  )
+                }}
                 · {{ formatFrequency(result.cutoffHz) }}
               </span>
               <span

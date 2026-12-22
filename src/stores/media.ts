@@ -64,13 +64,19 @@ export const useMediaStore = defineStore("media", () => {
   };
 
   /**
-   * 更新 track
-   * @param newTrack - 新的歌曲信息
-   * @param newDetail - 新的歌曲详细信息；省略则保留现有 detail
+   * Keep decoded details only while they belong to the selected track.
+   * @param newTrack - Track selected for playback.
+   * @param newDetail - Decoded details when already available.
    */
   const setTrack = (newTrack: Track, newDetail?: TrackDetail): void => {
+    const current = track.value;
+    const sameTrack =
+      current?.id === newTrack.id &&
+      current.source === newTrack.source &&
+      current.serverId === newTrack.serverId &&
+      current.serverRevision === newTrack.serverRevision;
+    detail.value = newDetail ?? (sameTrack ? detail.value : null);
     track.value = newTrack;
-    if (newDetail) detail.value = newDetail;
   };
 
   /**

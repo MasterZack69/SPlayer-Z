@@ -89,6 +89,34 @@ describe("one-time year backfill", () => {
   });
 });
 
+describe("Dolby profile migration", () => {
+  it("checks only eligible older files once and clears Atmos when a mix changes", () => {
+    migrate(adapter());
+    const plus = { ...track("plus"), codec: "eac3" };
+    const hd = { ...track("hd"), codec: "truehd" };
+    upsertTracks([plus, hd, { ...track("other"), codec: "flac" }]);
+    expect(
+      getFileRecords()
+        .filter((row) => row.forceScan)
+        .map((row) => row.path)
+        .sort(),
+    ).toEqual([hd.path, plus.path]);
+    upsertTracks([
+      { ...plus, dolbyAtmos: false },
+      { ...hd, dolbyAtmos: true },
+    ]);
+    migrate(adapter());
+    expect(getFileRecords().some((row) => row.forceScan)).toBe(false);
+    expect(getAllTracks().find((item) => item.id === "hd")?.quality).toMatchObject({
+      codec: "truehd",
+      dolbyAtmos: true,
+    });
+    upsertTracks([{ ...hd, dolbyAtmos: false }]);
+    expect(getAllTracks().some((item) => item.quality?.dolbyAtmos)).toBe(false);
+    expect(getFileRecords().some((row) => row.forceScan)).toBe(false);
+  });
+});
+
 describe("disc metadata migration", () => {
   it("backfills existing files and CUE rows once without changing their identities", () => {
     migrate(adapter());

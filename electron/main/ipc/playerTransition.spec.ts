@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   reset: [] as Array<() => void>,
   transition: vi.fn(),
   load: vi.fn(),
+  streamInfo: vi.fn(),
   stop: vi.fn(),
   pauseImmediately: vi.fn(),
   seek: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("@main/services/engine", () => {
   const player = {
     transitionToPrepared: mocks.transition,
     load: mocks.load,
+    getStreamInfo: mocks.streamInfo,
     stop: mocks.stop,
     pause: mocks.pause,
     pauseImmediately: mocks.pauseImmediately,
@@ -195,6 +197,24 @@ describe("交接响应的主进程竞态保护", () => {
     const { stopDeviceMonitoring } = await import("@main/services/device");
     stopDeviceMonitoring();
   });
+
+  it.each([
+    [true, undefined, true],
+    [false, "atmos", true],
+    [false, "binaural", false],
+  ] as const)(
+    "uses the scanned profile (%s) and renderer (%s) for the playing track",
+    async (scanned, mode, expected) => {
+      mocks.load.mockResolvedValueOnce({ ...meta, codec: "eac3" });
+      mocks.streamInfo.mockReturnValue({ spatialMode: mode });
+      const result = await invoke("player:load", "music.m4a", {
+        meta: { ...options.meta, quality: { codec: "eac3", dolbyAtmos: scanned } },
+      });
+      const quality = { codec: "eac3", ...(expected && { dolbyAtmos: true }) };
+      expect(result).toMatchObject({ data: { detail: { quality }, mediaInfo: { quality } } });
+      if (!expected) expect(result).not.toHaveProperty("data.detail.quality.dolbyAtmos", true);
+    },
+  );
 
   it.each(["停止", "跳转", "重置", "加载新曲", "系统停止", "系统跳转"])(
     "%s 后不提交迟到的交接元数据",

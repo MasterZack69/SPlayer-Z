@@ -20,7 +20,7 @@ import { getTrackYear } from "@shared/utils/year";
 import { matchesSearch } from "@/utils/search/match";
 import { formatTime } from "@/utils/time";
 import { formatFileSize } from "@/utils/format";
-import { isLosslessQuality, getQualityLabel } from "@/utils/quality";
+import { getDolbyFormatKey, isLosslessQuality, getQualityLabel } from "@/utils/quality";
 import { navigateToAlbum, navigateToArtist, navigateToGenre } from "@/utils/navigate";
 import type { SVirtualListExposed } from "@/components/ui/SVirtualList.vue";
 import * as player from "@/core/player";
@@ -1057,15 +1057,23 @@ defineExpose({
                           playingId === item.id ? 'text-primary/70' : 'text-on-surface-variant'
                         "
                       >
-                        <STag
+                        <template
                           v-if="!analysisLayout && item.quality && !settings.preset.hideQualityTag"
-                          :type="isLosslessQuality(item.quality) ? 'warning' : 'default'"
-                          variant="outline"
-                          size="tiny"
-                          class="shrink-0"
                         >
-                          {{ getQualityLabel(item.quality) }}
-                        </STag>
+                          <STag
+                            :type="isLosslessQuality(item.quality) ? 'warning' : 'default'"
+                            variant="outline"
+                            size="tiny"
+                            class="shrink-0"
+                          >
+                            {{ getQualityLabel(item.quality) }}
+                          </STag>
+                          <DolbyBadge
+                            v-if="getDolbyFormatKey(item.quality.codec)"
+                            :quality="item.quality"
+                            class="mx-0.5 text-xs"
+                          />
+                        </template>
                         <span class="truncate">
                           <template
                             v-for="(artist, i) in item.artists"

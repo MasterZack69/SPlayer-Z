@@ -322,12 +322,12 @@ export const stopStreamingPlayer = (serverId: string): Promise<void> => {
 };
 
 /**
- * 在原生加载或交叉交接完成后统一更新媒体信息与播放统计
- * @param source - 当前曲目的实际音源
- * @param options - 当前曲目的权威元数据和播放上下文
- * @param meta - 原生解码器返回的音频信息
- * @param seq - 用于忽略迟到的高清封面请求
- * @returns 渲染进程使用的曲目信息
+ * Publish metadata after a normal load or a prepared transition.
+ * @param source - Audio source opened by the engine.
+ * @param options - Library metadata and playback context.
+ * @param meta - Decoded stream properties.
+ * @param seq - Load sequence used to discard stale cover requests.
+ * @returns Playback generation and track details for the renderer.
  */
 const completeTrackLoad = (
   source: string,
@@ -380,7 +380,13 @@ const completeTrackLoad = (
       });
     });
   }
+  const dolbyAtmos =
+    !isRemote &&
+    (meta.codec === "eac3" || meta.codec === "truehd") &&
+    ((authoritative?.quality?.codec === meta.codec && authoritative.quality.dolbyAtmos) ||
+      getPlayer().getStreamInfo().spatialMode === "atmos");
   const quality = {
+    ...(dolbyAtmos && { dolbyAtmos: true }),
     sampleRate: meta.originalSampleRate,
     channels: meta.channels,
     bitsPerSample: meta.bitsPerSample,

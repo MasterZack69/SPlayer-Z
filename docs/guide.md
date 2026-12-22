@@ -58,6 +58,8 @@ Enable **Settings → Player → Spatial Audio → Spatial Audio for Headphones*
 
 Dolby Digital Plus with JOC and Dolby TrueHD with Atmos are supported. The player can open M4A, MKA and raw E-AC-3 or TrueHD files. AC-4 is unsupported. Streaming playback keeps its usual audio path.
 
+The Double-D icon beside the quality badge identifies Dolby audio. Hover over it to see the format. **Atmos** appears only when the stream profile or decoder confirms it, even if headphone rendering is off. An incremental library scan checks older Dolby Digital Plus and TrueHD entries once.
+
 - **Spatialize Surround Sound** places ordinary multichannel mixes on virtual speakers. It starts on.
 - **Spatialize Stereo** places two virtual speakers in front of you. It starts off.
 - **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model.
@@ -82,6 +84,8 @@ Enable **Settings → Player → Keep Screen Awake During Playback** to prevent 
 Local PCM preloading and crossfade remain available without a song cache. Streaming tracks play directly from your server. Manage cover thumbnails, backgrounds and analysis reports under **Local & Cache**.
 
 **Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs. Clearing cached reports keeps your saved verdicts. If a report is missing, opening that song regenerates its spectrogram and saves it for next time.
+
+Select **Dolby Atmos** to find analyzed tracks with a confirmed Atmos stream. Their reports show the codec, spectrogram and level measurements. The verdict identifies the format and leaves the source’s encoding history unjudged. Headphone rendering can stay off during analysis.
 
 About identifies MasterZack69 as maintainer and acknowledges upstream SPlayer-Next contributors. Application updates are installed manually, not checked for in the background.
 

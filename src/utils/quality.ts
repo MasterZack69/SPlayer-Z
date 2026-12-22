@@ -3,8 +3,41 @@ import type { AudioQuality } from "@shared/types/player";
 /** 音质等级 */
 export type QualityLevel = "hi-res" | "lossless" | "hq" | "sq" | "lq";
 
+/** Codec names from FFmpeg and media-server metadata. */
+const DOLBY_FORMATS = new Map([
+  ["ac3", "quality.dolbyDigital"],
+  ["ac-3", "quality.dolbyDigital"],
+  ["eac3", "quality.dolbyDigitalPlus"],
+  ["e-ac3", "quality.dolbyDigitalPlus"],
+  ["e-ac-3", "quality.dolbyDigitalPlus"],
+  ["ec3", "quality.dolbyDigitalPlus"],
+  ["ec-3", "quality.dolbyDigitalPlus"],
+  ["truehd", "quality.dolbyTrueHd"],
+  ["thd", "quality.dolbyTrueHd"],
+  ["ac4", "quality.dolbyAc4"],
+  ["ac-4", "quality.dolbyAc4"],
+]);
+
+/**
+ * Identify the Dolby format independently of the stream's Atmos profile.
+ * @param codec - Reported audio codec or server format identifier.
+ * @returns The localized name's key for a recognized Dolby format.
+ */
+export const getDolbyFormatKey = (codec: string | undefined): string | undefined =>
+  codec ? DOLBY_FORMATS.get(codec.toLowerCase()) : undefined;
+
 /** 无损编解码器 */
-const LOSSLESS_CODECS = new Set(["flac", "alac", "ape", "wav", "aiff", "wavpack", "tta"]);
+const LOSSLESS_CODECS = new Set([
+  "flac",
+  "alac",
+  "ape",
+  "wav",
+  "aiff",
+  "wavpack",
+  "tta",
+  "truehd",
+  "thd",
+]);
 
 /**
  * 判断编解码器是否为无损格式

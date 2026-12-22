@@ -92,6 +92,17 @@ describe("decoded quality from the audio engine", () => {
     quality: estimate,
   });
 
+  it("clears the previous Atmos badge as soon as another track is selected", () => {
+    const media = useMediaStore();
+    const quality = { ...decoded, codec: "truehd", dolbyAtmos: true };
+    media.setTrack(localTrack(), { quality, externalLyrics: [] });
+    media.setTrack({ ...localTrack(), title: "Updated title" });
+    expect(media.detail?.quality).toEqual(quality);
+    media.setTrack({ ...localTrack(), id: "local-2" });
+    expect(media.detail).toBeNull();
+    expect(media.track?.quality).toEqual(estimate);
+  });
+
   it("replaces the list estimate with the engine's decoded quality", () => {
     const media = useMediaStore();
     media.setTrack(localTrack());

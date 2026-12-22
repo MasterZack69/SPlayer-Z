@@ -4,6 +4,7 @@ import { createI18n } from "vue-i18n";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import en from "@/i18n/locales/en-US.json";
+import DolbyBadge from "@/components/ui/DolbyBadge.vue";
 import { SONG_LIST_COLUMNS, type SongListColumn } from "@/utils/songListColumns";
 import type { Track } from "@shared/types/player";
 
@@ -16,9 +17,10 @@ beforeEach(() => {
   appearance.songListHiddenColumns = [];
   preset.ignoreMusicGenre = true;
   preset.hideExplicitTag = false;
+  preset.hideQualityTag = false;
   setActivePinia(createPinia());
 });
-const preset = reactive({ ignoreMusicGenre: true, hideExplicitTag: false });
+const preset = reactive({ ignoreMusicGenre: true, hideExplicitTag: false, hideQualityTag: false });
 const appearance = reactive({
   songListStyle: "comfortable",
   songListColumnOrder: [...SONG_LIST_COLUMNS],
@@ -106,6 +108,9 @@ const mountList = (props: Record<string, unknown> = {}) =>
       plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } })],
       config: { warnHandler: () => {} },
       stubs: {
+        DolbyBadge,
+        IconSpDolby: { template: "<svg />" },
+        STag: { template: "<span><slot /></span>" },
         SPopover: { template: '<div><slot name="trigger" /><slot /></div>' },
         SRadioGroup: RadioGroup,
         SContextMenu: { template: "<div><slot /></div>" },
@@ -118,6 +123,33 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
+  it("shows Dolby alongside quality and respects both ways of hiding the tags", async () => {
+    const quality = {
+      codec: "truehd",
+      dolbyAtmos: true,
+      channels: 8,
+      sampleRate: 48000,
+      bitsPerSample: 24,
+      bitRate: 3000000,
+    };
+    const wrapper = mountList({ items: [{ ...track, quality }] });
+    const title = wrapper.get('[data-song-item] [data-song-column="title"]');
+    expect(title.text()).toContain("Lossless");
+    expect(title.get('[role="img"]').text()).toBe("Atmos");
+    expect(title.get('[role="img"]').attributes("title")).toBe("Dolby Atmos · Dolby TrueHD");
+    preset.hideQualityTag = true;
+    await wrapper.vm.$nextTick();
+    expect(title.text()).not.toContain("Lossless");
+    expect(title.find('[role="img"]').exists()).toBe(false);
+    preset.hideQualityTag = false;
+    await wrapper.setProps({ analysisLayout: true });
+    expect(wrapper.find('[title="Dolby Atmos · Dolby TrueHD"]').exists()).toBe(false);
+    expect(wrapper.get('[data-song-item] [data-song-column="title"]').text()).not.toContain(
+      "Lossless",
+    );
+    wrapper.unmount();
+  });
+
   it("omits the end message and player spacer in a song preview", async () => {
     const wrapper = mountList({ preview: true });
     const list = wrapper.findComponent(VirtualList);

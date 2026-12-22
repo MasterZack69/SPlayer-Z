@@ -48,6 +48,7 @@ pub struct ScannedTrack {
     pub genre: Option<String>,
     pub duration: f64,
     pub codec: String,
+    pub dolby_atmos: Option<bool>,
     pub sample_rate: u32,
     pub bit_rate: i64,
     pub channels: u32,
@@ -112,9 +113,10 @@ fn collect_removed_paths(
         .collect()
 }
 
-/// 使用 ffmpeg_audio 打开音频文件并读取元数据
-///
-/// 新 API 下 AudioReader 不再要求重采样参数，扫库每文件省一次 SwrContext 分配
+/// Read library metadata without starting playback or a spatial renderer.
+/// @param path - Local audio file to inspect.
+/// @param cover_cache_dir - Optional directory for cover thumbnails.
+/// @returns Scanned metadata if the audio stream can be opened.
 pub(crate) fn probe_fast(path: &str, cover_cache_dir: Option<&str>) -> Option<ScannedTrack> {
     let file = fs::File::open(path).ok()?;
     let reader = AudioReader::new(crate::decoder::input::AudioInput::new(file).ok()?).ok()?;
@@ -139,6 +141,11 @@ pub(crate) fn probe_fast(path: &str, cover_cache_dir: Option<&str>) -> Option<Sc
 
     let cover =
         cover_cache_dir.and_then(|dir| metadata::extract_cover_thumbnail(&reader, path, dir));
+    drop(reader);
+    // AudioReader exposes the codec name but omits the stream profile.
+    let dolby_atmos = crate::decoder::spatial::probe_atmos(path, &codec, None)
+        .ok()
+        .flatten();
 
     Some(ScannedTrack {
         year: tags.year,
@@ -152,6 +159,7 @@ pub(crate) fn probe_fast(path: &str, cover_cache_dir: Option<&str>) -> Option<Sc
         genre: tags.genre,
         duration,
         codec,
+        dolby_atmos,
         sample_rate: stream_info.sample_rate,
         bit_rate: stream_info.bit_rate,
         channels: stream_info.channels,

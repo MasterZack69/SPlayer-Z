@@ -119,6 +119,7 @@ function label(track: Track) {
           :variant="selectedVerdicts.has(v) ? 'filled' : 'secondary'"
           :type="selectedVerdicts.has(v) ? 'primary' : 'default'"
           :aria-pressed="selectedVerdicts.has(v)"
+          :title="v === 'dolbyAtmos' ? t('analysis.atmosFilterHint') : undefined"
           @click="toggle(v)"
         >
           {{ t("analysis.verdicts." + v) }}: ({{ counts.get(v) ?? 0 }})

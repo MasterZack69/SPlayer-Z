@@ -113,7 +113,9 @@ impl UpsampleScan {
      */
     pub(crate) fn observe_depth(&mut self, sample: f32) {
         let level = (f64::from(sample).abs() * 8_388_608.0).round() as u64;
-        if level == 0 { return; }
+        if level == 0 {
+            return;
+        }
         self.nonzero += 1;
         self.trailing_zeros[level.trailing_zeros().min(24) as usize] += 1;
         if level <= 65_536 {
@@ -130,13 +132,20 @@ impl UpsampleScan {
      * @returns Effective bits used, if the samples support a reading.
      */
     pub(crate) fn effective_bits(&self) -> Option<u32> {
-        if self.nonzero < 4096 { return None; }
+        if self.nonzero < 4096 {
+            return None;
+        }
         let mut below = 0;
         let mut padded = 0;
         for position in 0..24 {
-            if position > 0 { below += self.trailing_zeros[position - 1]; }
-            if below as f64 / self.nonzero as f64 <= 0.001 { padded = position; }
-            else { break; }
+            if position > 0 {
+                below += self.trailing_zeros[position - 1];
+            }
+            if below as f64 / self.nonzero as f64 <= 0.001 {
+                padded = position;
+            } else {
+                break;
+            }
         }
         let mut bits = 24 - padded as u32;
         if padded == 0 && self.grid_samples >= 5 * 65_536 {
@@ -367,6 +376,7 @@ impl SpectrumEvidence {
     /** Classify the source with Specty's spectrum, resolution, and reassurance rules.
      * @param sample_rate - Decoded sample rate in hertz.
      * @param codec - Container codec name.
+     * @param dolby_atmos - Atmos identified by the stream profile or MP4 JOC flag.
      * @param bit_depth - Declared source depth in bits.
      * @param effective_bits - Bits used by the decoded first channel.
      * @param upsample - Exact sample interpolation fingerprint, if found.
@@ -376,6 +386,7 @@ impl SpectrumEvidence {
         &self,
         sample_rate: u32,
         codec: &str,
+        dolby_atmos: bool,
         bit_depth: u32,
         effective_bits: Option<u32>,
         upsample: Option<(u32, UpsampleKind)>,
@@ -400,19 +411,21 @@ impl SpectrumEvidence {
                     | "musepack7"
                     | "musepack8"
             );
-        if lossy {
-            return Verdict {
-                kind: "lossyCodec",
-                cutoff_hz: None,
-                confidence: 99,
-                sections_judged: 0,
-                sections_agreeing: 0,
-            };
+        let format = (dolby_atmos || lossy).then_some(Verdict {
+            kind: if dolby_atmos {
+                "dolbyAtmos"
+            } else {
+                "lossyCodec"
+            },
+            cutoff_hz: None,
+            confidence: 99,
+            sections_judged: 0,
+            sections_agreeing: 0,
+        });
+        if self.whole_count == 0 || (lossy && !dolby_atmos) {
+            return format.unwrap_or_else(Verdict::inconclusive);
         }
-        if self.whole_count == 0 {
-            return Verdict::inconclusive();
-        }
-        if upsample.is_some() {
+        if !dolby_atmos && upsample.is_some() {
             return Verdict {
                 kind: "upsampled",
                 cutoff_hz: None,
@@ -427,7 +440,7 @@ impl SpectrumEvidence {
             .map(|v| v / self.whole_count as f64)
             .collect();
         let found = detect(&whole, sample_rate);
-        if found.shape == Shape::NoSignal {
+        if !dolby_atmos && found.shape == Shape::NoSignal {
             return Verdict::inconclusive();
         }
         let mut clear = 0;
@@ -453,6 +466,15 @@ impl SpectrumEvidence {
             if let Some(edge) = current.cutoff {
                 cutoffs.push(edge);
             }
+        }
+        // Specty retains the measured edge and section agreement without judging Atmos provenance.
+        if let Some(verdict) = format {
+            return Verdict {
+                cutoff_hz: found.cutoff,
+                sections_judged: clear,
+                sections_agreeing: agreeing,
+                ..verdict
+            };
         }
         let mixed = clear >= 3 && agreeing * 2 < clear;
         let too_few = clear < 3 && found.shape != Shape::Cutoff;
@@ -836,4 +858,50 @@ fn median(values: &[f64]) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
     sorted[sorted.len() / 2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A codec alone cannot distinguish a conventional mix from an Atmos presentation.
+    #[test]
+    fn atmos_takes_precedence_even_when_no_section_can_be_measured() {
+        let evidence = SpectrumEvidence::new(2048);
+        for (codec, ordinary) in [("eac3", "lossyCodec"), ("truehd", "inconclusive")] {
+            assert_eq!(
+                evidence.assess(48000, codec, false, 24, None, None).kind,
+                ordinary
+            );
+            let result = evidence.assess(48000, codec, true, 24, None, None);
+            assert_eq!((result.kind, result.confidence), ("dolbyAtmos", 99));
+            assert_eq!((result.cutoff_hz, result.sections_judged), (None, 0));
+        }
+    }
+
+    /// A measured edge and interpolation pattern cannot overturn an Atmos identification.
+    #[test]
+    fn atmos_retains_spectral_measurements_without_a_source_judgment() {
+        let mut evidence = SpectrumEvidence::new(2048);
+        let mut power = vec![0.0; 2048];
+        power[..680].fill(1e-5);
+        for section in 0..4 {
+            evidence.add(&power, Some(section), 96000);
+        }
+        for codec in ["eac3", "truehd"] {
+            let result = evidence.assess(
+                96000,
+                codec,
+                true,
+                24,
+                Some(16),
+                Some((2, UpsampleKind::SampleHold)),
+            );
+            assert_eq!((result.kind, result.confidence), ("dolbyAtmos", 99));
+            assert_eq!((result.sections_judged, result.sections_agreeing), (4, 4));
+            assert!(result
+                .cutoff_hz
+                .is_some_and(|hz| (15000.0..17000.0).contains(&hz)));
+        }
+    }
 }

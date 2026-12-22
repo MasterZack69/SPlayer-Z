@@ -9,6 +9,7 @@ use rustfft::{num_complex::Complex, FftPlanner};
 
 use crate::analysis_verdict::{SpectrumEvidence, UpsampleScan};
 use crate::decoder::reader::open_source_inspecting;
+use crate::decoder::spatial::probe_atmos;
 use crate::flac_checksum::FlacChecksum;
 
 static ACTIVE_ANALYSES: Mutex<Vec<(Arc<AtomicBool>, HttpCancelHandle)>> = Mutex::new(Vec::new());
@@ -107,7 +108,7 @@ pub(crate) fn analyze(
         bail!("Analysis cancelled");
     }
     let mut checksum = None;
-    let (mut reader, _cancel, input_failure) =
+    let (mut reader, remote, input_failure) =
         open_source_inspecting(source, request.http.clone(), |input| {
             if start_ms == 0.0 && end_ms == 0.0 {
                 checksum = FlacChecksum::read(input);
@@ -116,6 +117,8 @@ pub(crate) fn analyze(
             Ok(())
         })?;
     let info = reader.source_info().clone();
+    let codec = info.codec_name.as_deref().unwrap_or_default();
+    let dolby_atmos = probe_atmos(source, codec, remote.as_ref())?.unwrap_or(false);
     let rate = info.sample_rate.max(0) as u32;
     ensure!(rate > 0 && info.channels > 0, "Audio stream has no samples");
     let channels = info.channels as usize;
@@ -177,10 +180,12 @@ pub(crate) fn analyze(
     let auth_stride = expected_windows.div_ceil(1200).max(1);
     let sampled_columns = expected_windows.div_ceil(auth_stride).min(1200);
     let section_count = (sampled_columns / 6).min(24);
-    let mut upsample = UpsampleScan::new(if max_samples == u64::MAX {
-        0
-    } else {
-        max_samples
+    let mut upsample = (!dolby_atmos).then(|| {
+        UpsampleScan::new(if max_samples == u64::MAX {
+            0
+        } else {
+            max_samples
+        })
     });
 
     loop {
@@ -212,9 +217,13 @@ pub(crate) fn analyze(
             if !verify_full_stream && count >= max_samples {
                 break;
             }
-            upsample.add(decoded_frame[0], count);
+            if let Some(scan) = &mut upsample {
+                scan.add(decoded_frame[0], count);
+            }
             for &sample in decoded_frame {
-                upsample.observe_depth(sample);
+                if let Some(scan) = &mut upsample {
+                    scan.observe_depth(sample);
+                }
                 let value = f64::from(sample);
                 if value.is_finite() {
                     let absolute = value.abs();
@@ -291,10 +300,11 @@ pub(crate) fn analyze(
     let rms = (squares / sample_count as f64).sqrt();
     let verdict = evidence.assess(
         rate,
-        info.codec_name.as_deref().unwrap_or_default(),
+        codec,
+        dolby_atmos,
         info.bits_per_sample.max(0) as u32,
-        upsample.effective_bits(),
-        upsample.finding(rate),
+        upsample.as_ref().and_then(UpsampleScan::effective_bits),
+        upsample.as_ref().and_then(|scan| scan.finding(rate)),
     );
     let checksum_verified = checksum
         .filter(|_| input_failure.lock().is_none())

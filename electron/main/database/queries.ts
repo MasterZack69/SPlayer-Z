@@ -29,6 +29,7 @@ interface TrackRow {
   duration: number;
   cover: string | null;
   codec: string | null;
+  dolby_atmos: number | null;
   sample_rate: number | null;
   bit_rate: number | null;
   channels: number | null;
@@ -39,12 +40,17 @@ interface TrackRow {
   scanned_at: number;
 }
 
-/** 将数据库行解析为 Track */
+/**
+ * Restore a local track and its scanned audio properties.
+ * @param row - Stored library record.
+ * @returns Lightweight track for browsing and playback.
+ */
 const rowToTrack = (row: TrackRow): Track => {
   const quality: AudioQuality | undefined =
     row.codec != null
       ? {
           codec: row.codec,
+          ...(row.dolby_atmos === 1 && { dolbyAtmos: true }),
           sampleRate: row.sample_rate ?? 0,
           bitRate: row.bit_rate ?? 0,
           channels: row.channels ?? 0,
@@ -125,20 +131,26 @@ export interface FileRecord {
   forceScan?: boolean;
 }
 
-/** Retain every real file for removal detection, forcing pending year metadata to be re-read. */
+/**
+ * Keep all real files for removal detection and flag incomplete metadata.
+ * @returns File identities and incremental scan decisions.
+ */
 export const getFileRecords = (): FileRecord[] => {
   return getDb()
     .prepare(
-      "SELECT path, COALESCE(file_mtime, 0) as mtime, file_size as size, year_scanned, disc_scanned FROM tracks WHERE cue_path IS NULL",
+      `SELECT path, COALESCE(file_mtime, 0) AS mtime, file_size AS size,
+        (year_scanned = 0 OR disc_scanned = 0 OR
+          (dolby_atmos IS NULL AND codec IN ('eac3', 'truehd'))) AS pending
+       FROM tracks WHERE cue_path IS NULL`,
     )
     .all()
     .map((row) => {
-      const record = row as FileRecord & { year_scanned: number; disc_scanned: number };
+      const record = row as FileRecord & { pending: number | null };
       return {
         path: record.path,
         mtime: record.mtime,
         size: record.size,
-        forceScan: record.year_scanned === 0 || record.disc_scanned === 0,
+        forceScan: record.pending === 1,
       };
     });
 };
@@ -163,6 +175,7 @@ export interface UpsertTrack {
   duration: number;
   cover?: string;
   codec?: string;
+  dolbyAtmos?: boolean;
   sampleRate?: number;
   bitRate?: number;
   channels?: number;
@@ -180,9 +193,9 @@ export const upsertTracks = (tracks: UpsertTrack[]): void => {
   const d = getDb();
   const stmt = d.prepare(`
     INSERT OR REPLACE INTO tracks
-      (id, path, cue_path, cue_audio_path, cue_start_ms, cue_end_ms, title, track, year, year_scanned, disc, disc_title, disc_scanned, artists, album, genres, duration, cover, codec, sample_rate, bit_rate, channels, bits_per_sample, file_size, file_mtime, file_ctime, scanned_at)
+      (id, path, cue_path, cue_audio_path, cue_start_ms, cue_end_ms, title, track, year, year_scanned, disc, disc_title, disc_scanned, artists, album, genres, duration, cover, codec, dolby_atmos, sample_rate, bit_rate, channels, bits_per_sample, file_size, file_mtime, file_ctime, scanned_at)
     VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const now = Date.now();
   const tx = d.transaction(() => {
@@ -205,6 +218,7 @@ export const upsertTracks = (tracks: UpsertTrack[]): void => {
         t.duration,
         t.cover ?? null,
         t.codec ?? null,
+        t.dolbyAtmos == null ? null : Number(t.dolbyAtmos),
         t.sampleRate ?? null,
         t.bitRate ?? null,
         t.channels ?? null,

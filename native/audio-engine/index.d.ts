@@ -377,6 +377,8 @@ export interface JsScannedTrack {
   /** 时长（秒） */
   duration: number
   codec: string
+  /** Atmos profile result when the selected Dolby stream was checked. */
+  dolbyAtmos?: boolean
   sampleRate: number
   bitRate: number
   channels: number

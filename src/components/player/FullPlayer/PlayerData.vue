@@ -176,19 +176,24 @@ const alignItems = computed(() => {
       {{ displayTrack.comment }}
     </div>
     <!-- 元信息标签行 -->
-    <div class="flex items-center gap-1.5 text-[1em] my-1 text-cover/60">
+    <div
+      class="flex max-w-full flex-wrap items-center gap-1.5 text-[1em] my-1 text-cover/60"
+      :class="{ 'justify-center': align === 'center', 'justify-end': align === 'right' }"
+    >
       <span
         class="inline-flex items-center justify-center leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30"
       >
         {{ sourceLabel }}
       </span>
-      <span
-        class="inline-flex items-center gap-1 leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30 cursor-pointer transition-colors hover:border-cover/60"
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 bg-transparent leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30 cursor-pointer transition-colors hover:border-cover/60 focus-visible:outline focus-visible:outline-2"
         @click="status.audioInfoOpen = true"
       >
         <IconSpLossless v-if="showLosslessIcon" class="text-[1.4em] -my-[0.4em]" />
         {{ qualityLabel }}
-      </span>
+        <DolbyBadge v-if="quality" :quality="quality" class="ml-0.5 text-[0.9em]" />
+      </button>
       <span
         class="inline-flex items-center justify-center leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30"
       >

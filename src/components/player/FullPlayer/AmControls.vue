@@ -163,14 +163,15 @@ const setVolume = (value: number): void => {
         <button
           v-if="quality || status.transitioning"
           type="button"
-          class="border-none rounded bg-cover/15 px-1.5 py-0.5 text-cover/80 cursor-pointer"
+          class="inline-flex items-center gap-1 border-none rounded bg-cover/15 px-1.5 py-0.5 text-cover/80 cursor-pointer focus-visible:outline focus-visible:outline-2"
           :disabled="status.transitioning"
           @click="status.audioInfoOpen = true"
         >
           <template v-if="status.transitioning">{{ t("player.transitioning") }}</template>
-          <template v-else>
-            <IconSpLossless v-if="quality && isLosslessQuality(quality)" />
-            {{ quality && getQualityLabel(quality) }}
+          <template v-else-if="quality">
+            <IconSpLossless v-if="isLosslessQuality(quality)" />
+            {{ getQualityLabel(quality) }}
+            <DolbyBadge :quality="quality" class="ml-0.5" />
           </template>
         </button>
         <span v-else />
