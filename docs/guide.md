@@ -62,7 +62,7 @@ The Double-D icon beside the quality badge identifies Dolby audio. Hover over it
 
 - **Spatialize Surround Sound** places ordinary multichannel mixes on virtual speakers. It starts on.
 - **Spatialize Stereo** places two virtual speakers in front of you. It starts off.
-- **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model.
+- **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model. For Dolby Atmos, KEMAR also softens the upper mids and treble. This correction works even when the player equalizer is off.
 - **Room Reflections** adds early reflections from nearby surfaces. **Reverb** adds a fading tail. Both start off.
 
 Open **Song Information → Audio Processing** to see the active renderer. **Dolby Atmos • Binaural** indicates detected Atmos content. **Binaural stereo** indicates channel-based rendering. The row is hidden during ordinary playback. Spatial processing changes the samples even when exclusive output is selected.

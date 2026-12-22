@@ -1,5 +1,6 @@
 //! Local headphone rendering. All session state belongs to a single decoder, including preloads.
 mod joc;
+mod kemar;
 mod output;
 mod packets;
 
@@ -8,6 +9,7 @@ use super::{
 };
 use anyhow::{ensure, Result};
 use bridge_api::{RChannelLabel, RDecodedFrame};
+use kemar::KemarShelf;
 use napi_derive::napi;
 use orender_engine::{
     bridge_loader::{BridgeLibs, LoadedBridge},
@@ -48,6 +50,7 @@ pub(super) struct SpatialDecoder {
     pub(super) mode: &'static str,
     engine: Engine,
     input: Input,
+    kemar_shelf: Option<KemarShelf>,
     rate: u32,
     player: Output,
     fft: Output,
@@ -198,6 +201,10 @@ impl SpatialDecoder {
             }
         }
         let atmos = atmos_input.is_some();
+        let mut kemar_shelf = (atmos && !config.synthetic_hrtf).then(|| KemarShelf::new(rate));
+        if let Some(shelf) = &mut kemar_shelf {
+            shelf.process(&mut pending);
+        }
         let input = if let Some(packets) = atmos_input {
             Input::Dolby(packets)
         } else {
@@ -230,6 +237,7 @@ impl SpatialDecoder {
             mode: if atmos { "atmos" } else { "binaural" },
             engine,
             input,
+            kemar_shelf,
             rate,
             player: Output::new(rate, shared.sample_rate(), shared.channels())?,
             fft: Output::new(rate, FFT_TARGET_SAMPLE_RATE, 2)?,
@@ -262,6 +270,9 @@ impl SpatialDecoder {
             Input::Pcm { resampler, .. } => resampler.flush()?,
         }
         self.engine.reset();
+        if let Some(shelf) = &mut self.kemar_shelf {
+            shelf.reset();
+        }
         self.samples.clear();
         self.ended = false;
         self.fft = Output::new(self.rate, FFT_TARGET_SAMPLE_RATE, 2)?;
@@ -282,7 +293,7 @@ impl SpatialDecoder {
         let Input::Dolby(packets) = &mut self.input else {
             unreachable!()
         };
-        let blocks = if let Some((pts, bytes)) = packets.next()? {
+        let mut blocks = if let Some((pts, bytes)) = packets.next()? {
             self.engine.set_input_pts(pts);
             self.engine.process_raw(bytes)?
         } else {
@@ -290,7 +301,11 @@ impl SpatialDecoder {
             self.ended = blocks.is_empty();
             blocks
         };
-        for block in &blocks {
+        for block in &mut blocks {
+            // Warm the filter with the preroll that append trims from playback.
+            if let Some(shelf) = &mut self.kemar_shelf {
+                shelf.process(&mut block.samples);
+            }
             self.append(block)?;
         }
         self.engine.recycle(blocks);

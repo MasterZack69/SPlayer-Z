@@ -42,6 +42,8 @@ The audio engine links [Omniphony v0.8.0](https://github.com/mgth/Omniphony/tree
 
 For local E-AC-3 and TrueHD, the decoder probes up to 64 compressed packets and retains the first rendered audio. The Dolby bridge renders detected objects and TrueHD Atmos presentations that use only fixed channels. Ordinary channel mixes use FFmpeg and opt-in headphone rendering. Failed initialization falls back to the original reader. Both paths feed the existing bounded DSP queues, output limiter and spectrum analysis. Each active or preloaded decoder owns its render history. Seeking clears delayed samples and prerolls compressed packets to recover object state.
 
+For KEMAR Atmos playback, the decoder applies a −8.5 dB high shelf at 2.1 kHz to the rendered stereo pair before resampling. The reference is FFmpeg’s `treble=f=2100:g=-8.5:t=q:w=0.7071:precision=f64`. Seeking resets both channels and uses the decoded preroll to warm the filter. Synthetic and ordinary surround or stereo renders bypass this correction.
+
 To run the optional Atmos regression, point `SPLAYER_JOC_FIXTURE` at `harletty/tests/fixtures/joc_atmos_1s.eac3` from the pinned Harletty checkout, then run `cargo test -p audio-engine --locked spatial_joc -- --ignored`.
 
 To check channel-based TrueHD Atmos, remux the pinned truehdd checkout’s `truehd/tests/assets/fba_atmos_cbi.mlp` with `ffmpeg -f truehd -i fba_atmos_cbi.mlp -c:a copy cbi.mka`. Set `SPLAYER_TRUEHD_FIXTURE` to the absolute path of `cbi.mka` and run `cargo test -p audio-engine --locked spatial_truehd -- --ignored`.
