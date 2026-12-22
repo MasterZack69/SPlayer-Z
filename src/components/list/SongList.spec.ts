@@ -11,6 +11,7 @@ import type { Track } from "@shared/types/player";
 import { createPinia, setActivePinia } from "pinia";
 import { useStatusStore } from "@/stores/status";
 import { useTrackMenu } from "@/composables/useTrackMenu";
+import { navigateToArtist } from "@/utils/navigate";
 import * as player from "@/core/player";
 beforeEach(() => {
   localStorage.clear();
@@ -213,7 +214,7 @@ describe("shared song-list columns", () => {
       row.findAll("[data-song-column]").map((cell) => cell.attributes("data-song-column")),
     ).toEqual(["index", "title", "verdict"]);
     const verdict = row.get('button[data-song-column="verdict"]');
-    for (const [index, target] of [row, title, artist, verdict].entries()) {
+    for (const [index, target] of [row, title, verdict].entries()) {
       await target.trigger("click");
       expect(wrapper.emitted("analysisSelect")).toHaveLength(index + 1);
       expect(wrapper.emitted("analysisSelect")?.[index]).toEqual([track]);
@@ -221,6 +222,23 @@ describe("shared song-list columns", () => {
     await row.trigger("dblclick");
     expect(player.playFrom).not.toHaveBeenCalled();
     expect(player.playNow).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("opens the clicked artist on an analysis row without opening the report or playing", async () => {
+    const duet = { ...track, artists: [{ name: "First Artist" }, { name: "Second Artist" }] };
+    const wrapper = mountList({ analysisLayout: true, items: [duet] });
+    const credits = wrapper.get('[data-song-item] [data-song-column="title"]');
+    const second = credits.findAll("span").find((span) => span.text() === "Second Artist")!;
+    await second.trigger("click");
+    expect(navigateToArtist).toHaveBeenCalledExactlyOnceWith("Second Artist", {
+      source: "local",
+      artistId: undefined,
+      serverId: undefined,
+    });
+    expect(wrapper.emitted("analysisSelect")).toBeUndefined();
+    expect(player.playNow).not.toHaveBeenCalled();
+    expect(player.playFrom).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

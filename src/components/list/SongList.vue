@@ -1087,11 +1087,7 @@ defineExpose({
                                   ? 'cursor-pointer hover:opacity-70'
                                   : 'opacity-50'
                               "
-                              @click.stop="
-                                analysisLayout
-                                  ? emit('analysisSelect', item)
-                                  : goArtist(item, artist)
-                              "
+                              @click.stop="goArtist(item, artist)"
                             >
                               {{ artist.name }}
                             </span>
