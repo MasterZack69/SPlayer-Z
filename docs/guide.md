@@ -65,7 +65,7 @@ The Double-D icon identifies Dolby audio and replaces bitrate labels such as **H
 - **HRTF Profile** controls the directional cues sent to each ear. Choose the measured KEMAR profile or a synthetic model. For Dolby Atmos, KEMAR also softens the upper mids and treble. This correction works even when the player equalizer is off.
 - **Room Reflections** adds early reflections from nearby surfaces. **Reverb** adds a fading tail. Both start off.
 
-Open **Song Information → Audio Processing** and check **Spatial Audio**. **Dolby Atmos • Binaural** indicates Atmos rendering. **Binaural stereo** indicates channel-based rendering. **Disabled** means the current track plays without spatial processing. Spatial processing changes the samples even when exclusive output is selected.
+Open **Song Information → Audio Processing** and check **Spatial Audio**. **Dolby Atmos · Binaural** indicates Atmos rendering. **Binaural stereo** indicates channel-based rendering. **Disabled** means the current track plays without spatial processing. Spatial processing changes the samples even when exclusive output is selected.
 
 ## Settings
 

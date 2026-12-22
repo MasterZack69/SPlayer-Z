@@ -188,6 +188,7 @@ const alignItems = computed(() => {
       <button
         type="button"
         class="inline-flex items-center gap-1 bg-transparent leading-none px-1.5 py-1.2 rounded-md border border-solid border-cover/30 cursor-pointer transition-colors hover:border-cover/60 focus-visible:outline focus-visible:outline-2"
+        @mousedown.prevent
         @click="status.audioInfoOpen = true"
       >
         <IconSpLossless v-if="showLosslessIcon" class="text-[1.4em] -my-[0.4em]" />

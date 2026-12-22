@@ -115,7 +115,7 @@ describe("audio information", () => {
   });
 
   it.each([
-    ["atmos", "en-US", "Dolby Atmos • Binaural"],
+    ["atmos", "en-US", "Dolby Atmos · Binaural"],
     ["binaural", "en-US", "Binaural stereo"],
     ["atmos", "zh-CN", "杜比全景声 · 双耳渲染"],
   ])("identifies the active %s renderer in %s", async (spatialMode, locale, label) => {

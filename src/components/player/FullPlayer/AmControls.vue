@@ -165,6 +165,7 @@ const setVolume = (value: number): void => {
           type="button"
           class="inline-flex items-center gap-1 border-none rounded bg-cover/15 px-1.5 py-0.5 text-cover/80 cursor-pointer focus-visible:outline focus-visible:outline-2"
           :disabled="status.transitioning"
+          @mousedown.prevent
           @click="status.audioInfoOpen = true"
         >
           <template v-if="status.transitioning">{{ t("player.transitioning") }}</template>
