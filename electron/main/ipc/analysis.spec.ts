@@ -1,12 +1,23 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { serialize } from "node:v8";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ANALYSIS_WORKERS, analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
-const mocks = vi.hoisted(() => ({ handle: vi.fn(), once: vi.fn(), measure: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  handle: vi.fn(),
+  once: vi.fn(),
+  measure: vi.fn(),
+  devices: vi.fn(),
+}));
+vi.mock("node:fs/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:fs/promises")>()),
+  readdir: mocks.devices,
+}));
 vi.mock("electron", () => ({
   ipcMain: { handle: mocks.handle },
   app: { getPath: () => directory, once: mocks.once },
@@ -25,7 +36,7 @@ beforeEach(() => {
   db = new DatabaseSync(join(directory, "library.db"));
   db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, codec TEXT, cue_audio_path TEXT,
     cue_start_ms INTEGER, cue_end_ms INTEGER, file_mtime INTEGER, file_size INTEGER);
-    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, verdict TEXT);`);
+    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, source_key TEXT, verdict TEXT);`);
   registerAnalysisIpc();
 });
 afterEach(() => {
@@ -55,6 +66,63 @@ it("shares one native measurement between bulk processing and concurrent or subs
   await handlers.get("analysis:verdict")(null, { ...track, cueStartMs: 1000 });
   expect(mocks.measure).toHaveBeenCalledTimes(2);
 });
+
+it.each(["analysis:restore", "analysis:verdict", "analysis:analyze"])(
+  "recovers a legacy report via %s after Linux renumbers a drive",
+  async (firstRequest) => {
+    const path = join(directory, "song.flac");
+    const track = { id: "song", source: "local", path } as Track;
+    writeFileSync(path, "original");
+    const info = statSync(path, { bigint: true });
+    const previousDevice = info.dev === 66304n ? 66305n : 66304n;
+    mocks.devices.mockResolvedValue(["259:0", "259:1"]);
+    const oldVersion = [previousDevice, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+    const oldKey = createHash("sha256")
+      .update("analysis-v1:")
+      .update(analysisKey(track, oldVersion))
+      .digest("base64url");
+    const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([12, 34]) };
+    mkdirSync(join(directory, "analysis"));
+    writeFileSync(join(directory, "analysis", oldKey + ".bin"), serialize(report));
+    db.prepare("INSERT INTO tracks (id, path, codec) VALUES (?, ?, 'flac')").run(track.id, path);
+    db.prepare("INSERT INTO analysis_verdicts (track_id, file_key, verdict) VALUES (?, ?, ?)").run(
+      track.id,
+      oldKey,
+      report.verdict,
+    );
+
+    const handlers = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+    const expected = [[analysisKey(track), report.verdict]];
+    if (firstRequest === "analysis:restore") {
+      expect(await handlers.get(firstRequest)(null, [track.id])).toEqual(expected);
+    } else {
+      expect(await handlers.get(firstRequest)(null, track)).toEqual(
+        firstRequest === "analysis:analyze" ? report : report.verdict,
+      );
+    }
+    expect(mocks.devices).toHaveBeenCalledWith("/sys/dev/block");
+    const stableVersion = [info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+    const stableKey = createHash("sha256")
+      .update("analysis-v1:")
+      .update(analysisKey(track, stableVersion))
+      .digest("base64url");
+    expect(db.prepare("SELECT file_key, source_key FROM analysis_verdicts").get()).toEqual({
+      file_key: oldKey,
+      source_key: stableKey,
+    });
+    mocks.once.mock.calls.at(-1)![1]();
+    mocks.devices.mockResolvedValue([]);
+    registerAnalysisIpc();
+    const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+    expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual(expected);
+    expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
+    expect(mocks.measure).not.toHaveBeenCalled();
+    expect(mocks.devices).toHaveBeenCalledTimes(1);
+    expect(readdirSync(join(directory, "analysis"))).toEqual([oldKey + ".bin"]);
+    writeFileSync(path, "replacement");
+    expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual([]);
+  },
+);
 
 it.each(["eac3", "truehd"])(
   "retires old %s reports while retaining unrelated results",

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { opendir, readFile, rm, stat } from "node:fs/promises";
+import { opendir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { writeFile } from "atomically";
 import { mkdtempSync, rmSync } from "node:fs";
 import { serialize, deserialize } from "node:v8";
@@ -58,16 +58,27 @@ async function measure(track: Track): Promise<AudioAnalysis> {
   }
 }
 
+type LocalFile = { version: string; device: bigint };
+type SavedAnalysis = {
+  codec: string | null;
+  fileKey: string | null;
+  sourceKey: string | null;
+  verdict: string | null;
+};
+
 /**
  * Check the actual audio file even when the library or CUE sheet has stale metadata.
  * @param track - Source whose current revision is needed.
- * @returns Local file identity and timestamps, or undefined for a server revision.
+ * @returns The stable file revision and the device number used by older releases.
  */
-async function fileVersion(track: AnalysisSource): Promise<string | undefined> {
+async function fileVersion(track: AnalysisSource): Promise<LocalFile | undefined> {
   const path = track.cueAudioPath ?? track.path;
   if (track.source !== "local" || !path) return;
   const info = await stat(path, { bigint: true });
-  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+  return {
+    version: [info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":"),
+    device: info.dev,
+  };
 }
 
 /**
@@ -89,6 +100,11 @@ function reportKey(track: AnalysisSource, version?: string, codec?: string | nul
 const TEMPORARY_REPORT_LIMIT = 256;
 const VERDICT_LIMIT = 16_384;
 const REPORT_REFERENCE = "SELECT 1 FROM analysis_verdicts WHERE file_key = ? LIMIT 1";
+const REPORT_NAME = /^[\w-]{43}$/;
+const SAVE_VERIFIED_KEYS = `
+  UPDATE analysis_verdicts SET source_key = verified.value
+  FROM json_each(?) AS verified
+  WHERE file_key = verified.key AND source_key IS NULL`;
 type LoadedReport = { data: AudioAnalysis; file?: string };
 
 /**
@@ -118,6 +134,49 @@ export const registerAnalysisIpc = (): void => {
   const pending = new Map<string, Promise<LoadedReport>>();
   const temporary = new Map<string, string>();
   const verdicts = new Map<string, string>();
+  let blockDevices: Promise<bigint[]> | undefined;
+
+  /**
+   * Reuse an indexed filename only when its source still matches the audio file.
+   * @param track - Library file or CUE range being requested.
+   * @param file - Current audio file revision.
+   * @param codec - Scanned codec selecting the analyzer revision.
+   * @param saved - Previously indexed report, if any.
+   * @returns The stable source key and the corresponding on-disk report key.
+   */
+  const resolveReport = async (
+    track: AnalysisSource,
+    file: LocalFile | undefined,
+    codec: string | null | undefined,
+    saved?: SavedAnalysis,
+  ) => {
+    const sourceKey = reportKey(track, file?.version, codec);
+    const current = { sourceKey, key: sourceKey };
+    if (!file || !saved?.fileKey || !REPORT_NAME.test(saved.fileKey)) return current;
+    const existing = { sourceKey, key: saved.fileKey };
+    if (saved.sourceKey) return saved.sourceKey === sourceKey ? existing : current;
+
+    /**
+     * Check the full legacy identity with a candidate Linux device number.
+     * @param device - Number the disk may have had when the report was saved.
+     * @returns Whether the original key matches this file and range.
+     */
+    const matches = (device: bigint) =>
+      reportKey(track, `${device}:${file.version}`, codec) === saved.fileKey;
+    if (matches(file.device)) return existing;
+
+    // Linux can assign a different block device number to the same disk after a reboot.
+    blockDevices ??= readdir("/sys/dev/block").then(
+      (entries) =>
+        entries.map((entry) => {
+          const [major, minor] = entry.split(":").map(BigInt);
+          // Linux dev_t stores the upper minor bits above the 12-bit major number.
+          return (major << 8n) | (minor & 255n) | ((minor >> 8n) << 20n);
+        }),
+      () => [],
+    );
+    return (await blockDevices).some(matches) ? existing : current;
+  };
 
   /**
    * Delete a superseded or expired report only when no track or request still needs it.
@@ -130,7 +189,7 @@ export const registerAnalysisIpc = (): void => {
     key: string,
     referenced = getDb().prepare<[string]>(REPORT_REFERENCE),
   ): Promise<void> => {
-    if (!/^[\w-]{43}$/.test(key) || pending.has(key) || temporary.has(key) || referenced.get(key))
+    if (!REPORT_NAME.test(key) || pending.has(key) || temporary.has(key) || referenced.get(key))
       return;
     await rm(join(root, key + ".bin"), { force: true }).catch(() => {
       streamingLog.warn("Could not remove an unused analysis report");
@@ -191,7 +250,7 @@ export const registerAnalysisIpc = (): void => {
         }
       }
       const data = await measure(track);
-      if (version !== (await fileVersion(track))) {
+      if (version !== (await fileVersion(track))?.version) {
         throw new Error("Audio file changed during analysis");
       }
       if (root && (root !== cacheRoot || root !== getAnalysisCacheDir())) return { data };
@@ -219,20 +278,27 @@ export const registerAnalysisIpc = (): void => {
    * @returns The requested verdict or full report.
    */
   const lookup = async (track: Track, summary: boolean) => {
-    const version = await fileVersion(track);
+    const local = await fileVersion(track);
     const saved =
-      version && track.id
+      local && track.id
         ? getDb()
-            .prepare<
-              [string],
-              { codec: string | null; fileKey: string | null; verdict: string | null }
-            >(
-              `SELECT t.codec, a.file_key AS fileKey, a.verdict FROM tracks t
+            .prepare<[string], SavedAnalysis>(
+              `SELECT t.codec, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict FROM tracks t
                LEFT JOIN analysis_verdicts a ON a.track_id = t.id WHERE t.id = ?`,
             )
             .get(track.id)
         : undefined;
-    const key = reportKey(track, version, saved?.codec ?? track.quality?.codec);
+    const { key, sourceKey } = await resolveReport(
+      track,
+      local,
+      saved?.codec ?? track.quality?.codec,
+      saved,
+    );
+    if (saved?.fileKey === key && !saved.sourceKey) {
+      getDb()
+        .prepare(SAVE_VERIFIED_KEYS)
+        .run(JSON.stringify({ [key]: sourceKey }));
+    }
     const recent = summary && verdicts.get(key);
     if (recent) {
       remember(verdicts, key, recent, VERDICT_LIMIT);
@@ -247,24 +313,25 @@ export const registerAnalysisIpc = (): void => {
       // Leave room for the bulk workers when several detail views open in succession.
       const queueLimit = summary ? ANALYSIS_WORKERS * 2 : ANALYSIS_WORKERS;
       if (waiting.length >= queueLimit) throw new Error("Analysis queue is full");
-      report = load(track, key, version).finally(() => pending.delete(key));
+      report = load(track, key, local?.version).finally(() => pending.delete(key));
       pending.set(key, report);
     }
     const { data, file } = await report;
-    if (version && track.id && (saved?.fileKey !== key || saved.verdict !== data.verdict)) {
+    if (local && track.id && (saved?.fileKey !== key || saved.verdict !== data.verdict)) {
       getDb()
         .prepare(
-          `INSERT INTO analysis_verdicts (track_id, file_key, verdict)
-           SELECT id, ?, ? FROM tracks WHERE id = ?
-           ON CONFLICT(track_id) DO UPDATE SET file_key = excluded.file_key, verdict = excluded.verdict
+          `INSERT INTO analysis_verdicts (track_id, file_key, source_key, verdict)
+           SELECT id, ?, ?, ? FROM tracks WHERE id = ?
+           ON CONFLICT(track_id) DO UPDATE SET file_key = excluded.file_key,
+             source_key = excluded.source_key, verdict = excluded.verdict
            WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict`,
         )
-        .run(key, data.verdict, track.id);
+        .run(key, sourceKey, data.verdict, track.id);
       if (saved?.fileKey && saved.fileKey !== key) {
         await discardUnused(getAnalysisCacheDir(), saved.fileKey);
       }
     }
-    if (version && getDb().prepare(REPORT_REFERENCE).get(key)) {
+    if (local && getDb().prepare(REPORT_REFERENCE).get(key)) {
       temporary.delete(key);
     } else if (file) {
       const evicted = remember(temporary, key, file, TEMPORARY_REPORT_LIMIT);
@@ -280,25 +347,28 @@ export const registerAnalysisIpc = (): void => {
         `
       SELECT t.id, 'local' AS source, t.path, t.codec, t.cue_audio_path AS cueAudioPath,
         t.cue_start_ms AS cueStartMs, t.cue_end_ms AS cueEndMs, t.file_mtime AS mtime,
-        t.file_size AS fileSize, a.file_key AS fileKey, a.verdict
+        t.file_size AS fileSize, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict
       FROM tracks t JOIN analysis_verdicts a ON a.track_id = t.id
       WHERE t.id IN (SELECT value FROM json_each(?))
     `,
       )
-      .all(JSON.stringify(trackIds)) as (AnalysisSource & {
-      codec: string | null;
-      fileKey: string;
-      verdict: string;
-    })[];
+      .all(JSON.stringify(trackIds)) as (AnalysisSource & SavedAnalysis)[];
     const restored: [string, string][] = [];
+    const recovered: Record<string, string> = {};
     await Promise.all(
       rows.map(async (track) => {
-        const version = await fileVersion(track).catch(() => undefined);
-        if (version && reportKey(track, version, track.codec) === track.fileKey) {
+        const file = await fileVersion(track).catch(() => undefined);
+        if (!file || !track.verdict) return;
+        const { key, sourceKey } = await resolveReport(track, file, track.codec, track);
+        if (key === track.fileKey) {
+          if (!track.sourceKey) recovered[key] = sourceKey;
           restored.push([analysisKey(track), track.verdict]);
         }
       }),
     );
+    if (Object.keys(recovered).length) {
+      getDb().prepare(SAVE_VERIFIED_KEYS).run(JSON.stringify(recovered));
+    }
     return restored;
   });
   ipcMain.handle("analysis:analyze", (_event, track: Track) => lookup(track, false));

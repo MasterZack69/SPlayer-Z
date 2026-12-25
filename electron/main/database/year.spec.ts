@@ -60,7 +60,9 @@ const track = (id: string, year?: number): UpsertTrack => ({
 beforeEach(() => {
   state.db = new DatabaseSync(":memory:");
   state.db.exec(
-    `CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, cue_path TEXT, cue_audio_path TEXT, cue_start_ms INTEGER, cue_end_ms INTEGER, title TEXT, track INTEGER, artists TEXT, album TEXT, genres TEXT, duration INTEGER, cover TEXT, codec TEXT, sample_rate INTEGER, bit_rate INTEGER, channels INTEGER, bits_per_sample INTEGER, file_size INTEGER, file_mtime INTEGER, file_ctime INTEGER, scanned_at INTEGER); CREATE TABLE lyric_match_cache (extra TEXT); PRAGMA user_version = 6;`,
+    `CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, cue_path TEXT, cue_audio_path TEXT, cue_start_ms INTEGER, cue_end_ms INTEGER, title TEXT, track INTEGER, artists TEXT, album TEXT, genres TEXT, duration INTEGER, cover TEXT, codec TEXT, sample_rate INTEGER, bit_rate INTEGER, channels INTEGER, bits_per_sample INTEGER, file_size INTEGER, file_mtime INTEGER, file_ctime INTEGER, scanned_at INTEGER);
+     CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT NOT NULL, verdict TEXT NOT NULL);
+     CREATE TABLE lyric_match_cache (extra TEXT); PRAGMA user_version = 6;`,
   );
 });
 afterEach(() => state.db?.close());
