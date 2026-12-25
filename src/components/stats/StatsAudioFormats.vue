@@ -6,31 +6,25 @@ import StatsDonutChart from "./StatsDonutChart.vue";
 const props = defineProps<{ stats: LibraryStats | null; loading: boolean }>();
 const { t } = useI18n();
 
-/** Group Atmos mixes for display while measuring losslessness by their original codec. */
+/** Use the indexed codec for both the chart and the lossless percentage. */
 const chart = computed(() => {
-  const formats: { id: string; label: string; count: number }[] = [];
+  const formats = (props.stats?.codecs ?? []).filter(({ codec }) => codec);
   let total = 0;
   let lossless = 0;
-  let atmos = 0;
 
-  for (const { codec, count, atmosCount } of props.stats?.codecs ?? []) {
-    if (!codec) continue;
+  for (const { codec, count } of formats) {
     total += count;
     if (isLosslessCodec(codec)) lossless += count;
-    atmos += atmosCount;
-    if (count > atmosCount) {
-      formats.push({ id: codec, label: codec.toUpperCase(), count: count - atmosCount });
-    }
   }
-  if (atmos) formats.push({ id: "dolby-atmos", label: t("quality.dolbyAtmos"), count: atmos });
-  formats.sort((a, b) => b.count - a.count);
 
   const opacityStep = Math.min(0.14, 0.68 / Math.max(1, formats.length - 1));
   return {
     losslessPercent: total ? (lossless / total) * 100 : 0,
-    formats: formats.map((format, index) => ({
-      ...format,
-      percent: (format.count / total) * 100,
+    formats: formats.map(({ codec, count }, index) => ({
+      id: codec,
+      label: codec.toUpperCase(),
+      count,
+      percent: (count / total) * 100,
       opacity: 0.92 - index * opacityStep,
     })),
   };

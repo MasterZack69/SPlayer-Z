@@ -77,7 +77,6 @@ const playerCategory: SettingCategory = {
           type: "switch",
           binding: { store: "settings", path: "system.player.spatialAudio.enabled" },
           defaultValue: false,
-          tag: { text: "Beta" },
           children: [
             {
               key: "spatialMultichannel",

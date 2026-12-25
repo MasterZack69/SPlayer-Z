@@ -16,7 +16,7 @@ The **Stats** section below the selection contains:
 
 - Song, album, artist, and genre counts, total duration, and library size.
 - Listening activity and listening hours.
-- **Audio Formats** lists all indexed formats. Confirmed Dolby Atmos tracks appear together and count once. The lossless percentage uses the underlying codec, so it includes TrueHD Atmos and excludes Dolby Digital Plus Atmos.
+- **Audio Formats** groups songs by codec. Dolby Atmos tracks appear under **EAC3** (lossy) or **TRUEHD** (lossless).
 - Most-played songs, albums, and artists.
 
 Hide this section with **Settings → Other → Miscellaneous → Hide Home Stats**. It is off by default; hiding the section does not stop listening-history recording.

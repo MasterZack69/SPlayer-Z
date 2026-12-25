@@ -15,17 +15,17 @@ const library: LibraryStats = {
   totalDurationMs: 0,
   totalFileSize: 0,
   codecs: [
-    { codec: "flac", count: 70, atmosCount: 0 },
-    { codec: "alac", count: 15, atmosCount: 0 },
-    { codec: "aac", count: 6, atmosCount: 0 },
-    { codec: "mp3", count: 5, atmosCount: 0 },
-    { codec: "eac3", count: 3, atmosCount: 2 },
-    { codec: "truehd", count: 1, atmosCount: 1 },
+    { codec: "flac", count: 70 },
+    { codec: "alac", count: 15 },
+    { codec: "aac", count: 6 },
+    { codec: "mp3", count: 5 },
+    { codec: "eac3", count: 3 },
+    { codec: "truehd", count: 1 },
   ],
 };
 
 describe("Audio Formats", () => {
-  it("includes rare formats, counts Atmos once and measures losslessness by codec", async () => {
+  it("lists EAC3 and TrueHD separately and counts TrueHD as lossless", async () => {
     const i18n = createI18n({
       legacy: false,
       locale: "en-US",
@@ -47,30 +47,33 @@ describe("Audio Formats", () => {
       { id: "alac", percent: 15 },
       { id: "aac", percent: 6 },
       { id: "mp3", percent: 5 },
-      { id: "dolby-atmos", percent: 3 },
-      { id: "eac3", percent: 1 },
+      { id: "eac3", percent: 3 },
+      { id: "truehd", percent: 1 },
     ]);
     const rows = wrapper.findAll("li");
     expect(rows).toHaveLength(6);
-    expect(rows[4].text()).toContain("Dolby Atmos");
+    expect(rows[4].text()).toContain("EAC3");
     expect(rows[4].text()).toContain("3 tracks · 3.0%");
+    expect(rows[5].text()).toContain("TRUEHD");
     expect(rows[5].text()).toContain("1 track · 1.0%");
+    expect(wrapper.text()).not.toContain("Dolby Atmos");
 
     await wrapper.setProps({
-      stats: { ...library, trackCount: 1, codecs: [{ codec: "eac3", count: 1, atmosCount: 1 }] },
+      stats: { ...library, trackCount: 1, codecs: [{ codec: "eac3", count: 1 }] },
     });
     expect(wrapper.text()).toContain("1 format");
     expect(wrapper.get("li").text()).toContain("1 track · 100.0%");
     expect(wrapper.getComponent(StatsDonutChart).text()).toBe("Lossless0.0%");
     i18n.global.locale.value = "zh-CN";
     await wrapper.vm.$nextTick();
-    expect(wrapper.get("li").text()).toContain("杜比全景声");
+    expect(wrapper.get("li").text()).toContain("EAC3");
     expect(wrapper.get("li").text()).toContain("1 首 · 100.0%");
 
     await wrapper.setProps({
-      stats: { ...library, trackCount: 1, codecs: [{ codec: "eac3", count: 1, atmosCount: 0 }] },
+      stats: { ...library, trackCount: 1, codecs: [{ codec: "truehd", count: 1 }] },
     });
-    expect(wrapper.get("li").text()).toContain("EAC3");
+    expect(wrapper.get("li").text()).toContain("TRUEHD");
+    expect(wrapper.getComponent(StatsDonutChart).text()).toContain("100.0%");
     expect(wrapper.text()).not.toContain("杜比全景声");
     wrapper.unmount();
   });

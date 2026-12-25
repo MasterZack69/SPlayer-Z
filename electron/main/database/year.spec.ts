@@ -91,7 +91,7 @@ describe("one-time year backfill", () => {
 });
 
 describe("Dolby profile migration", () => {
-  it("counts confirmed Atmos tracks within each codec and excludes CUE containers", () => {
+  it("counts Atmos mixes under their original codecs and excludes CUE containers", () => {
     migrate(adapter());
     upsertTracks([
       { ...track("plain"), codec: "eac3", dolbyAtmos: false },
@@ -107,8 +107,8 @@ describe("Dolby profile migration", () => {
       },
     ]);
     expect(getLibraryStats().codecs).toEqual([
-      { codec: "eac3", count: 3, atmosCount: 1 },
-      { codec: "truehd", count: 1, atmosCount: 1 },
+      { codec: "eac3", count: 3 },
+      { codec: "truehd", count: 1 },
     ]);
   });
 

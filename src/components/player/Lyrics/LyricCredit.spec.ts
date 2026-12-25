@@ -21,6 +21,24 @@ beforeEach(() => {
 });
 
 describe("lyric credits", () => {
+  it("puts one space after each comma and keeps punctuation outside creator links", () => {
+    state.lyric.showCredits = true;
+    state.lyricAuthors = ["first", "second"];
+    state.lyricSongwriters = ["Ava Lee", "Sam Ray", "Jo Kim"];
+    const wrapper = mount(LyricCredit, { global: { mocks: { $t: () => "" } } });
+    const [creators, writers] = wrapper.get("div").element.children;
+    expect(creators.textContent).toBe("@first, @second");
+    expect(wrapper.findAll("a").map((link) => link.text())).toEqual(["@first", "@second"]);
+    expect(writers.textContent).toBe("Ava Lee, Sam Ray, Jo Kim");
+    expect(Array.from(writers.children, (credit) => credit.textContent)).toEqual([
+      "",
+      "Ava Lee, ",
+      "Sam Ray, ",
+      "Jo Kim",
+    ]);
+    wrapper.unmount();
+  });
+
   it("hides disabled credits, then displays both types reactively", async () => {
     const wrapper = mount(LyricCredit, { global: { mocks: { $t: (key: string) => key } } });
     expect(wrapper.find("div").exists()).toBe(false);

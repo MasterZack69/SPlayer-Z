@@ -482,8 +482,7 @@ export const getLibraryStats = (ignoreMusicGenre = true): LibraryStats => {
 
   const codecs = d
     .prepare(
-      `SELECT LOWER(TRIM(COALESCE(codec, ''))) AS codec, COUNT(*) AS count,
-              COUNT(*) FILTER (WHERE dolby_atmos = 1) AS atmosCount
+      `SELECT LOWER(TRIM(COALESCE(codec, ''))) AS codec, COUNT(*) AS count
        FROM tracks
        WHERE ${excludeCueContainer()}
        GROUP BY 1
