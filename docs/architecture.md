@@ -104,7 +104,7 @@ their existing semantics.
 Genre and year browsers include localized unknown entries when tracks lack that metadata.
 Unknown Genre contains local tracks without a nonblank genre. Unknown Year contains local and
 active-server tracks without a valid track or album year. These are virtual groups, not tags
-written to files; a real genre named "Unknown genre" stays separate. Year statistics continue
+written to files; a real genre named "UNKNOWN GENRE" stays separate. Year statistics continue
 to count only known numeric years.
 
 ### Responsive playback interface

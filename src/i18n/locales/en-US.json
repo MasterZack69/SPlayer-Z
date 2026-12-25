@@ -1443,7 +1443,7 @@
   "genre": {
     "label": "Genres",
     "totalGenres": "{count} genres",
-    "unknown": "Unknown genre"
+    "unknown": "UNKNOWN GENRE"
   },
   "folder": {
     "label": "Folders",
