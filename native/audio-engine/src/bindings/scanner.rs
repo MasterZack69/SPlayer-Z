@@ -28,6 +28,7 @@ pub struct FileRecord {
 pub struct JsScannedTrack {
     /// Calendar year interpreted from the file date/year tags.
     pub year: Option<u32>,
+    pub explicit: bool,
     pub path: String,
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -65,6 +66,7 @@ impl From<scanner::ScannedTrack> for JsScannedTrack {
     fn from(track: scanner::ScannedTrack) -> Self {
         Self {
             year: track.year,
+            explicit: track.explicit,
             path: track.path,
             title: track.title,
             artist: track.artist,

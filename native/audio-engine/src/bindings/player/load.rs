@@ -256,11 +256,14 @@ impl AudioPlayer {
         .map_err(|e| Error::from_reason(format!("load task join error: {e}")))?
     }
 
-    /// 内部：将 AudioMetadata 转为 JS 结构
+    /// Convert decoded metadata for normal loads and prepared transitions.
+    /// @param meta - Metadata read from the selected source.
+    /// @returns Playback metadata for the main process.
     pub(super) fn meta_to_js(meta: crate::metadata::AudioMetadata) -> JsMusicMetadata {
         JsMusicMetadata {
             prepared_position: None,
             title: meta.title,
+            explicit: meta.explicit,
             artist: meta.artist,
             album: meta.album,
             genre: meta.genre,

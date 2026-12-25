@@ -198,6 +198,14 @@ describe("交接响应的主进程竞态保护", () => {
     stopDeviceMonitoring();
   });
 
+  it.each([true, false])("publishes the file advisory (%s) on local loads", async (explicit) => {
+    mocks.load.mockResolvedValueOnce({ ...meta, explicit });
+    const result = await invoke("player:load", "music.m4a", {
+      meta: { ...options.meta, explicit: !explicit },
+    });
+    expect(result).toMatchObject({ data: { mediaInfo: { explicit } } });
+  });
+
   it.each([
     [true, undefined, true],
     [false, "atmos", true],

@@ -404,6 +404,7 @@ const completeTrackLoad = (
       },
       mediaInfo: {
         title: meta.title || displayTitle,
+        explicit: meta.explicit,
         artists,
         album: authoritative?.album ?? parseAlbum(meta.album ?? ""),
         genres: authoritative?.genres?.length ? authoritative.genres : parseGenres(meta.genre),

@@ -23,6 +23,7 @@ interface TrackRow {
   disc?: number | null;
   disc_title?: string | null;
   year?: number | null;
+  explicit: number | null;
   artists: string;
   album: string | null;
   genres: string | null;
@@ -71,6 +72,7 @@ const rowToTrack = (row: TrackRow): Track => {
     disc: row.disc ?? undefined,
     discTitle: row.disc_title ?? undefined,
     year: row.year ?? undefined,
+    explicit: row.explicit === 1,
     artists: JSON.parse(row.artists) as Artist[],
     album: row.album ? (JSON.parse(row.album) as Album) : undefined,
     genres: row.genres ? (JSON.parse(row.genres) as string[]) : [],
@@ -139,7 +141,7 @@ export const getFileRecords = (): FileRecord[] => {
   return getDb()
     .prepare(
       `SELECT path, COALESCE(file_mtime, 0) AS mtime, file_size AS size,
-        (year_scanned = 0 OR disc_scanned = 0 OR
+        (year_scanned = 0 OR disc_scanned = 0 OR explicit IS NULL OR
           (dolby_atmos IS NULL AND codec IN ('eac3', 'truehd'))) AS pending
        FROM tracks WHERE cue_path IS NULL`,
     )
@@ -168,6 +170,7 @@ export interface UpsertTrack {
   disc?: number | null;
   discTitle?: string | null;
   year?: number | null;
+  explicit: boolean;
   artists: Artist[];
   album?: Album;
   /** 流派列表（已解析拆分） */
@@ -185,7 +188,8 @@ export interface UpsertTrack {
   ctime: number;
 }
 
-/** Atomically store scanned metadata, including a completed parse with no known year.
+/**
+ * Store scanned tags and mark completed metadata reads in one transaction.
  * @param tracks - Scanner or tag-editor results.
  */
 export const upsertTracks = (tracks: UpsertTrack[]): void => {
@@ -193,9 +197,11 @@ export const upsertTracks = (tracks: UpsertTrack[]): void => {
   const d = getDb();
   const stmt = d.prepare(`
     INSERT OR REPLACE INTO tracks
-      (id, path, cue_path, cue_audio_path, cue_start_ms, cue_end_ms, title, track, year, year_scanned, disc, disc_title, disc_scanned, artists, album, genres, duration, cover, codec, dolby_atmos, sample_rate, bit_rate, channels, bits_per_sample, file_size, file_mtime, file_ctime, scanned_at)
+      (id, path, cue_path, cue_audio_path, cue_start_ms, cue_end_ms, title, track, year, year_scanned,
+       disc, disc_title, disc_scanned, explicit, artists, album, genres, duration, cover, codec,
+       dolby_atmos, sample_rate, bit_rate, channels, bits_per_sample, file_size, file_mtime, file_ctime, scanned_at)
     VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const now = Date.now();
   const tx = d.transaction(() => {
@@ -212,6 +218,7 @@ export const upsertTracks = (tracks: UpsertTrack[]): void => {
         t.year ?? null,
         t.disc ?? null,
         t.discTitle ?? null,
+        Number(t.explicit),
         JSON.stringify(t.artists),
         t.album ? JSON.stringify(t.album) : null,
         JSON.stringify(t.genres ?? []),
@@ -523,13 +530,16 @@ export const getTracksByIds = (ids: string[]): Track[] => {
   return rows.map(rowToTrack);
 };
 
-/** Return only pending CUE rows so unchanged sheets are backfilled once, too. */
+/**
+ * Find unchanged CUE sheets that still need metadata from their audio files.
+ * @returns Virtual track paths awaiting a metadata refresh.
+ */
 export const getPendingMetadataPaths = (): Set<string> =>
   new Set(
     (
       getDb()
         .prepare(
-          "SELECT path FROM tracks WHERE cue_path IS NOT NULL AND (year_scanned = 0 OR disc_scanned = 0)",
+          "SELECT path FROM tracks WHERE cue_path IS NOT NULL AND (year_scanned = 0 OR disc_scanned = 0 OR explicit IS NULL)",
         )
         .all() as { path: string }[]
     ).map((row) => row.path),

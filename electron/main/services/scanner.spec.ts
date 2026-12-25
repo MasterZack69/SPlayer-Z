@@ -88,14 +88,26 @@ describe("scanner change reporting", () => {
           title: "Song",
           artist: "Artist",
           album: "Album",
+          explicit: true,
           duration: 120,
+          codec: "flac",
+          sampleRate: 44100,
+          bitRate: 900000,
+          channels: 2,
+          bitsPerSample: 16,
+          fileSize: 13500000,
+          mtime: 100,
+          ctime: 100,
         },
-      ] as unknown as JsScanEvent["tracks"],
+      ],
     });
     mocks.scanCallback!({ eventType: "done", total: 2, scanned: 2, cueFiles: [] });
     await flushPromises();
 
     expect(mocks.upsertTracks).toHaveBeenCalledOnce();
+    expect(mocks.upsertTracks).toHaveBeenCalledWith([
+      expect.objectContaining({ path: "/music/song.flac", explicit: true }),
+    ]);
     expect(mocks.broadcast).toHaveBeenLastCalledWith("library:scanProgress", {
       phase: "done",
       total: 2,

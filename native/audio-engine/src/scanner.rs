@@ -36,6 +36,7 @@ pub struct FileRecord {
 /// 扫描到的曲目信息
 pub struct ScannedTrack {
     pub year: Option<u32>,
+    pub explicit: bool,
     pub path: String,
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -149,6 +150,7 @@ pub(crate) fn probe_fast(path: &str, cover_cache_dir: Option<&str>) -> Option<Sc
 
     Some(ScannedTrack {
         year: tags.year,
+        explicit: tags.explicit,
         path: path.to_string(),
         title: tags.title,
         artist: tags.artist,

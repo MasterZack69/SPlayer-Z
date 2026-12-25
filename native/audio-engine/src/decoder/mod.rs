@@ -119,6 +119,7 @@ fn run_decode_safely(shared: &Shared, decode: impl FnOnce()) {
 /// @param source - Local audio path or HTTP(S) streaming URL.
 /// @param cover_cache_dir - Optional destination for the cover thumbnail.
 /// @param cancel_handle - Handle used to cancel network reads.
+/// @returns An opened decoder with metadata ready for the player.
 pub fn prepare_decode(
     source: &str,
     cover_cache_dir: Option<&str>,
@@ -144,6 +145,7 @@ pub fn prepare_decode(
 
     let metadata = AudioMetadata {
         title: tags.title,
+        explicit: tags.explicit,
         artist: tags.artist,
         album: tags.album,
         genre: tags.genre,

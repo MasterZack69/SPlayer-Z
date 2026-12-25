@@ -20,6 +20,7 @@ pub use lyrics::{extract_embedded_lyric, find_all_external_lyrics, ExternalLyric
 #[derive(Clone, Default)]
 pub struct AudioMetadata {
     pub title: Option<String>,
+    pub explicit: bool,
     pub artist: Option<String>,
     pub album: Option<String>,
     /// 注释/副标题
@@ -60,6 +61,7 @@ pub struct StreamInfo {
 /// 容器级别的 tag 信息
 pub struct Tags {
     pub year: Option<u32>,
+    pub explicit: bool,
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
@@ -83,7 +85,26 @@ pub fn extract_stream_info(info: &SourceAudioInfo) -> StreamInfo {
 }
 
 /// Extract common tags and calendar years from FFmpeg-normalized container metadata.
+/// @param dict - Combined container and audio stream metadata.
+/// @returns Tags shared by library indexing and playback.
 pub fn extract_tags(dict: &HashMap<String, String>) -> Tags {
+    let explicit = dict.iter().any(|(key, value)| {
+        let value = value.trim();
+        match tag_fields::normalize_tag_key(key).as_str() {
+            "itunesadvisory" | "txxxitunesadvisory" | "comappleitunesitunesadvisory" | "rtng" => {
+                matches!(value, "1" | "4")
+            }
+            // FFmpeg exposes the Apple rtng atom as rating. Other formats use it for stars.
+            "rating" => matches!(value, "1" | "4") && dict.contains_key("major_brand"),
+            "contentrating" | "txxxcontentrating" => value.eq_ignore_ascii_case("explicit"),
+            "explicit" => {
+                value == "1"
+                    || value.eq_ignore_ascii_case("yes")
+                    || value.eq_ignore_ascii_case("true")
+            }
+            _ => false,
+        }
+    });
     let title = dict_get(dict, "title").map(ToString::to_string);
     let artist = dict_get(dict, "artist")
         .or_else(|| dict_get(dict, "album_artist"))
@@ -123,6 +144,7 @@ pub fn extract_tags(dict: &HashMap<String, String>) -> Tags {
     .find_map(|key| dict_get(dict, key).and_then(parse_year));
     Tags {
         year,
+        explicit,
         title,
         artist,
         album,

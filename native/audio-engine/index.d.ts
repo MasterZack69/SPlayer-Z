@@ -271,6 +271,7 @@ export interface JsMusicMetadata {
   /** 复用了预载 PCM 时的起点（秒），普通加载为空 */
   preparedPosition?: number
   title?: string
+  explicit: boolean
   artist?: string
   album?: string
   /** 流派原始标签文本（可能包含多个流派，由 JS 侧解析拆分） */
@@ -363,6 +364,7 @@ export interface JsScanEvent {
 export interface JsScannedTrack {
   /** Calendar year interpreted from the file date/year tags. */
   year?: number
+  explicit: boolean
   path: string
   title?: string
   artist?: string

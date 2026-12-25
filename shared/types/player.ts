@@ -170,6 +170,8 @@ export interface TrackDetail {
 
 /** 播放器加载后从音频流提取出的可覆盖元数据 */
 export interface MediaInfo {
+  /** Explicit content advisory read from the audio file. */
+  explicit?: boolean;
   /** 标题 */
   title?: string;
   /** 歌手 */

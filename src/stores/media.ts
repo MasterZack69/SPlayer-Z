@@ -88,13 +88,7 @@ export const useMediaStore = defineStore("media", () => {
   };
 
   /**
-   * Merges metadata decoded by audio-engine into the current track.
-   *
-   * Identity fields (id/source/serverId/originalId/platform/path) are preserved, missing
-   * display fields fall back to the decoded values (duration), and quality prefers the
-   * engine's decoded value, keeping the list estimate only when decoding reports none. For
-   * streaming sources the server-provided
-   * cover/title/artist/album are authoritative and are never overwritten by the engine.
+   * Merge decoded tags and quality while preserving track identity and server advisories.
    * @param info - Decoded media info from the engine
    * @param newDetail - Refreshed track detail, if any
    */
@@ -108,6 +102,7 @@ export const useMediaStore = defineStore("media", () => {
     const hasExplicitArtists = track.value.artists && track.value.artists.length > 0;
     track.value = {
       ...track.value,
+      explicit: isStreaming ? track.value.explicit : (info.explicit ?? track.value.explicit),
       title: hasExplicitTitle ? track.value.title : info.title || track.value.title,
       artists: hasExplicitArtists
         ? track.value.artists

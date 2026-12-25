@@ -47,6 +47,7 @@ export const scannedToUpsert = (track: JsScannedTrack): UpsertTrack => {
     disc: track.disc,
     discTitle: track.discTitle,
     year: track.year,
+    explicit: track.explicit,
     artists: parseArtists(track.artist ?? "", store.get("library.artistSeparators")),
     album: parseAlbum(track.album ?? ""),
     genres: parseGenres(track.genre),
@@ -65,7 +66,7 @@ export const scannedToUpsert = (track: JsScannedTrack): UpsertTrack => {
 };
 
 /**
- * Refresh CUE virtual tracks, including pending year and disc metadata backfills.
+ * Refresh CUE virtual tracks when the sheet or its audio metadata changes.
  * @param cueFiles - Discovered sheet paths.
  * @param dirs - Configured library directories.
  * @param unavailableDirs - Offline directories whose records must be preserved.
@@ -116,6 +117,7 @@ const syncCueTracks = async (
             (track.disc !== audio.disc ||
               track.discTitle !== audio.discTitle ||
               track.year !== audio.year ||
+              track.explicit !== audio.explicit ||
               track.quality?.codec !== audio.quality?.codec ||
               track.quality?.dolbyAtmos !== audio.quality?.dolbyAtmos)
           );
@@ -147,6 +149,7 @@ const syncCueTracks = async (
           album: cueTrack.album,
           genres: cueTrack.genres,
           year: audio.year,
+          explicit: audio.explicit ?? false,
           disc: audio.disc,
           discTitle: audio.discTitle,
           duration: cueTrack.duration,

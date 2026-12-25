@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 
 /** 当前 schema 版本 */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 type TableInfoRow = { name: string };
 
@@ -90,6 +90,12 @@ export const migrate = (d: Database.Database): void => {
     // NULL distinguishes existing files from a completed scan of an ordinary Dolby mix.
     d.exec("ALTER TABLE tracks ADD COLUMN dolby_atmos INTEGER");
     v = 9;
+  }
+
+  if (v < 10) {
+    // NULL schedules a one-time tag read for files indexed before advisory support.
+    d.exec("ALTER TABLE tracks ADD COLUMN explicit INTEGER");
+    v = 10;
   }
 
   // 版本无关部分

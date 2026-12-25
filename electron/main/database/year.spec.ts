@@ -38,11 +38,17 @@ const adapter = () =>
         ? state.db!.exec(`PRAGMA ${sql}`)
         : Object.values(state.db!.prepare(`PRAGMA ${sql}`).get()!)[0],
   }) as unknown as Database.Database;
-/** Build a scanner record with deterministic file identity. */
+/**
+ * Build a scanner record with deterministic file identity.
+ * @param id - Track identifier and file stem.
+ * @param year - Optional year read from tags.
+ * @returns A completed scan without an explicit advisory.
+ */
 const track = (id: string, year?: number): UpsertTrack => ({
   id,
   path: `/${id}.flac`,
   title: id,
+  explicit: false,
   artists: [],
   album: { name: "Mixed" },
   duration: 1000,
@@ -87,6 +93,31 @@ describe("one-time year backfill", () => {
     expect(getAlbumList()[0].years).toEqual([1999, 2024]);
     state.db!.exec("UPDATE tracks SET year_scanned = 0 WHERE id = 'cue'");
     expect([...getPendingMetadataPaths()]).toEqual(["/cue.flac"]);
+  });
+});
+
+describe("local explicit advisories", () => {
+  it("reads old files once, persists advisories and clears them when tags change", () => {
+    migrate(adapter());
+    const original = track("old");
+    const cue = { ...track("cue"), cuePath: "/album.cue", cueAudioPath: original.path };
+    upsertTracks([original, cue]);
+    state.db!.exec("UPDATE tracks SET explicit = NULL");
+    expect(getFileRecords()).toEqual([
+      { path: original.path, mtime: 100, size: 10, forceScan: true },
+    ]);
+    expect([...getPendingMetadataPaths()]).toEqual([cue.path]);
+    upsertTracks([
+      { ...original, explicit: true },
+      { ...cue, explicit: true },
+    ]);
+    migrate(adapter());
+    expect(getAllTracks().map((item) => item.explicit)).toEqual([true, true]);
+    expect(getFileRecords()[0].forceScan).toBe(false);
+    expect([...getPendingMetadataPaths()]).toEqual([]);
+    upsertTracks([original, cue]);
+    expect(getAllTracks().map((item) => item.explicit)).toEqual([false, false]);
+    expect(getFileRecords()[0].forceScan).toBe(false);
   });
 });
 

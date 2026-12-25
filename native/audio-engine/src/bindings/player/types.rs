@@ -15,6 +15,7 @@ pub struct JsMusicMetadata {
     /// 复用了预载 PCM 时的起点（秒），普通加载为空
     pub prepared_position: Option<f64>,
     pub title: Option<String>,
+    pub explicit: bool,
     pub artist: Option<String>,
     pub album: Option<String>,
     /// 流派原始标签文本（可能包含多个流派，由 JS 侧解析拆分）

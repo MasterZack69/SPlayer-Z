@@ -12,6 +12,16 @@ Song-list pages use the shared `SongList` component rather than maintaining inde
 
 The top search field filters the current page. Songs does not have a second, competing search field. Search on Home is global instead; see [Search](search.md).
 
+## Explicit content
+
+Song lists and the player show an **E** badge when a local file carries an explicit advisory.
+The scanner reads `ITUNESADVISORY` and Apple’s `rtng` values `1` and `4`, ID3
+`TXXX:ContentRating` set to `Explicit`, and `EXPLICIT` set to `1`, `yes`, or `true`.
+FFmpeg reports the M4A `rtng` field as `rating`. CUE tracks inherit the advisory from their
+audio file. The next startup scan checks previously indexed files once.
+
+**Other → Miscellaneous → Hide Explicit Tag** hides the badge without affecting playback.
+
 ## Generic Music genre
 
 **Other → Miscellaneous → Ignore “Music” Genre** is enabled by default. It hides the exact

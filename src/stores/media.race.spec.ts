@@ -59,7 +59,7 @@ describe("lyric transform cancellation", () => {
   );
 });
 
-describe("decoded quality from the audio engine", () => {
+describe("decoded metadata from the audio engine", () => {
   beforeEach(() => {
     mock.convert.mockResolvedValue([]);
     settings.lyric.cjkTransform = "none";
@@ -115,5 +115,17 @@ describe("decoded quality from the audio engine", () => {
     media.setTrack(localTrack());
     media.enrichTrack({ duration: 1000 });
     expect(media.track?.quality).toEqual(estimate);
+  });
+
+  it("applies fresh file advisories to local playback and keeps server advisories", () => {
+    const media = useMediaStore();
+    media.setTrack(localTrack());
+    media.enrichTrack({ duration: 1000, explicit: true });
+    expect(media.track?.explicit).toBe(true);
+    media.enrichTrack({ duration: 1000, explicit: false });
+    expect(media.track?.explicit).toBe(false);
+    media.setTrack({ ...localTrack(), source: "streaming", explicit: true });
+    media.enrichTrack({ duration: 1000, explicit: false });
+    expect(media.track?.explicit).toBe(true);
   });
 });
