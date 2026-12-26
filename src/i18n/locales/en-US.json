@@ -1533,7 +1533,7 @@
     "running": "Pause analysis",
     "pausing": "Pausing…",
     "paused": "Resume analysis",
-    "libraryTitle": "Audio Analysis",
+    "libraryTitle": "Analysis",
     "title": "Audio analysis",
     "eyebrow": "Track analysis",
     "description": "Measured levels and frequency content.",
