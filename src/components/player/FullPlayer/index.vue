@@ -251,11 +251,12 @@ const lyricToggleActive = computed(
     !fullscreenLyrics.value,
 );
 
-/** Run lyric rendering only while its surface is visible. */
+/** Run the playback clock only for visible, synchronized lyrics. */
 const syncLyricActivity = (): void => {
   const visible =
     (fullscreenCover.value || fullscreenLyrics.value || showLyric.value) &&
     hasLyric.value &&
+    !media.untimedLyric &&
     !status.fullQueueOpen;
   if (
     isPlayerExpanded.value &&
@@ -287,6 +288,7 @@ watch(
     fullscreenLyrics,
     showLyric,
     hasLyric,
+    () => media.untimedLyric,
     () => status.fullQueueOpen,
     visibility,
   ],
@@ -523,8 +525,10 @@ const toggleLyric = (): void => {
             >
               <Lyrics
                 v-if="lyricMounted && hasLyric"
+                :key="media.untimedLyric ? displayTrack?.id : undefined"
                 ref="lyricRef"
                 :lyric-lines="media.parsedLyric"
+                :untimed="media.untimedLyric"
                 :lyric-format="media.lyricFormat"
                 :initial-time="initialLyricTimeMs"
                 :playing="isPlaying"
@@ -786,6 +790,22 @@ const toggleLyric = (): void => {
   .am-left {
     transition: none;
   }
+}
+
+.lyric-area :deep(:lang(zh)) {
+  font-family: var(--lyric-font-zh, inherit);
+}
+
+.lyric-area :deep(:lang(ja)) {
+  font-family: var(--lyric-font-ja, inherit);
+}
+
+.lyric-area :deep(:lang(ko)) {
+  font-family: var(--lyric-font-ko, inherit);
+}
+
+.lyric-area :deep(:lang(und-Latn)) {
+  font-family: var(--lyric-font-latin, inherit);
 }
 
 .lyric-area {

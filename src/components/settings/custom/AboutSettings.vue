@@ -1,3 +1,8 @@
+<script lang="ts">
+// Keep only the small avatar across About remounts, including an in-flight request.
+let maintainerAvatar: HTMLImageElement | undefined;
+</script>
+
 <script setup lang="ts">
 import { useCopyText } from "@/composables/useCopyText";
 import { openExternal } from "@/utils/url";
@@ -10,6 +15,28 @@ const versions = window.electron.process.versions;
 const osInfo = window.api.system.osInfo;
 const hasCommit = /^[a-f0-9]{7,40}(-dirty)?$/i.test(COMMIT_HASH);
 const hasDate = Number.isFinite(Date.parse(COMMIT_DATE));
+const avatarHost = useTemplateRef("avatarHost");
+
+onMounted(() => {
+  if (!maintainerAvatar) {
+    const image = new Image();
+    image.alt = "";
+    image.className = "size-full object-cover";
+    image.addEventListener(
+      "error",
+      () => {
+        maintainerAvatar = undefined;
+        image.src = "./images/avatar.jpg";
+      },
+      { once: true },
+    );
+    image.src = "https://github.com/MasterZack69.png?size=128";
+    maintainerAvatar = image;
+  }
+  avatarHost.value?.append(maintainerAvatar);
+});
+
+onBeforeUnmount(() => avatarHost.value?.replaceChildren());
 
 /** Match settings entry animations, without delaying search navigation.
  * @param index - Section order.
@@ -83,11 +110,7 @@ const handleCopyEnvInfo = (): void => {
         class="animate-slide-in-item flex flex-col items-center text-center gap-3 py-6"
         :style="itemStyle(1)"
       >
-        <SImg
-          src="https://github.com/MasterZack69.png?size=128"
-          fallback="./images/avatar.jpg"
-          class="size-16 rounded-full"
-        />
+        <div ref="avatarHost" class="size-16 overflow-hidden rounded-full bg-surface" />
         <a
           href="https://github.com/MasterZack69"
           target="_blank"

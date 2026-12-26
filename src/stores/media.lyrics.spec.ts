@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick, reactive } from "vue";
 import type { AudioQuality, Track, TrackDetail } from "@shared/types/player";
+import { useProgressLyric } from "@/composables/useProgressLyric";
 import { useMediaStore } from "./media";
 
 const settings = reactive({
   locale: "en-US",
+  player: { snapToLyric: true, showProgressLyric: true },
   lyric: {
     detectBackgroundLyrics: true,
     cjkTransform: "none",
@@ -64,7 +66,7 @@ const load = (channels?: number, decodedChannels?: number) => {
   return media;
 };
 
-describe("TTML playback timing integration", () => {
+describe("Playback lyric timing", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     settings.lyric.cjkTransform = "none";
@@ -73,6 +75,45 @@ describe("TTML playback timing integration", () => {
       configurable: true,
       value: { nowPlaying: { update: vi.fn() } },
     });
+  });
+
+  it.each(["", "[00:00.000]"])("keeps all untimed lines in order with prefix %j", (prefix) => {
+    const media = useMediaStore();
+    const progress = useProgressLyric();
+    settings.lyric.autoGenerateWordByWord = true;
+    const text = Array.from({ length: 40 }, (_, index) => "Line " + index);
+    media.setLyric(
+      { source: "embedded", format: "lrc" },
+      { content: text.map((line) => prefix + line).join("\r\n") },
+    );
+    expect(media.untimedLyric).toBe(true);
+    expect(media.parsedLyric.map((line) => line.words[0].word)).toEqual(text);
+    media.updateLyricIndex(4500);
+    expect(media.lyricIndex).toBe(-1);
+    expect(progress.snapToNearestLyric(4500)).toBe(4500);
+    expect(progress.formatTooltip(4500)).not.toContain("Line");
+
+    media.setLyric(
+      { source: "embedded", format: "lrc" },
+      { content: "[00:00.000]First\n[00:04.000]Second" },
+    );
+    expect(media.untimedLyric).toBe(false);
+    media.updateLyricIndex(4500);
+    expect(media.lyricIndex).toBe(1);
+    expect(progress.snapToNearestLyric(4500)).toBe(4000);
+    expect(progress.formatTooltip(4500)).toContain("Second");
+  });
+
+  it("keeps untimed TTML independent of an audio offset and estimated timing", () => {
+    const media = useMediaStore();
+    settings.lyric.autoGenerateWordByWord = true;
+    media.setLyric(source, {
+      content: content.replace(/<p .*?<\/p>/, "<p>First</p><p>Second</p>"),
+    });
+    expect(media.untimedLyric).toBe(true);
+    expect(media.parsedLyric).toHaveLength(2);
+    media.resetLyricState();
+    expect(media.untimedLyric).toBe(false);
   });
 
   it.each([

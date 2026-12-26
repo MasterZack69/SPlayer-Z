@@ -8,7 +8,7 @@ import {
   findLyricIndex,
   normalizeLyricLines,
 } from "lyric-kit";
-import { parsePlaybackLyric } from "@/utils/lyric/parse";
+import { isUntimedLyric, parsePlaybackLyric } from "@/utils/lyric/parse";
 import { applyLyricExclude } from "@/utils/lyric/lyricStripper";
 import { estimateLyricTiming } from "@/utils/lyric/estimatedTiming";
 import { applyLyricCjkTransform } from "@/utils/lyric/cjkTransform";
@@ -42,6 +42,7 @@ export const useMediaStore = defineStore("media", () => {
 
   /** 当前歌词解析结果 */
   const parsedLyric = shallowRef<LyricLine[]>([]);
+  const untimedLyric = computed(() => isUntimedLyric(parsedLyric.value));
 
   /** 当前歌词文件制作者列表 */
   const lyricAuthors = ref<string[]>([]);
@@ -160,7 +161,7 @@ export const useMediaStore = defineStore("media", () => {
   );
 
   /**
-   * Parse and atomically replace the current playback lyrics.
+   * Replace the current lyrics, estimating words only for synchronized sources.
    * @param source - Lyric origin and format.
    * @param input - Original lyrics and optional auxiliary tracks; null clears lyrics.
    */
@@ -181,7 +182,7 @@ export const useMediaStore = defineStore("media", () => {
         });
         nextLines = applyLyricExclude(result.lines, track.value);
         normalizeLyricLines(nextLines);
-        if (settings.lyric.autoGenerateWordByWord) {
+        if (settings.lyric.autoGenerateWordByWord && !isUntimedLyric(nextLines)) {
           nextLines = estimateLyricTiming(nextLines, source.format, track.value?.duration);
         }
         applyLyricLanguages(nextLines);
@@ -217,11 +218,12 @@ export const useMediaStore = defineStore("media", () => {
   };
 
   /**
-   * 根据播放时间更新歌词行索引
-   * @param time - 播放时间
+   * Update the active line only when lyrics have playback cues.
+   * @param time - Playback position in milliseconds.
    */
   const updateLyricIndex = (time: number): void => {
-    lyricIndex.value = findLyricIndex(parsedLyric.value, time, lyricIndex.value);
+    if (!untimedLyric.value)
+      lyricIndex.value = findLyricIndex(parsedLyric.value, time, lyricIndex.value);
   };
 
   /** Clear the current track, lyrics and credit metadata. */
@@ -248,6 +250,7 @@ export const useMediaStore = defineStore("media", () => {
     lyricContent,
     lyricFormat,
     parsedLyric,
+    untimedLyric,
     lyricAuthors,
     lyricSongwriters,
     lyricLoading,

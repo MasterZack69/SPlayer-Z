@@ -1,5 +1,5 @@
-import { detectFormat, parseLyric, type ParseOptions } from "lyric-kit";
-import type { LyricFormat, LyricInput, LyricSpan } from "@shared/types/lyrics";
+import { detectFormat, normalizeKangxi, parseLyric, type ParseOptions } from "lyric-kit";
+import type { LyricFormat, LyricInput, LyricLine, LyricSpan } from "@shared/types/lyrics";
 
 interface PlaybackLyricOptions extends ParseOptions {
   /** Source audio channel count, not the output device's speaker count. */
@@ -7,6 +7,20 @@ interface PlaybackLyricOptions extends ParseOptions {
 }
 
 const timestamp = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+
+/**
+ * Identify text without a playback timeline, keeping empty and loading states separate.
+ * @param lines - Current lyric lines.
+ * @returns Whether the user controls scrolling for the entire document.
+ */
+export const isUntimedLyric = (lines: LyricLine[]): boolean =>
+  lines.length > 0 &&
+  lines.every(
+    (line) =>
+      line.startTime === 0 &&
+      line.endTime === 0 &&
+      line.words.every((word) => word.startTime === 0 && word.endTime === 0),
+  );
 
 /**
  * Recover missing line breaks only when bracket cues describe whole phrases.
@@ -56,7 +70,7 @@ export const normalizeInlineLrc = (text: string): string =>
     .join("\n");
 
 /**
- * Parse playback lyrics, including compact LRC and Apple TTML audio offsets.
+ * Read untimed text or parse synchronized lyrics with the source audio offset.
  * @param input - Original lyrics and optional translation/romanization tracks.
  * @param format - Main lyric format.
  * @param options - Parser preferences and the source audio channel count.
@@ -77,6 +91,26 @@ export const parsePlaybackLyric = (
     text && (trackFormat ?? detectFormat(text)) === "lrc" ? normalizeInlineLrc(text) : text;
   const { audioChannels, ...parserOptions } = options;
   const mainFormat = options.format ?? format;
+  if (mainFormat === "lrc") {
+    // Some tags prefix every plain line with zero. Only genuine cues imply a timeline.
+    const text = input.content.replace(/^[ \t]*\[0+:00(?:[.:]0+)?\]/gm, "");
+    if (!/[[<]\d+:\d+/.test(text)) {
+      const lines = (options.cleanKangxi ? normalizeKangxi(text) : text)
+        .split(/\r\n?|\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !/^\[(?:ar|al|ti|au|by|offset|length|re|ve):.*\]$/i.test(line))
+        .map((word) => ({
+          words: [{ word, startTime: 0, endTime: 0 }],
+          startTime: 0,
+          endTime: 0,
+          translatedLyric: "",
+          romanLyric: "",
+          isBG: false,
+          isDuet: false,
+        }));
+      return { lines, metadata: {} };
+    }
+  }
   let ttmlOffsetMs: number | undefined;
   if (mainFormat === "ttml") {
     const parser =
@@ -131,7 +165,7 @@ export const parsePlaybackLyric = (
     },
     parserOptions,
   );
-  if (ttmlOffsetMs != null) {
+  if (ttmlOffsetMs != null && !isUntimedLyric(result.lines)) {
     const offset = ttmlOffsetMs;
     if (options.extractMetadata) result.metadata.offset = offset;
     /**

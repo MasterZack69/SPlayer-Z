@@ -5,6 +5,7 @@ import { nextTick, ref, reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStatusStore } from "@/stores/status";
 import { useMediaStore } from "@/stores/media";
+import { isUntimedLyric, parsePlaybackLyric } from "@/utils/lyric/parse";
 import FullPlayer from "./index.vue";
 import Lyrics from "../Lyrics/index.vue";
 
@@ -35,10 +36,11 @@ vi.mock("@/stores/media", async () => {
     useMediaStore: defineStore("media", {
       state: () => ({
         track: { id: "song-1", cover: "thumb.jpg" },
-        parsedLyric: [{}],
+        parsedLyric: parsePlaybackLyric({ content: "[00:01]Timed" }, "lrc").lines,
         lyricLoading: false,
         lyricFormat: "lrc",
       }),
+      getters: { untimedLyric: (state) => isUntimedLyric(state.parsedLyric) },
     }),
   };
 });
@@ -72,7 +74,7 @@ vi.mock("@/composables/useWindowControls", () => ({
 vi.mock("../Lyrics/index.vue", () => ({
   default: {
     name: "Lyrics",
-    props: ["lyricFormat"],
+    props: ["lyricFormat", "untimed"],
     emits: ["ready", "seek"],
     template: "<div />",
     methods: { setCurrentTime: vi.fn(), resume: vi.fn(), freeze: vi.fn() },
@@ -172,6 +174,27 @@ afterEach(() => {
 });
 
 describe("Now Playing initialization", () => {
+  it("stops playback ticks for untimed lyrics and resumes them on a timed track", async () => {
+    const { status, media } = mountPlayer();
+    const timed = media.parsedLyric;
+    const plain = parsePlaybackLyric({ content: "First\nSecond" }, "lrc").lines;
+    media.parsedLyric = plain;
+    status.isPlayerExpanded = true;
+    await vi.advanceTimersByTimeAsync(100);
+    const lyrics = wrapper.getComponent(Lyrics);
+    expect(lyrics.props("untimed")).toBe(true);
+    lyrics.vm.$emit("ready");
+    await nextTick();
+    expect(playbackMocks.start).not.toHaveBeenCalled();
+    media.parsedLyric = timed;
+    await nextTick();
+    expect(playbackMocks.start).toHaveBeenCalled();
+    playbackMocks.stop.mockClear();
+    media.parsedLyric = plain;
+    await nextTick();
+    expect(playbackMocks.stop).toHaveBeenCalled();
+  });
+
   it("freezes lyrics for the queue and hidden window, including fullscreen cover", async () => {
     const { status } = mountPlayer();
     status.isPlayerExpanded = true;

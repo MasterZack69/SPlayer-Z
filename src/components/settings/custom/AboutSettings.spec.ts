@@ -31,7 +31,7 @@ describe("About settings", () => {
       system: { osInfo: { type: "Linux", arch: "x64", release: "test" }, openLogsDir: vi.fn() },
     } as never;
     const component = (await import("./AboutSettings.vue")).default;
-    const view = mount(component, {
+    const options = {
       global: {
         plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": english } })],
         stubs: {
@@ -39,12 +39,12 @@ describe("About settings", () => {
           STag: wrapper,
           SButton: wrapper,
           SLogo: true,
-          SImg: true,
           IconLucideCopy: true,
           IconLucideArrowUpRight: true,
         },
       },
-    });
+    };
+    const view = mount(component, options);
     expect(view.text()).toContain("SPlayer-Z");
     expect(view.text()).toContain(`V${__APP_VERSION__}`);
     expect(view.text()).toContain("MasterZack69");
@@ -56,6 +56,18 @@ describe("About settings", () => {
       /Check for Updates|Update Channel|Community|Invalid Date|unknown/,
     );
     expect(view.findAll('a[href*="/commit/"]')).toHaveLength(0);
+    const avatar = view.get("img").element;
+    expect(avatar.src).toContain("MasterZack69.png");
     view.unmount();
+    expect(avatar.parentElement).toBeNull();
+
+    const reopened = mount(component, options);
+    expect(reopened.get("img").element).toBe(avatar);
+    await reopened.get("img").trigger("error");
+    expect(avatar.src).toContain("/images/avatar.jpg");
+    reopened.unmount();
+    const retry = mount(component, options);
+    expect(retry.get("img").element.src).toContain("MasterZack69.png");
+    retry.unmount();
   });
 });

@@ -4,6 +4,8 @@
 
 Now Playing uses **AMLL** for lyric playback. There is no second engine or engine switcher. Line-synchronized lyrics and supported word-timed formats use the same rendering path.
 
+When lyrics have no timing, Now Playing opens at the first line. Scroll at your own pace. Playback, pausing, and seeking leave your reading position alone. This also applies when every line has a zero timestamp.
+
 Lyrics come from local sidecar files, the optional local lyric library, embedded audio metadata, or the configured media server. The client does not search public music platforms or an online TTML database for a match. A media server can supply its own lyrics; that is distinct from public lyric lookup.
 
 ## Player bar and estimated timing

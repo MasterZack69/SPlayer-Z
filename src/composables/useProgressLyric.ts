@@ -4,22 +4,21 @@ import { findLyricIndex } from "lyric-kit";
 import { formatTime } from "@/utils/time";
 
 /**
- * 进度条歌词相关功能
- * - 悬浮提示显示歌词
- * - 进度调节吸附歌词
+ * Provide lyric previews and snap targets for synchronized tracks.
+ * @returns Progress tooltip and seek helpers.
  */
 export const useProgressLyric = () => {
   const settingsStore = useSettingsStore();
   const mediaStore = useMediaStore();
 
   /**
-   * 获取指定时间对应的歌词文本
-   * @param time - 播放时间（毫秒）
-   * @returns 歌词文本，无匹配返回 null
+   * Find a synchronized lyric preview.
+   * @param time - Playback position in milliseconds.
+   * @returns The preview text or null when there is no matching cue.
    */
   const getLyricAtTime = (time: number): string | null => {
     const lyrics = mediaStore.parsedLyric;
-    if (!lyrics.length) return null;
+    if (!lyrics.length || mediaStore.untimedLyric) return null;
 
     const index = findLyricIndex(lyrics, time);
     if (index === -1) return null;
@@ -46,15 +45,15 @@ export const useProgressLyric = () => {
   };
 
   /**
-   * 吸附到最近的歌词行
-   * @param time - 目标时间（毫秒）
-   * @returns 吸附后的时间，无吸附返回原值
+   * Snap a seek to a nearby lyric cue when available.
+   * @param time - Requested position in milliseconds.
+   * @returns The cue time or the original position.
    */
   const snapToNearestLyric = (time: number): number => {
     if (!settingsStore.player.snapToLyric) return time;
 
     const lyrics = mediaStore.parsedLyric;
-    if (!lyrics.length) return time;
+    if (!lyrics.length || mediaStore.untimedLyric) return time;
 
     const currentIdx = findLyricIndex(lyrics, time);
 
