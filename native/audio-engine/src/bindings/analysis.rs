@@ -5,6 +5,19 @@ use crate::analysis::{analyze, cancel, AnalysisRequest};
 use crate::bindings::IntoNapiResult;
 
 #[napi(object)]
+pub struct JsChannelLevel {
+    pub peak_db: f64,
+    pub rms_db: f64,
+}
+
+#[napi(object)]
+pub struct JsAnalysisTimeline {
+    pub loudness: Vec<f64>,
+    pub peak_db: Vec<f64>,
+    pub clips: Vec<u32>,
+}
+
+#[napi(object)]
 pub struct JsAudioAnalysis {
     pub sample_rate: u32,
     pub channels: u32,
@@ -16,6 +29,16 @@ pub struct JsAudioAnalysis {
     pub rms_db: f64,
     pub crest_db: f64,
     pub clipped_samples: f64,
+    pub lufs: Option<f64>,
+    pub true_peak_dbtp: f64,
+    pub dr_tt: Option<f64>,
+    pub effective_bit_depth: Option<u32>,
+    pub bit_depth_basis: String,
+    pub channel_stats: Vec<JsChannelLevel>,
+    pub dc_offsets: Vec<f64>,
+    pub correlation: Option<f64>,
+    pub balance_db: Option<f64>,
+    pub timeline: Option<JsAnalysisTimeline>,
     pub upper_band_hz: Option<f64>,
     pub verdict: String,
     pub checksum_verified: Option<bool>,
@@ -56,6 +79,27 @@ pub async fn analyze_audio(
         rms_db: result.rms_db,
         crest_db: result.crest_db,
         clipped_samples: result.clipped_samples,
+        lufs: result.lufs,
+        true_peak_dbtp: result.true_peak_dbtp,
+        dr_tt: result.dr_tt,
+        effective_bit_depth: result.effective_bit_depth,
+        bit_depth_basis: result.bit_depth_basis,
+        channel_stats: result
+            .channel_stats
+            .into_iter()
+            .map(|channel| JsChannelLevel {
+                peak_db: channel.peak_db,
+                rms_db: channel.rms_db,
+            })
+            .collect(),
+        dc_offsets: result.dc_offsets,
+        correlation: result.correlation,
+        balance_db: result.balance_db,
+        timeline: result.timeline.map(|timeline| JsAnalysisTimeline {
+            loudness: timeline.loudness,
+            peak_db: timeline.peak_db,
+            clips: timeline.clips,
+        }),
         upper_band_hz: result.upper_band_hz,
         verdict: result.verdict,
         checksum_verified: result.checksum_verified,

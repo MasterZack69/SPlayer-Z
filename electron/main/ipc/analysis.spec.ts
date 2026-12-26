@@ -45,6 +45,13 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
+const baseMetrics = {
+  truePeakDbtp: -0.5,
+  bitDepthBasis: "allBits",
+  channelStats: [{ peakDb: -1, rmsDb: -12 }],
+  dcOffsets: [0],
+};
+
 it("shares one native measurement between bulk processing and concurrent or subsequent detail views", async () => {
   const handlers = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   const path = join(directory, "song.flac");
@@ -53,6 +60,7 @@ it("shares one native measurement between bulk processing and concurrent or subs
   mocks.measure.mockResolvedValue({
     codec: "flac",
     verdict: "genuine",
+    ...baseMetrics,
     spectrogram: new Uint8Array([12, 34]),
   });
   const [verdict, detail] = await Promise.all([
@@ -81,7 +89,12 @@ it.each(["analysis:restore", "analysis:verdict", "analysis:analyze"])(
       .update("analysis-v1:")
       .update(analysisKey(track, oldVersion))
       .digest("base64url");
-    const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([12, 34]) };
+    const report = {
+      codec: "flac",
+      verdict: "genuine",
+      ...baseMetrics,
+      spectrogram: new Uint8Array([12, 34]),
+    };
     mkdirSync(join(directory, "analysis"));
     writeFileSync(join(directory, "analysis", oldKey + ".bin"), serialize(report));
     db.prepare("INSERT INTO tracks (id, path, codec) VALUES (?, ?, 'flac')").run(track.id, path);
@@ -148,7 +161,12 @@ it.each(["eac3", "truehd"])(
     const current = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
     const restore = current.get("analysis:restore");
     expect(await restore(null, ["dolby", "other"])).toEqual([[analysisKey(other), "genuine"]]);
-    const report = { codec, verdict: "dolbyAtmos", spectrogram: new Uint8Array([2]) };
+    const report = {
+      codec,
+      verdict: "dolbyAtmos",
+      ...baseMetrics,
+      spectrogram: new Uint8Array([2]),
+    };
     mocks.measure.mockResolvedValueOnce(report);
     expect(await current.get("analysis:verdict")(null, dolby)).toBe("dolbyAtmos");
     expect(await current.get("analysis:analyze")(null, dolby)).toEqual(report);
@@ -172,7 +190,12 @@ it("restores verified CUE results after restart and rejects changed or missing a
   db.prepare(
     "INSERT INTO tracks (id, path, cue_audio_path, cue_start_ms, cue_end_ms) VALUES (?, ?, ?, ?, ?)",
   ).run(track.id, track.path!, path, track.cueStartMs!, track.cueEndMs!);
-  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([1, 2]) };
+  const report = {
+    codec: "flac",
+    verdict: "genuine",
+    ...baseMetrics,
+    spectrogram: new Uint8Array([1, 2]),
+  };
   mocks.measure.mockResolvedValue(report);
   const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   expect(await first.get("analysis:verdict")(null, track)).toBe("genuine");
@@ -209,7 +232,12 @@ it("keeps local verdicts when the report cache is cleared and regenerates detail
     10,
     5,
   );
-  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([5]) };
+  const report = {
+    codec: "flac",
+    verdict: "genuine",
+    ...baseMetrics,
+    spectrogram: new Uint8Array([5]),
+  };
   mocks.measure.mockResolvedValue(report);
   const initial = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   await initial.get("analysis:analyze")(null, track);
@@ -285,7 +313,12 @@ it("keeps all indexed reports across restarts when the library exceeds 256 track
     insert.run(id, "album.cue#" + id, path, start, start + 1000);
     return { id, source: "local", cueAudioPath: path, cueStartMs: start, cueEndMs: start + 1000 };
   });
-  const report = { codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([12, 34]) };
+  const report = {
+    codec: "flac",
+    verdict: "genuine",
+    ...baseMetrics,
+    spectrogram: new Uint8Array([12, 34]),
+  };
   mocks.measure.mockResolvedValue(report);
   const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   for (const track of tracks) await first.get("analysis:verdict")(null, track);
@@ -320,6 +353,7 @@ it("bounds reports outside the library while retaining recent details and lightw
   mocks.measure.mockResolvedValue({
     codec: "flac",
     verdict: "genuine",
+    ...baseMetrics,
     spectrogram: new Uint8Array([12]),
   });
   const analyze = handlers.get("analysis:analyze");
@@ -335,4 +369,43 @@ it("bounds reports outside the library while retaining recent details and lightw
   expect(await analyze(null, tracks[1])).toMatchObject({ verdict: "genuine" });
   expect(mocks.measure).toHaveBeenCalledTimes(258);
   expect(readdirSync(join(directory, cache))).toHaveLength(256);
+});
+
+it("keeps saved verdicts while upgrading cached reports that lack level and channel metrics", async () => {
+  const path = join(directory, "legacy.flac");
+  const track = { id: "legacy", source: "local", path } as Track;
+  writeFileSync(path, "audio");
+  const info = statSync(path, { bigint: true });
+  const version = [info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+  const key = createHash("sha256")
+    .update("analysis-v1:")
+    .update(analysisKey(track, version))
+    .digest("base64url");
+  mkdirSync(join(directory, "analysis"));
+  writeFileSync(
+    join(directory, "analysis", key + ".bin"),
+    serialize({ codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([7]) }),
+  );
+  db.prepare("INSERT INTO tracks (id, path, codec) VALUES (?, ?, 'flac')").run(track.id, path);
+  db.prepare(
+    "INSERT INTO analysis_verdicts (track_id, file_key, source_key, verdict) VALUES (?, ?, ?, ?)",
+  ).run(track.id, key, key, "genuine");
+  const handlers = new Map(mocks.handle.mock.calls.map(([name, fn]) => [name, fn]));
+  expect(await handlers.get("analysis:restore")(null, [track.id])).toEqual([
+    [analysisKey(track), "genuine"],
+  ]);
+  expect(await handlers.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(mocks.measure).not.toHaveBeenCalled();
+
+  const upgraded = {
+    codec: "flac",
+    verdict: "genuine",
+    ...baseMetrics,
+    spectrogram: new Uint8Array([9]),
+  };
+  mocks.measure.mockResolvedValueOnce(upgraded);
+  expect(await handlers.get("analysis:analyze")(null, track)).toEqual(upgraded);
+  expect(mocks.measure).toHaveBeenCalledTimes(1);
+  expect(await handlers.get("analysis:analyze")(null, track)).toEqual(upgraded);
+  expect(mocks.measure).toHaveBeenCalledTimes(1);
 });

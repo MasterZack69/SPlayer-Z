@@ -7,6 +7,7 @@ use ffmpeg_audio::{sys, AudioError, HttpCancelHandle, ResampleOptions, SeekMode}
 use parking_lot::Mutex;
 use rustfft::{num_complex::Complex, FftPlanner};
 
+use crate::analysis_levels::{AnalysisTimeline, ChannelLevel, LevelTracker};
 use crate::analysis_verdict::{SpectrumEvidence, UpsampleScan};
 use crate::decoder::reader::open_source_inspecting;
 use crate::decoder::spatial::probe_atmos;
@@ -61,6 +62,16 @@ pub(crate) struct AudioAnalysis {
     pub rms_db: f64,
     pub crest_db: f64,
     pub clipped_samples: f64,
+    pub lufs: Option<f64>,
+    pub true_peak_dbtp: f64,
+    pub dr_tt: Option<f64>,
+    pub effective_bit_depth: Option<u32>,
+    pub bit_depth_basis: String,
+    pub channel_stats: Vec<ChannelLevel>,
+    pub dc_offsets: Vec<f64>,
+    pub correlation: Option<f64>,
+    pub balance_db: Option<f64>,
+    pub timeline: Option<AnalysisTimeline>,
     pub upper_band_hz: Option<f64>,
     pub verdict: String,
     pub checksum_verified: Option<bool>,
@@ -160,10 +171,6 @@ pub(crate) fn analyze(
     let mut band_sum = vec![0.0_f64; BINS];
     let mut evidence = SpectrumEvidence::new(FFT_SIZE / 2);
     let mut band_count = 0_u64;
-    let mut peak = 0.0_f64;
-    let mut squares = 0.0_f64;
-    let mut clipped = 0_u64;
-    let mut sample_count = 0_u64;
     let mut count = 0_u64;
     let mut corrupt_packets = 0_u32;
     let mut window_start = 0_u64;
@@ -172,6 +179,7 @@ pub(crate) fn analyze(
     } else {
         u64::MAX
     };
+    let mut levels = LevelTracker::new(rate, channels, (max_samples != u64::MAX).then_some(max_samples));
     let expected_windows = if max_samples == u64::MAX {
         0
     } else {
@@ -213,10 +221,14 @@ pub(crate) fn analyze(
         if let Some(checksum) = &mut checksum {
             checksum.update(output);
         }
-        for decoded_frame in output.chunks_exact(channels) {
-            if !verify_full_stream && count >= max_samples {
-                break;
-            }
+        let available_frames = output.len() / channels;
+        let usable_frames = if verify_full_stream {
+            available_frames
+        } else {
+            available_frames.min(max_samples.saturating_sub(count) as usize)
+        };
+        levels.process(&output[..usable_frames * channels], usable_frames);
+        for decoded_frame in output[..usable_frames * channels].chunks_exact(channels) {
             if let Some(scan) = &mut upsample {
                 scan.add(decoded_frame[0], count);
             }
@@ -224,19 +236,11 @@ pub(crate) fn analyze(
                 if let Some(scan) = &mut upsample {
                     scan.observe_depth(sample);
                 }
-                let value = f64::from(sample);
-                if value.is_finite() {
-                    let absolute = value.abs();
-                    peak = peak.max(absolute);
-                    squares += value * value;
-                    if absolute >= 0.99996 {
-                        clipped += 1;
-                    }
-                    samples.push(sample);
+                samples.push(if f64::from(sample).is_finite() {
+                    sample
                 } else {
-                    samples.push(0.0);
-                }
-                sample_count += 1;
+                    0.0
+                });
             }
             count += 1;
         }
@@ -297,13 +301,18 @@ pub(crate) fn analyze(
         }
     }
     ensure!(count > 0, "No audio samples were decoded");
-    let rms = (squares / sample_count as f64).sqrt();
+    let level_summary = levels.finish();
+    let effective_depth = upsample.as_ref().and_then(UpsampleScan::effective_depth);
+    let (effective_bit_depth, bit_depth_basis) = match effective_depth {
+        Some((bits, basis)) => (Some(bits), basis),
+        None => (None, "unknown"),
+    };
     let verdict = evidence.assess(
         rate,
         codec,
         dolby_atmos,
         info.bits_per_sample.max(0) as u32,
-        upsample.as_ref().and_then(UpsampleScan::effective_bits),
+        effective_bit_depth,
         upsample.as_ref().and_then(|scan| scan.finding(rate)),
     );
     let checksum_verified = checksum
@@ -336,10 +345,20 @@ pub(crate) fn analyze(
         bit_rate: info.bit_rate,
         codec: info.codec_name.unwrap_or_default(),
         duration_ms: count as f64 * 1000.0 / rate as f64,
-        peak_db: db(peak),
-        rms_db: db(rms),
-        crest_db: if rms > 0.0 { db(peak / rms) } else { 0.0 },
-        clipped_samples: clipped as f64,
+        peak_db: level_summary.peak_db,
+        rms_db: level_summary.rms_db,
+        crest_db: level_summary.crest_db,
+        clipped_samples: level_summary.clipped_samples as f64,
+        lufs: level_summary.lufs,
+        true_peak_dbtp: level_summary.true_peak_dbtp,
+        dr_tt: level_summary.dr_tt,
+        effective_bit_depth,
+        bit_depth_basis: bit_depth_basis.to_string(),
+        channel_stats: level_summary.channel_stats,
+        dc_offsets: level_summary.dc_offsets,
+        correlation: level_summary.correlation,
+        balance_db: level_summary.balance_db,
+        timeline: level_summary.timeline,
         upper_band_hz,
         verdict: if damaged { "damaged" } else { verdict.kind }.to_string(),
         checksum_verified,

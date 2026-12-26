@@ -1,0 +1,143 @@
+import { isLosslessCodec } from "@/utils/quality";
+
+const MINUS = "\u2212";
+const EXTRA_LOSSLESS_CODECS = new Set(["mlp", "shorten", "wmalossless"]);
+const CODEC_DISPLAY_NAMES: Record<string, string> = {
+  alac: "ALAC",
+  ac3: "Dolby Digital",
+  eac3: "Dolby Digital Plus",
+  ac4: "Dolby AC-4",
+  truehd: "Dolby TrueHD",
+  flac: "FLAC",
+  mp3: "MP3",
+  aac: "AAC",
+  opus: "Opus",
+  vorbis: "Vorbis",
+};
+const SPEAKER_CODES: Record<number, string[]> = {
+  2: ["L", "R"],
+  3: ["L", "R", "C"],
+  4: ["FL", "FR", "BL", "BR"],
+  5: ["L", "R", "C", "Ls", "Rs"],
+  6: ["L", "R", "C", "LFE", "Ls", "Rs"],
+  8: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"],
+};
+const SPEAKER_NAME_KEYS: Record<string, string> = {
+  L: "analysis.speakers.left",
+  R: "analysis.speakers.right",
+  FL: "analysis.speakers.frontLeft",
+  FR: "analysis.speakers.frontRight",
+  C: "analysis.speakers.center",
+  LFE: "analysis.speakers.subwoofer",
+  Ls: "analysis.speakers.surroundLeft",
+  Rs: "analysis.speakers.surroundRight",
+  BL: "analysis.speakers.rearLeft",
+  BR: "analysis.speakers.rearRight",
+  Lb: "analysis.speakers.rearLeft",
+  Rb: "analysis.speakers.rearRight",
+};
+
+/**
+ * Format a decibel reading with a typographic minus sign and silence indicator.
+ * @param db - Level in decibels.
+ * @param decimals - Decimal places to display.
+ * @returns Formatted decibel text, or minus infinity below -150 dB.
+ */
+export function formatLevel(db: number, decimals = 1): string {
+  if (db <= -150) return `${MINUS}\u221E`;
+  return db.toFixed(decimals).replace("-", MINUS);
+}
+
+/**
+ * Format a signed number using a typographic minus sign for negative values.
+ * @param value - Value to format.
+ * @param decimals - Decimal places to display.
+ * @returns Signed formatted number.
+ */
+export function formatSigned(value: number, decimals: number): string {
+  const fixed = Math.abs(value).toFixed(decimals);
+  return value < 0 ? `${MINUS}${fixed}` : `+${fixed}`;
+}
+
+/**
+ * Format a frequency for axis ticks, badges, and hover readouts.
+ * @param hz - Frequency in hertz.
+ * @returns Compact frequency string in Hz or kHz.
+ */
+export function formatFrequency(hz: number): string {
+  return hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)} kHz` : `${Math.round(hz)} Hz`;
+}
+
+/**
+ * Format a duration in milliseconds as a clock string.
+ * @param milliseconds - Elapsed or total duration in milliseconds.
+ * @returns Clock label as `m:ss` or `h:mm:ss`.
+ */
+export function formatClock(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/**
+ * Map a raw FFmpeg codec name to a readable display label.
+ * @param codec - Codec name reported by the analyzer.
+ * @returns Human-readable codec label.
+ */
+export function formatCodecName(codec: string): string {
+  const normalized = codec.toLowerCase();
+  if (normalized in CODEC_DISPLAY_NAMES) return CODEC_DISPLAY_NAMES[normalized];
+  if (normalized.startsWith("pcm_")) return "PCM";
+  return codec ? codec.toUpperCase() : "—";
+}
+
+/**
+ * Determine whether an analyzed codec stores lossless PCM samples.
+ * @param codec - Codec name reported by the analyzer.
+ * @returns True for lossless codecs including raw PCM variants.
+ */
+export function isAnalysisLossless(codec: string): boolean {
+  const normalized = codec.toLowerCase();
+  return (
+    isLosslessCodec(normalized) ||
+    normalized.startsWith("pcm_") ||
+    EXTRA_LOSSLESS_CODECS.has(normalized)
+  );
+}
+
+/**
+ * Format an audio bit rate in kb/s or Mbps.
+ * @param bps - Bit rate in bits per second.
+ * @returns Readable bit rate, or an em dash when unavailable.
+ */
+export function formatBitRate(bps: number): string {
+  if (!bps || bps <= 0) return "—";
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(2)} Mbps`;
+  return `${Math.round(bps / 1000)} kb/s`;
+}
+
+/**
+ * Return the short speaker label matching Specty's channel layouts.
+ * @param channels - Total decoded channel count.
+ * @param index - Zero-based channel index.
+ * @returns Speaker abbreviation, or a 1-based channel number for uncommon layouts.
+ */
+export function channelSpeakerCode(channels: number, index: number): string {
+  return SPEAKER_CODES[channels]?.[index] ?? String(index + 1);
+}
+
+/**
+ * Return the localization key describing a channel's speaker position.
+ * @param channels - Total decoded channel count.
+ * @param index - Zero-based channel index.
+ * @returns Translation key when a standard speaker name exists.
+ */
+export function channelSpeakerNameKey(channels: number, index: number): string | undefined {
+  const code = SPEAKER_CODES[channels]?.[index];
+  return code ? SPEAKER_NAME_KEYS[code] : undefined;
+}

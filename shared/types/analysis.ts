@@ -2,6 +2,22 @@ import type { Track } from "./player";
 
 export const ANALYSIS_WORKERS = 3;
 
+/** How the decoder established effective bit depth from floating-point PCM samples. */
+export type BitDepthBasis = "unknown" | "allBits" | "zeroPadded" | "levelGrid";
+
+/** Peak and RMS measurements for one decoded audio channel. */
+export interface ChannelLevel {
+  peakDb: number;
+  rmsDb: number;
+}
+
+/** Coarse equal-slice time series for the loudness-over-time graph. */
+export interface AnalysisTimeline {
+  loudness: number[];
+  peakDb: number[];
+  clips: number[];
+}
+
 /** Bounded, measured audio data returned from the native analyzer. */
 export interface AudioAnalysis {
   sampleRate: number;
@@ -14,6 +30,16 @@ export interface AudioAnalysis {
   rmsDb: number;
   crestDb: number;
   clippedSamples: number;
+  lufs?: number;
+  truePeakDbtp: number;
+  drTt?: number;
+  effectiveBitDepth?: number;
+  bitDepthBasis: BitDepthBasis;
+  channelStats: ChannelLevel[];
+  dcOffsets: number[];
+  correlation?: number;
+  balanceDb?: number;
+  timeline?: AnalysisTimeline;
   upperBandHz?: number;
   verdict: string;
   checksumVerified?: boolean;

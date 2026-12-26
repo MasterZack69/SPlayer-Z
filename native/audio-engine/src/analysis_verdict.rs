@@ -128,10 +128,10 @@ impl UpsampleScan {
         }
     }
 
-    /** Read zero-padded depth from enough nonzero decoded samples.
-     * @returns Effective bits used, if the samples support a reading.
+    /** Read zero-padded depth and its evidence basis from enough nonzero decoded samples.
+     * @returns Effective bits used and basis label, if the samples support a reading.
      */
-    pub(crate) fn effective_bits(&self) -> Option<u32> {
+    pub(crate) fn effective_depth(&self) -> Option<(u32, &'static str)> {
         if self.nonzero < 4096 {
             return None;
         }
@@ -148,14 +148,19 @@ impl UpsampleScan {
             }
         }
         let mut bits = 24 - padded as u32;
+        let mut basis = if padded > 0 { "zeroPadded" } else { "allBits" };
         if padded == 0 && self.grid_samples >= 5 * 65_536 {
             let fill = self.grid_levels as f64 / 65_536.0;
             if fill > 0.0 && fill <= 0.25 {
                 let grid_bits = 24.0 - (1.0 / fill).log2().round();
-                bits = bits.min(grid_bits.max(1.0) as u32);
+                let clamped = grid_bits.max(1.0) as u32;
+                if clamped < bits {
+                    bits = clamped;
+                    basis = "levelGrid";
+                }
             }
         }
-        Some(bits)
+        Some((bits, basis))
     }
 
     /** Require the same exact upsampling fingerprint in every audible window.

@@ -7,7 +7,7 @@ import { ANALYSIS_WORKERS, analysisKey, type AnalysisSource } from "@shared/type
 import { basename, dirname, extname, join } from "node:path";
 import { app, ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
-import type { AudioAnalysis } from "@shared/types/analysis";
+import type { AudioAnalysis, BitDepthBasis } from "@shared/types/analysis";
 import { getEngine } from "@main/services/engine";
 import { getDb } from "@main/database";
 import { getAnalysisCacheDir } from "@main/utils/config";
@@ -51,7 +51,12 @@ async function measure(track: Track): Promise<AudioAnalysis> {
     const expected = extensionCodecs.get(extension);
     const wrongExtension =
       expected && expected !== native.codec.toLowerCase() ? extension : undefined;
-    return { ...native, wrongExtension, spectrogram: new Uint8Array(native.spectrogram) };
+    return {
+      ...native,
+      bitDepthBasis: native.bitDepthBasis as BitDepthBasis,
+      wrongExtension,
+      spectrogram: new Uint8Array(native.spectrogram),
+    };
   } catch (error) {
     streamingLog.warn("Audio analysis failed", error instanceof Error ? error.name : "unknown");
     throw new Error("Audio analysis failed");
@@ -106,6 +111,20 @@ const SAVE_VERIFIED_KEYS = `
   FROM json_each(?) AS verified
   WHERE file_key = verified.key AND source_key IS NULL`;
 type LoadedReport = { data: AudioAnalysis; file?: string };
+
+/**
+ * Check whether a cached report includes level and channel metrics required by the current view.
+ * @param report - Deserialized analysis payload from disk.
+ * @returns True when the report contains the extended Specty-derived measurements.
+ */
+function hasDetailedMetrics(report: Partial<AudioAnalysis>): report is AudioAnalysis {
+  return (
+    typeof report.truePeakDbtp === "number" &&
+    typeof report.bitDepthBasis === "string" &&
+    Array.isArray(report.channelStats) &&
+    Array.isArray(report.dcOffsets)
+  );
+}
 
 /**
  * Refresh a cache entry and evict the least recently used value at capacity.
@@ -240,8 +259,8 @@ export const registerAnalysisIpc = (): void => {
       const cached = root ? join(root, key + ".bin") : temporary.get(key);
       if (cached) {
         try {
-          const data = deserialize(await readFile(cached)) as AudioAnalysis;
-          return { data, file: cached };
+          const data = deserialize(await readFile(cached)) as Partial<AudioAnalysis>;
+          if (hasDetailedMetrics(data)) return { data, file: cached };
         } catch (error) {
           temporary.delete(key);
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") {

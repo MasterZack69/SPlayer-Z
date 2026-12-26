@@ -189,6 +189,12 @@ export interface FileRecord {
 /** 初始化原生日志系统。重复调用是无害的（HMR 重载时主进程可能多次注入） */
 export declare function initLogger(logDir: string, isDev: boolean): void
 
+export interface JsAnalysisTimeline {
+  loudness: Array<number>
+  peakDb: Array<number>
+  clips: Array<number>
+}
+
 export interface JsAudioAnalysis {
   sampleRate: number
   channels: number
@@ -200,6 +206,16 @@ export interface JsAudioAnalysis {
   rmsDb: number
   crestDb: number
   clippedSamples: number
+  lufs?: number
+  truePeakDbtp: number
+  drTt?: number
+  effectiveBitDepth?: number
+  bitDepthBasis: string
+  channelStats: Array<JsChannelLevel>
+  dcOffsets: Array<number>
+  correlation?: number
+  balanceDb?: number
+  timeline?: JsAnalysisTimeline
   upperBandHz?: number
   verdict: string
   checksumVerified?: boolean
@@ -250,6 +266,11 @@ export interface JsAudioStreamInfo {
   spatialMode?: string
   /** 输出限幅器是否激活（DSP 介入时为 true，纯直通时为 false） */
   isLimiterActive: boolean
+}
+
+export interface JsChannelLevel {
+  peakDb: number
+  rmsDb: number
 }
 
 /** 一条外部歌词，返回给 JS 侧（仅格式和路径，内容按需加载） */
