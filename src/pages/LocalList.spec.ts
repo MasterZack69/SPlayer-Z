@@ -93,12 +93,17 @@ const setup = async (
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: "/list", name: `${mode}-list`, component: { render: () => null } },
-      { path: "/genres/local/unknown", name: "unknown-genre", component: { render: () => null } },
+      { path: "/list", name: `${mode}-list`, component: LocalList },
+      { path: "/genres/local/unknown", name: "unknown-genre", component: LocalList },
     ],
   });
   await router.push("/list");
-  const wrapper = mount(LocalList, {
+  const host = {
+    template: `<RouterView v-slot="{ Component, route }">
+      <KeepAlive><component :is="Component" :key="route.path" /></KeepAlive>
+    </RouterView>`,
+  };
+  const wrapper = mount(host, {
     global: {
       plugins: [
         pinia,
@@ -206,17 +211,18 @@ describe("canonical genre browsing", () => {
 });
 
 describe("unknown genre", () => {
-  it("keeps missing metadata separate from a real genre named Unknown genre", async () => {
+  it("keeps the cached grid intact and missing metadata separate from a matching genre tag", async () => {
     mocks.libraryTracks = [
       ...tracks,
       { ...tracks[0], id: "blank", genres: ["  "] },
-      { ...tracks[0], id: "named", genres: ["Unknown genre"] },
+      { ...tracks[0], id: "named", genres: [en.genre.unknown] },
       { ...tracks[0], id: "tagged", genres: ["", "Pop"] },
     ];
-    mocks.getGenreList.mockResolvedValue([{ name: "Unknown genre", trackCount: 1 }]);
+    mocks.getGenreList.mockResolvedValue([{ name: en.genre.unknown, trackCount: 1 }]);
     const wrapper = await setup();
+    const grid = wrapper.getComponent(CoverList).element;
     const cards = wrapper.getComponent(CoverList).props("items") as CoverItem[];
-    expect(cards.map((card) => card.title)).toEqual(["Unknown genre", "Unknown genre"]);
+    expect(cards.map((card) => card.title)).toEqual([en.genre.unknown, en.genre.unknown]);
     expect(new Set(cards.map((card) => card.id)).size).toBe(2);
     await wrapper.findAll("[data-play]")[1].trigger("click");
     await flushPromises();
@@ -229,7 +235,8 @@ describe("unknown genre", () => {
     wrapper.getComponent(CoverList).vm.$emit("click", cards[1]);
     await flushPromises();
     expect(wrapper.vm.$router.currentRoute.value.name).toBe("unknown-genre");
-    expect(wrapper.get("h1").text()).toBe("Unknown genre");
+    expect(wrapper.get("h1").text()).toBe(en.genre.unknown);
+    expect(mocks.getGenreList).toHaveBeenCalledTimes(1);
     expect(
       wrapper
         .getComponent({ name: "SongList" })
@@ -239,6 +246,10 @@ describe("unknown genre", () => {
     await wrapper.vm.$router.replace({ name: "unknown-genre", query: { filter: "song" } });
     await flushPromises();
     expect(wrapper.getComponent({ name: "SongList" }).props("searchQuery")).toBe("song");
+    wrapper.vm.$router.back();
+    await flushPromises();
+    expect(wrapper.getComponent(CoverList).element).toBe(grid);
+    expect(mocks.getGenreList).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
 });
@@ -272,8 +283,8 @@ it("refreshes genre cards and Unknown Genre when the Music preference changes", 
   mocks.getGenreList.mockResolvedValue([{ name: "Podcast", trackCount: 1 }]);
   const wrapper = await setup("genre");
   let items = wrapper.getComponent(CoverList).props("items") as CoverItem[];
-  expect(items.map((item) => item.title)).toEqual(["Podcast", "Unknown genre"]);
-  expect(items.find((item) => item.title === "Unknown genre")?.trackCount).toBe(1);
+  expect(items.map((item) => item.title)).toEqual(["Podcast", en.genre.unknown]);
+  expect(items.find((item) => item.title === en.genre.unknown)?.trackCount).toBe(1);
   mocks.getGenreList.mockResolvedValue([
     { name: "Podcast", trackCount: 1 },
     { name: "Music", trackCount: 2 },

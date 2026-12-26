@@ -14,6 +14,8 @@ export interface CoverCardProps {
   fallback?: string;
   /** 封面上的播放按钮是否可点击（未开启时仅作为悬浮装饰） */
   playable?: boolean;
+  /** Load thumbnails as soon as their virtual row enters the render buffer. */
+  virtual?: boolean;
 }
 
 const props = withDefaults(defineProps<CoverCardProps>(), {
@@ -62,6 +64,8 @@ const actualFallback = computed(() => (props.type === "artist" ? artistFallback 
         :src="item.cover"
         :fallback="actualFallback"
         :alt="item.title"
+        :fade="!virtual"
+        :loading="virtual ? 'eager' : 'lazy'"
         class="cover-card-image w-full aspect-square transition-[transform,filter] duration-300 ease-out group-hover:scale-108 group-hover:brightness-80"
       />
       <!-- Playback actions remain separate from card navigation. -->

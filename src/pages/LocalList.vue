@@ -31,15 +31,16 @@ const router = useRouter();
 const libraryStore = useLibraryStore();
 const settings = useSettingsStore();
 
+// MainLayout caches each route separately. Keep the outgoing view intact while it fades out.
+const page = route.name;
+const unknownGenrePage = page === "unknown-genre";
 const mode: BrowseSortKey =
-  route.name === "album-list"
-    ? "album"
-    : ["genre-list", "unknown-genre"].includes(String(route.name))
-      ? "genre"
-      : "artist";
+  page === "album-list" ? "album" : page === "genre-list" || unknownGenrePage ? "genre" : "artist";
 
-const searchQuery = usePageSearch();
-const unknownGenrePage = computed(() => route.name === "unknown-genre");
+const filter = usePageSearch();
+const searchQuery = computed<string>((previous = "") =>
+  route.name === page ? filter.value : previous,
+);
 const unknownGenreTracks = computed(() =>
   libraryStore.tracks.filter(
     (track) => !getVisibleGenres(track.genres, settings.preset.ignoreMusicGenre).length,
@@ -207,6 +208,7 @@ watch(
   async () => {
     const generation = ++loadGeneration;
     if (mode === "genre" && !libraryStore.initialized) await libraryStore.load();
+    if (unknownGenrePage) return;
     const items =
       mode === "artist"
         ? await libraryStore.getArtistList()

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import en from "@/i18n/locales/en-US.json";
 import DolbyBadge from "@/components/ui/DolbyBadge.vue";
+import SImg from "@/components/ui/SImg.vue";
 import { SONG_LIST_COLUMNS, type SongListColumn } from "@/utils/songListColumns";
 import type { Track } from "@shared/types/player";
 
@@ -119,6 +120,7 @@ const mountList = (props: Record<string, unknown> = {}) =>
       config: { warnHandler: () => {} },
       stubs: {
         DolbyBadge,
+        SImg,
         IconSpDolby: { template: "<svg />" },
         STag: { template: "<span><slot /></span>" },
         SPopover: { template: '<div><slot name="trigger" /><slot /></div>' },
@@ -133,6 +135,14 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
+  it("shows recycled song thumbnails without waiting for an entrance fade", () => {
+    const wrapper = mountList({ items: [{ ...track, cover: "cache://covers/song.jpg" }] });
+    const cover = wrapper.get("[data-song-item] img[data-cover-image]");
+    expect(cover.attributes("loading")).toBe("eager");
+    expect(cover.classes()).not.toContain("opacity-0");
+    wrapper.unmount();
+  });
+
   it("replaces bitrate grades with Dolby and restores them when the track changes", async () => {
     const quality = {
       codec: "eac3",

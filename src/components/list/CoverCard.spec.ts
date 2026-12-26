@@ -28,6 +28,14 @@ const mountCard = () =>
   });
 
 describe("shared cover card actions", () => {
+  it("loads virtual card thumbnails without replaying the entrance fade", async () => {
+    const wrapper = mountCard();
+    expect(wrapper.getComponent(SImg).props()).toMatchObject({ loading: "lazy", fade: true });
+    await wrapper.setProps({ virtual: true });
+    expect(wrapper.getComponent(SImg).props()).toMatchObject({ loading: "eager", fade: false });
+    wrapper.unmount();
+  });
+
   it("plays the card without navigating or capturing a transition", async () => {
     const wrapper = mountCard();
     await wrapper.get('[role="button"]').trigger("click");

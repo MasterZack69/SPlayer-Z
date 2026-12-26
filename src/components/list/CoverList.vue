@@ -155,6 +155,7 @@ const getRowKey = (row: Row): string => row.id;
         <CoverCard
           v-for="item in row.items"
           :key="item.id"
+          virtual
           :item="item"
           :type="type"
           :rounded="rounded"

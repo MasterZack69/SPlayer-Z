@@ -1013,6 +1013,8 @@ defineExpose({
                   >
                     <SImg
                       :src="item.cover"
+                      :fade="false"
+                      loading="eager"
                       :class="[
                         'shrink-0',
                         isCompactList ? 'size-9 rounded-md' : 'size-12 rounded-lg',
