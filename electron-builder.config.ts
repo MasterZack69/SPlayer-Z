@@ -43,6 +43,8 @@ const config: Configuration = {
   fileAssociations,
   afterPack: "./scripts/after-pack.ts",
   compression: "maximum",
+  // With the legacy AppImage toolset, electron-builder falls back to XZ at maximum compression.
+  toolsets: { appimage: "1.0.3" },
   files: [
     "public/**",
     "out/main/**",
@@ -102,6 +104,7 @@ const config: Configuration = {
     desktop: { entry: { MimeType: "x-scheme-handler/orpheus;" } },
   },
   appImage: {
+    compression: "zstd",
     artifactName: "${name}-${version}-${arch}.${ext}",
   },
   deb: {
