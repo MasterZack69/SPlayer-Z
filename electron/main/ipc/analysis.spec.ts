@@ -46,10 +46,23 @@ afterEach(() => {
 });
 
 const baseMetrics = {
+  framesPerChannel: 48_000,
   truePeakDbtp: -0.5,
   bitDepthBasis: "allBits",
-  channelStats: [{ peakDb: -1, rmsDb: -12 }],
+  channelStats: [
+    {
+      peakDb: -1,
+      rmsDb: -12,
+      peakAtSec: 0.5,
+      truePeakDbtp: -0.5,
+      truePeakAtSec: 0.5,
+      overs: 0,
+      clippedRuns: 0,
+      dr: 11,
+    },
+  ],
   dcOffsets: [0],
+  silence: { leadingSec: 0, trailingSec: 0, gaps: 0, gapsSec: 0 },
 };
 
 it("shares one native measurement between bulk processing and concurrent or subsequent detail views", async () => {
@@ -384,7 +397,15 @@ it("keeps saved verdicts while upgrading cached reports that lack level and chan
   mkdirSync(join(directory, "analysis"));
   writeFileSync(
     join(directory, "analysis", key + ".bin"),
-    serialize({ codec: "flac", verdict: "genuine", spectrogram: new Uint8Array([7]) }),
+    serialize({
+      codec: "flac",
+      verdict: "genuine",
+      truePeakDbtp: -0.5,
+      bitDepthBasis: "allBits",
+      channelStats: [{ peakDb: -1, rmsDb: -12 }],
+      dcOffsets: [0],
+      spectrogram: new Uint8Array([7]),
+    }),
   );
   db.prepare("INSERT INTO tracks (id, path, codec) VALUES (?, ?, 'flac')").run(track.id, path);
   db.prepare(

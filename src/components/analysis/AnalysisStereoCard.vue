@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AudioAnalysis } from "@shared/types/analysis";
-import { formatSigned } from "@/utils/analysis";
+import { formatLevel, formatSigned } from "@/utils/analysis";
 
 const props = defineProps<{
   /** Completed track analysis payload. */
@@ -31,10 +31,30 @@ const widthTag = computed(() => {
 const correlationNote = computed(() => {
   const corr = props.analysis.correlation;
   if (corr === undefined) return "";
+  if ((props.analysis.stereo?.sideToMidDb ?? 0) < -60) return t("analysis.stereo.noteFake");
   if (corr < -0.3) return t("analysis.stereo.notePhase");
   if (corr < 0.2) return t("analysis.stereo.noteWide");
   if (corr >= 0.9) return t("analysis.stereo.noteMono");
   return "";
+});
+
+const stereoReadings = computed(() => {
+  const stereo = props.analysis.stereo;
+  if (!stereo) return [];
+  const items = [
+    { label: t("analysis.stereo.sideToMid"), value: `${formatLevel(stereo.sideToMidDb)} dB` },
+  ];
+  if (stereo.highSideToMidDb !== undefined) {
+    items.push({
+      label: t("analysis.stereo.sideToMidHighs"),
+      value: `${formatLevel(stereo.highSideToMidDb)} dB`,
+    });
+  }
+  items.push({
+    label: t("analysis.stereo.outOfPhaseSeconds"),
+    value: `${stereo.outOfPhaseSeconds} s`,
+  });
+  return items;
 });
 
 const correlationPercent = computed(() => {
@@ -147,6 +167,18 @@ const dcEntries = computed(() =>
         <div class="flex justify-between text-xs text-on-surface-variant/70">
           <span>L</span>
           <span>R</span>
+        </div>
+      </div>
+
+      <div
+        v-if="stereoReadings.length"
+        class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-on-surface/8 pt-3.5"
+      >
+        <div v-for="item in stereoReadings" :key="item.label" class="min-w-0">
+          <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
+          <div class="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
+            {{ item.value }}
+          </div>
         </div>
       </div>
 

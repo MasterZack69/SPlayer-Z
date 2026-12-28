@@ -1,6 +1,9 @@
+import type { AudioAnalysis } from "@shared/types/analysis";
 import { isLosslessCodec } from "@/utils/quality";
 
 const MINUS = "\u2212";
+const SPECTROGRAM_FLOOR_DB = -110;
+const SPECTROGRAM_SCALE = -SPECTROGRAM_FLOOR_DB / 255;
 const EXTRA_LOSSLESS_CODECS = new Set(["mlp", "shorten", "wmalossless"]);
 const CODEC_DISPLAY_NAMES: Record<string, string> = {
   alac: "ALAC",
@@ -37,6 +40,29 @@ const SPEAKER_NAME_KEYS: Record<string, string> = {
   Rb: "analysis.speakers.rearRight",
 };
 
+/** Computed mastering score breakdown out of 100. */
+export interface MasteringScore {
+  score: number;
+  dynamics: number;
+  headroom: number;
+  clipping: number;
+}
+
+/** Average and peak spectra derived from the quantized mix spectrogram. */
+export interface DerivedSpectrum {
+  average: Float32Array;
+  peak: Float32Array;
+}
+
+/** Energy share of each tonal band relative to total audible power, in dB. */
+export interface TonalBalance {
+  subDb: number;
+  bassDb: number;
+  midDb: number;
+  trebleDb: number;
+  airDb: number;
+}
+
 /**
  * Format a decibel reading with a typographic minus sign and silence indicator.
  * @param db - Level in decibels.
@@ -57,6 +83,15 @@ export function formatLevel(db: number, decimals = 1): string {
 export function formatSigned(value: number, decimals: number): string {
   const fixed = Math.abs(value).toFixed(decimals);
   return value < 0 ? `${MINUS}${fixed}` : `+${fixed}`;
+}
+
+/**
+ * Format a decibel offset with a leading plus only above 0.05 dB, matching Specty.
+ * @param value - Value in decibels.
+ * @returns Formatted signed decibel text.
+ */
+export function formatGainDb(value: number): string {
+  return `${value > 0.05 ? "+" : ""}${formatLevel(value, 1)}`;
 }
 
 /**
@@ -82,6 +117,17 @@ export function formatClock(milliseconds: number): string {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/**
+ * Format a large sample count compactly matching Specty's File card.
+ * @param count - Sample count per channel.
+ * @returns Compact count such as `5.9M`, `42.3K`, or exact integer below 1,000.
+ */
+export function formatSampleCount(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+  return Math.round(count).toString();
 }
 
 /**
@@ -140,4 +186,94 @@ export function channelSpeakerCode(channels: number, index: number): string {
 export function channelSpeakerNameKey(channels: number, index: number): string | undefined {
   const code = SPEAKER_CODES[channels]?.[index];
   return code ? SPEAKER_NAME_KEYS[code] : undefined;
+}
+
+/**
+ * Score mastering quality out of 100 from DR, true peak headroom, and clipping stretches.
+ * @param analysis - Completed track analysis payload.
+ * @returns Score breakdown, or null when DR is unavailable (for example, silence).
+ */
+export function computeMasteringScore(analysis: AudioAnalysis): MasteringScore | null {
+  if (analysis.drTt === undefined) return null;
+  const dynamics = Math.round(Math.max(0, Math.min(1, (Math.round(analysis.drTt) - 4) / 10)) * 50);
+  const headroom = Math.round(Math.max(0, Math.min(1, (1.5 - analysis.truePeakDbtp) / 2.5)) * 25);
+  const runs = analysis.channelStats.reduce((sum, channel) => sum + channel.clippedRuns, 0);
+  const minutes = Math.max(analysis.durationMs / 60_000, 0.5);
+  const clipping = Math.round(Math.max(0, Math.min(25, 25 - (runs / minutes) * 5)));
+  return {
+    score: dynamics + headroom + clipping,
+    dynamics,
+    headroom,
+    clipping,
+  };
+}
+
+/**
+ * Derive average (audible columns only) and peak per-bin spectra from the quantized spectrogram.
+ * @param analysis - Analysis payload holding the column-major spectrogram bytes.
+ * @returns Average and peak curves in dB from -110 to 0.
+ */
+export function deriveSpectra(analysis: AudioAnalysis): DerivedSpectrum {
+  const { columns, bins, spectrogram } = analysis;
+  const average = new Float32Array(bins);
+  const peak = new Float32Array(bins);
+  if (columns <= 0 || bins <= 0 || spectrogram.length < columns * bins) {
+    average.fill(SPECTROGRAM_FLOOR_DB);
+    peak.fill(SPECTROGRAM_FLOOR_DB);
+    return { average, peak };
+  }
+  const sum = new Float64Array(bins);
+  let audibleColumns = 0;
+  for (let col = 0; col < columns; col++) {
+    const base = col * bins;
+    let loud = false;
+    for (let bin = 0; bin < bins; bin++) {
+      const byte = spectrogram[base + bin];
+      const db = SPECTROGRAM_FLOOR_DB + byte * SPECTROGRAM_SCALE;
+      if (col === 0 || db > peak[bin]) peak[bin] = db;
+      if (db > -60) loud = true;
+    }
+    if (!loud) continue;
+    audibleColumns++;
+    for (let bin = 0; bin < bins; bin++) {
+      sum[bin] += SPECTROGRAM_FLOOR_DB + spectrogram[base + bin] * SPECTROGRAM_SCALE;
+    }
+  }
+  if (audibleColumns === 0) {
+    average.fill(SPECTROGRAM_FLOOR_DB);
+  } else {
+    for (let bin = 0; bin < bins; bin++) {
+      average[bin] = sum[bin] / audibleColumns;
+    }
+  }
+  return { average, peak };
+}
+
+/**
+ * Sum per-bin spectral power into five tonal balance bands relative to total energy.
+ * @param spectrumDb - Per-bin average spectrum in dB.
+ * @param sampleRate - Audio sample rate in hertz.
+ * @returns Band shares in dB below total power.
+ */
+export function computeTonalBalance(spectrumDb: Float32Array, sampleRate: number): TonalBalance {
+  const binHz = sampleRate / 2 / Math.max(1, spectrumDb.length - 1);
+  const bands = [0, 0, 0, 0, 0];
+  // Bin 0 is DC offset rather than audible energy.
+  for (let bin = 1; bin < spectrumDb.length; bin++) {
+    const hz = bin * binHz;
+    const index = hz < 20 ? 0 : hz < 250 ? 1 : hz < 4_000 ? 2 : hz < 12_000 ? 3 : 4;
+    bands[index] += 10 ** (spectrumDb[bin] / 10);
+  }
+  const total = bands.reduce((acc, value) => acc + value, 0);
+  const share = (index: number): number =>
+    bands[index] <= 0 || total <= 0
+      ? SPECTROGRAM_FLOOR_DB
+      : Math.max(SPECTROGRAM_FLOOR_DB, 10 * Math.log10(bands[index] / total));
+  return {
+    subDb: share(0),
+    bassDb: share(1),
+    midDb: share(2),
+    trebleDb: share(3),
+    airDb: share(4),
+  };
 }

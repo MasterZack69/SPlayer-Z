@@ -9,11 +9,13 @@ import { useMediaStore } from "@/stores/media";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
 import {
+  computeMasteringScore,
   formatBitRate,
   formatClock,
   formatCodecName,
   formatFrequency,
   formatLevel,
+  formatSampleCount,
   isAnalysisLossless,
 } from "@/utils/analysis";
 import { getDolbyFormatKey } from "@/utils/quality";
@@ -167,10 +169,52 @@ const summaryCards = computed(() => {
   ];
 });
 
+const PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const masteringScore = computed(() => (result.value ? computeMasteringScore(result.value) : null));
+const masteringRows = computed(() => {
+  const mastering = masteringScore.value;
+  if (!mastering) return [];
+  return [
+    {
+      label: t("analysis.mastering.dynamics"),
+      value: `${mastering.dynamics}/50`,
+      percent: (mastering.dynamics / 50) * 100,
+    },
+    {
+      label: t("analysis.mastering.headroom"),
+      value: `${mastering.headroom}/25`,
+      percent: (mastering.headroom / 25) * 100,
+    },
+    {
+      label: t("analysis.mastering.clipping"),
+      value: `${mastering.clipping}/25`,
+      percent: (mastering.clipping / 25) * 100,
+    },
+  ];
+});
+
+const musicReadings = computed(() => {
+  const music = result.value?.music;
+  if (!music) return [];
+  const items: Array<{ label: string; value: string }> = [];
+  if (music.bpm !== undefined) {
+    items.push({ label: t("analysis.music.bpm"), value: String(Math.round(music.bpm)) });
+  }
+  if (music.pitchClass !== undefined && PITCH_NAMES[music.pitchClass]) {
+    const mode = t(music.minor ? "analysis.music.minor" : "analysis.music.major");
+    items.push({
+      label: t("analysis.music.key"),
+      value: `${PITCH_NAMES[music.pitchClass]} ${mode}`,
+    });
+  }
+  return items;
+});
+
 const formatRows = computed(() => {
   const data = result.value;
   if (!data) return [];
-  return [
+  const rows = [
     { label: t("analysis.codec"), value: formatCodecName(data.codec) },
     { label: t("analysis.sampleRate"), value: formatFrequency(data.sampleRate) },
     { label: t("analysis.channels"), value: channelLayout.value },
@@ -182,11 +226,16 @@ const formatRows = computed(() => {
     { label: t("analysis.duration"), value: formatClock(data.durationMs) },
     { label: t("analysis.nyquist"), value: formatFrequency(data.sampleRate / 2) },
     { label: t("analysis.decodedPcm"), value: decodedSummary.value },
-    {
-      label: t("analysis.upperBand"),
-      value: data.upperBandHz ? formatFrequency(data.upperBandHz) : "—",
-    },
   ];
+  if (data.encoder) rows.push({ label: t("analysis.encoder"), value: data.encoder });
+  if (data.framesPerChannel > 0) {
+    rows.push({ label: t("analysis.samples"), value: formatSampleCount(data.framesPerChannel) });
+  }
+  rows.push({
+    label: t("analysis.upperBand"),
+    value: data.upperBandHz ? formatFrequency(data.upperBandHz) : "—",
+  });
+  return rows;
 });
 
 const sectionTabs = computed<TabItem[]>(() => {
@@ -476,6 +525,72 @@ onBeforeUnmount(() => {
                 <p class="text-xs leading-relaxed text-on-surface-variant/80">
                   {{ t("analysis.evidenceCaption") }}
                 </p>
+              </div>
+            </SCard>
+
+            <SCard v-if="masteringScore" radius="xl" size="large" data-mastering-card>
+              <template #header>
+                <div class="flex items-center gap-2.5">
+                  <span
+                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                    aria-hidden="true"
+                  >
+                    <IconLucideStar class="size-4" />
+                  </span>
+                  <h3 class="text-base font-semibold text-on-surface">
+                    {{ t("analysis.mastering.title") }}
+                  </h3>
+                </div>
+              </template>
+              <template #header-extra>
+                <STag type="default" variant="soft" size="small" round class="tabular-nums">
+                  {{ masteringScore.score }}/100
+                </STag>
+              </template>
+              <div class="flex flex-col gap-3 pt-1">
+                <div
+                  v-for="row in masteringRows"
+                  :key="row.label"
+                  class="flex items-center gap-3 text-sm"
+                >
+                  <span class="w-24 shrink-0 text-on-surface-variant">{{ row.label }}</span>
+                  <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-on-surface/10">
+                    <div
+                      class="h-full rounded-full bg-primary transition-[width] duration-300"
+                      :style="{ width: `${row.percent}%` }"
+                    />
+                  </div>
+                  <span class="w-14 shrink-0 text-right font-semibold text-on-surface tabular-nums">
+                    {{ row.value }}
+                  </span>
+                </div>
+                <p class="pt-0.5 text-xs leading-relaxed text-on-surface-variant/80">
+                  {{ t("analysis.mastering.note") }}
+                </p>
+              </div>
+            </SCard>
+
+            <SCard v-if="musicReadings.length" radius="xl" size="large" data-music-card>
+              <template #header>
+                <div class="flex items-center gap-2.5">
+                  <span
+                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                    aria-hidden="true"
+                  >
+                    <IconLucideMusic2 class="size-4" />
+                  </span>
+                  <h3 class="text-base font-semibold text-on-surface">
+                    {{ t("analysis.music.title") }}
+                  </h3>
+                </div>
+              </template>
+              <div class="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
+                <div v-for="item in musicReadings" :key="item.label" class="min-w-0">
+                  <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
+                  <div class="mt-0.5 text-lg font-semibold text-on-surface tabular-nums">
+                    {{ item.value }}
+                  </div>
+                </div>
               </div>
             </SCard>
 

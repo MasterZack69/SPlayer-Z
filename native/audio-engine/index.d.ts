@@ -202,11 +202,14 @@ export interface JsAudioAnalysis {
   bitRate: number
   codec: string
   durationMs: number
+  framesPerChannel: number
+  encoder?: string
   peakDb: number
   rmsDb: number
   crestDb: number
   clippedSamples: number
   lufs?: number
+  loudnessDetails?: JsLoudnessDetails
   truePeakDbtp: number
   drTt?: number
   effectiveBitDepth?: number
@@ -215,6 +218,9 @@ export interface JsAudioAnalysis {
   dcOffsets: Array<number>
   correlation?: number
   balanceDb?: number
+  stereo?: JsStereoDetail
+  silence: JsSilenceDetail
+  music?: JsMusicStats
   timeline?: JsAnalysisTimeline
   upperBandHz?: number
   verdict: string
@@ -271,6 +277,12 @@ export interface JsAudioStreamInfo {
 export interface JsChannelLevel {
   peakDb: number
   rmsDb: number
+  peakAtSec: number
+  truePeakDbtp: number
+  truePeakAtSec: number
+  overs: number
+  clippedRuns: number
+  dr?: number
 }
 
 /** 一条外部歌词，返回给 JS 侧（仅格式和路径，内容按需加载） */
@@ -285,6 +297,14 @@ export interface JsExternalLyric {
 export interface JsFftData {
   ldata: Array<number>
   rdata: Array<number>
+}
+
+export interface JsLoudnessDetails {
+  range?: number
+  maxMomentary: number
+  maxMomentaryAtSec: number
+  maxShortTerm?: number
+  maxShortTermAtSec: number
 }
 
 /** 歌曲完整元信息，返回给 JS 侧（load 时一次性返回） */
@@ -319,6 +339,12 @@ export interface JsMusicMetadata {
   externalLyrics: Array<JsExternalLyric>
   /** 封面缩略图路径（300x300，用于前端日常显示） */
   cover?: string
+}
+
+export interface JsMusicStats {
+  bpm?: number
+  pitchClass?: number
+  minor: boolean
 }
 
 /** 播放器事件，推送给 JS 侧 */
@@ -414,6 +440,19 @@ export interface JsScannedTrack {
   mtime: number
   /** 创建时间（Unix ms） */
   ctime: number
+}
+
+export interface JsSilenceDetail {
+  leadingSec: number
+  trailingSec: number
+  gaps: number
+  gapsSec: number
+}
+
+export interface JsStereoDetail {
+  sideToMidDb: number
+  outOfPhaseSeconds: number
+  highSideToMidDb?: number
 }
 
 /**

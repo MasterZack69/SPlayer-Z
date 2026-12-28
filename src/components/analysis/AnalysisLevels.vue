@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AudioAnalysis } from "@shared/types/analysis";
-import { formatClock, formatLevel, isAnalysisLossless } from "@/utils/analysis";
+import { formatClock, formatGainDb, formatLevel, isAnalysisLossless } from "@/utils/analysis";
 import AnalysisStereoCard from "./AnalysisStereoCard.vue";
 
 const props = defineProps<{
@@ -92,6 +92,54 @@ const selectedReadout = computed(() => {
 const truePeakOver = computed(() => props.analysis.truePeakDbtp > 0);
 const isClipped = computed(() => props.analysis.clippedSamples > 0);
 const dynamicRangeDb = computed(() => Math.abs(props.analysis.peakDb - props.analysis.rmsDb));
+
+const REFERENCE_LUFS = -18;
+
+const loudnessReadings = computed(() => {
+  const details = props.analysis.loudnessDetails;
+  if (!details) return [];
+  const items: Array<{ label: string; value: string; note?: string }> = [];
+  if (details.range !== undefined) {
+    items.push({
+      label: t("analysis.levels.loudnessRange"),
+      value: `${formatLevel(details.range)} LU`,
+    });
+  }
+  items.push({
+    label: t("analysis.levels.maxMomentary"),
+    value: `${formatLevel(details.maxMomentary)} LUFS`,
+    note: t("analysis.atTime", { time: formatClock(details.maxMomentaryAtSec * 1000) }),
+  });
+  if (details.maxShortTerm !== undefined) {
+    items.push({
+      label: t("analysis.levels.maxShortTerm"),
+      value: `${formatLevel(details.maxShortTerm)} LUFS`,
+      note: t("analysis.atTime", { time: formatClock(details.maxShortTermAtSec * 1000) }),
+    });
+  }
+  if (props.analysis.lufs !== undefined) {
+    items.push({
+      label: t("analysis.levels.peakToLoudness"),
+      value: `${formatLevel(props.analysis.truePeakDbtp - props.analysis.lufs)} dB`,
+    });
+    items.push({
+      label: t("analysis.levels.suggestedGain"),
+      value: `${formatGainDb(REFERENCE_LUFS - props.analysis.lufs)} dB`,
+      note: t("analysis.levels.replayGainNote"),
+    });
+  }
+  return items;
+});
+
+const silenceReadings = computed(() => {
+  const { silence } = props.analysis;
+  return [
+    { label: t("analysis.levels.silenceStart"), value: `${formatLevel(silence.leadingSec)} s` },
+    { label: t("analysis.levels.silenceEnd"), value: `${formatLevel(silence.trailingSec)} s` },
+    { label: t("analysis.levels.silenceGaps"), value: silence.gaps.toLocaleString() },
+    { label: t("analysis.levels.silenceGapTime"), value: `${formatLevel(silence.gapsSec)} s` },
+  ];
+});
 
 const effectiveDepthText = computed(() => {
   const { codec, bitDepth, effectiveBitDepth, bitDepthBasis } = props.analysis;
@@ -282,6 +330,57 @@ watch(
         </div>
       </SCard>
     </div>
+
+    <SCard v-if="loudnessReadings.length" radius="xl" size="large" data-loudness-detail>
+      <template #header>
+        <div class="flex items-center gap-2.5">
+          <span
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+            aria-hidden="true"
+          >
+            <IconLucideGauge class="size-4" />
+          </span>
+          <h3 class="text-base font-semibold text-on-surface">
+            {{ t("analysis.levels.detailTitle") }}
+          </h3>
+        </div>
+      </template>
+      <div class="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
+        <div v-for="item in loudnessReadings" :key="item.label" class="min-w-0">
+          <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
+          <div class="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
+            {{ item.value }}
+          </div>
+          <div v-if="item.note" class="text-[11px] text-on-surface-variant/65 tabular-nums">
+            {{ item.note }}
+          </div>
+        </div>
+      </div>
+    </SCard>
+
+    <SCard radius="xl" size="large" data-silence-card>
+      <template #header>
+        <div class="flex items-center gap-2.5">
+          <span
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+            aria-hidden="true"
+          >
+            <IconLucideHourglass class="size-4" />
+          </span>
+          <h3 class="text-base font-semibold text-on-surface">
+            {{ t("analysis.levels.silenceTitle") }}
+          </h3>
+        </div>
+      </template>
+      <div class="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
+        <div v-for="item in silenceReadings" :key="item.label" class="min-w-0">
+          <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
+          <div class="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
+            {{ item.value }}
+          </div>
+        </div>
+      </div>
+    </SCard>
 
     <SCard v-if="chartGeometry && timeline" radius="xl" size="large" data-loudness-timeline>
       <template #header>

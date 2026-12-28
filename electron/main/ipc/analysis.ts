@@ -113,15 +113,19 @@ const SAVE_VERIFIED_KEYS = `
 type LoadedReport = { data: AudioAnalysis; file?: string };
 
 /**
- * Check whether a cached report includes level and channel metrics required by the current view.
+ * Check whether a cached report includes all level, channel, stereo, and silence metrics.
  * @param report - Deserialized analysis payload from disk.
- * @returns True when the report contains the extended Specty-derived measurements.
+ * @returns True when the report matches the current Specty-derived schema.
  */
 function hasDetailedMetrics(report: Partial<AudioAnalysis>): report is AudioAnalysis {
   return (
     typeof report.truePeakDbtp === "number" &&
+    typeof report.framesPerChannel === "number" &&
     typeof report.bitDepthBasis === "string" &&
+    typeof report.silence === "object" &&
+    report.silence !== null &&
     Array.isArray(report.channelStats) &&
+    report.channelStats.every((channel) => typeof channel?.peakAtSec === "number") &&
     Array.isArray(report.dcOffsets)
   );
 }

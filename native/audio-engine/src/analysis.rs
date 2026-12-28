@@ -7,7 +7,10 @@ use ffmpeg_audio::{sys, AudioError, HttpCancelHandle, ResampleOptions, SeekMode}
 use parking_lot::Mutex;
 use rustfft::{num_complex::Complex, FftPlanner};
 
-use crate::analysis_levels::{AnalysisTimeline, ChannelLevel, LevelTracker};
+use crate::analysis_levels::{
+    AnalysisTimeline, ChannelLevel, LevelTracker, LoudnessDetails, SilenceDetail, StereoDetail,
+};
+use crate::analysis_music::MusicStats;
 use crate::analysis_verdict::{SpectrumEvidence, UpsampleScan};
 use crate::decoder::reader::open_source_inspecting;
 use crate::decoder::spatial::probe_atmos;
@@ -58,11 +61,14 @@ pub(crate) struct AudioAnalysis {
     pub bit_rate: i64,
     pub codec: String,
     pub duration_ms: f64,
+    pub frames_per_channel: f64,
+    pub encoder: Option<String>,
     pub peak_db: f64,
     pub rms_db: f64,
     pub crest_db: f64,
     pub clipped_samples: f64,
     pub lufs: Option<f64>,
+    pub loudness_details: Option<LoudnessDetails>,
     pub true_peak_dbtp: f64,
     pub dr_tt: Option<f64>,
     pub effective_bit_depth: Option<u32>,
@@ -71,6 +77,9 @@ pub(crate) struct AudioAnalysis {
     pub dc_offsets: Vec<f64>,
     pub correlation: Option<f64>,
     pub balance_db: Option<f64>,
+    pub stereo: Option<StereoDetail>,
+    pub silence: SilenceDetail,
+    pub music: Option<MusicStats>,
     pub timeline: Option<AnalysisTimeline>,
     pub upper_band_hz: Option<f64>,
     pub verdict: String,
@@ -119,12 +128,15 @@ pub(crate) fn analyze(
         bail!("Analysis cancelled");
     }
     let mut checksum = None;
+    let mut encoder = None;
     let (mut reader, remote, input_failure) =
         open_source_inspecting(source, request.http.clone(), |input| {
+            let header = FlacChecksum::read(input);
+            encoder = header.encoder;
             if start_ms == 0.0 && end_ms == 0.0 {
-                checksum = FlacChecksum::read(input);
-                input.rewind()?;
+                checksum = header.checksum;
             }
+            input.rewind()?;
             Ok(())
         })?;
     let info = reader.source_info().clone();
@@ -338,18 +350,23 @@ pub(crate) fn analyze(
             ((level + 110.0) * 255.0 / 110.0).round() as u8
         })
         .collect();
+    let codec_name = info.codec_name.unwrap_or_default();
+    let flac_encoder = encoder.filter(|_| codec_name == "flac");
     Ok(AudioAnalysis {
         sample_rate: rate,
         channels: info.channels as u32,
         bit_depth: info.bits_per_sample.max(0) as u32,
         bit_rate: info.bit_rate,
-        codec: info.codec_name.unwrap_or_default(),
+        codec: codec_name,
         duration_ms: count as f64 * 1000.0 / rate as f64,
+        frames_per_channel: level_summary.frames_per_channel,
+        encoder: flac_encoder,
         peak_db: level_summary.peak_db,
         rms_db: level_summary.rms_db,
         crest_db: level_summary.crest_db,
         clipped_samples: level_summary.clipped_samples as f64,
         lufs: level_summary.lufs,
+        loudness_details: level_summary.loudness_details,
         true_peak_dbtp: level_summary.true_peak_dbtp,
         dr_tt: level_summary.dr_tt,
         effective_bit_depth,
@@ -358,6 +375,9 @@ pub(crate) fn analyze(
         dc_offsets: level_summary.dc_offsets,
         correlation: level_summary.correlation,
         balance_db: level_summary.balance_db,
+        stereo: level_summary.stereo,
+        silence: level_summary.silence,
+        music: level_summary.music,
         timeline: level_summary.timeline,
         upper_band_hz,
         verdict: if damaged { "damaged" } else { verdict.kind }.to_string(),

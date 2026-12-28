@@ -8,6 +8,43 @@ use crate::bindings::IntoNapiResult;
 pub struct JsChannelLevel {
     pub peak_db: f64,
     pub rms_db: f64,
+    pub peak_at_sec: f64,
+    pub true_peak_dbtp: f64,
+    pub true_peak_at_sec: f64,
+    pub overs: f64,
+    pub clipped_runs: u32,
+    pub dr: Option<f64>,
+}
+
+#[napi(object)]
+pub struct JsLoudnessDetails {
+    pub range: Option<f64>,
+    pub max_momentary: f64,
+    pub max_momentary_at_sec: f64,
+    pub max_short_term: Option<f64>,
+    pub max_short_term_at_sec: f64,
+}
+
+#[napi(object)]
+pub struct JsStereoDetail {
+    pub side_to_mid_db: f64,
+    pub out_of_phase_seconds: u32,
+    pub high_side_to_mid_db: Option<f64>,
+}
+
+#[napi(object)]
+pub struct JsSilenceDetail {
+    pub leading_sec: f64,
+    pub trailing_sec: f64,
+    pub gaps: u32,
+    pub gaps_sec: f64,
+}
+
+#[napi(object)]
+pub struct JsMusicStats {
+    pub bpm: Option<f64>,
+    pub pitch_class: Option<u32>,
+    pub minor: bool,
 }
 
 #[napi(object)]
@@ -25,11 +62,14 @@ pub struct JsAudioAnalysis {
     pub bit_rate: i64,
     pub codec: String,
     pub duration_ms: f64,
+    pub frames_per_channel: f64,
+    pub encoder: Option<String>,
     pub peak_db: f64,
     pub rms_db: f64,
     pub crest_db: f64,
     pub clipped_samples: f64,
     pub lufs: Option<f64>,
+    pub loudness_details: Option<JsLoudnessDetails>,
     pub true_peak_dbtp: f64,
     pub dr_tt: Option<f64>,
     pub effective_bit_depth: Option<u32>,
@@ -38,6 +78,9 @@ pub struct JsAudioAnalysis {
     pub dc_offsets: Vec<f64>,
     pub correlation: Option<f64>,
     pub balance_db: Option<f64>,
+    pub stereo: Option<JsStereoDetail>,
+    pub silence: JsSilenceDetail,
+    pub music: Option<JsMusicStats>,
     pub timeline: Option<JsAnalysisTimeline>,
     pub upper_band_hz: Option<f64>,
     pub verdict: String,
@@ -75,11 +118,20 @@ pub async fn analyze_audio(
         bit_rate: result.bit_rate,
         codec: result.codec,
         duration_ms: result.duration_ms,
+        frames_per_channel: result.frames_per_channel,
+        encoder: result.encoder,
         peak_db: result.peak_db,
         rms_db: result.rms_db,
         crest_db: result.crest_db,
         clipped_samples: result.clipped_samples,
         lufs: result.lufs,
+        loudness_details: result.loudness_details.map(|details| JsLoudnessDetails {
+            range: details.range,
+            max_momentary: details.max_momentary,
+            max_momentary_at_sec: details.max_momentary_at_sec,
+            max_short_term: details.max_short_term,
+            max_short_term_at_sec: details.max_short_term_at_sec,
+        }),
         true_peak_dbtp: result.true_peak_dbtp,
         dr_tt: result.dr_tt,
         effective_bit_depth: result.effective_bit_depth,
@@ -90,11 +142,33 @@ pub async fn analyze_audio(
             .map(|channel| JsChannelLevel {
                 peak_db: channel.peak_db,
                 rms_db: channel.rms_db,
+                peak_at_sec: channel.peak_at_sec,
+                true_peak_dbtp: channel.true_peak_dbtp,
+                true_peak_at_sec: channel.true_peak_at_sec,
+                overs: channel.overs,
+                clipped_runs: channel.clipped_runs,
+                dr: channel.dr,
             })
             .collect(),
         dc_offsets: result.dc_offsets,
         correlation: result.correlation,
         balance_db: result.balance_db,
+        stereo: result.stereo.map(|stereo| JsStereoDetail {
+            side_to_mid_db: stereo.side_to_mid_db,
+            out_of_phase_seconds: stereo.out_of_phase_seconds,
+            high_side_to_mid_db: stereo.high_side_to_mid_db,
+        }),
+        silence: JsSilenceDetail {
+            leading_sec: result.silence.leading_sec,
+            trailing_sec: result.silence.trailing_sec,
+            gaps: result.silence.gaps,
+            gaps_sec: result.silence.gaps_sec,
+        },
+        music: result.music.map(|music| JsMusicStats {
+            bpm: music.bpm,
+            pitch_class: music.pitch_class,
+            minor: music.minor,
+        }),
         timeline: result.timeline.map(|timeline| JsAnalysisTimeline {
             loudness: timeline.loudness,
             peak_db: timeline.peak_db,
