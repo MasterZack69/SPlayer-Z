@@ -1,8 +1,19 @@
 import { defineComponent, h, onMounted } from "vue";
 import { createPinia } from "pinia";
+import { createI18n } from "vue-i18n";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
+import en from "@/i18n/locales/en-US.json";
+import Analysis from "@/pages/Analysis.vue";
+
+vi.mock("@/stores/library", () => ({ useLibraryStore: () => ({ initialized: true, tracks: [] }) }));
+vi.mock("@/components/list/SongList.vue", () => ({
+  default: {
+    props: ["searchQuery"],
+    template: '<div data-song-list :data-search="searchQuery" />',
+  },
+}));
 
 vi.mock("@/stores/status", async () => {
   const { defineStore } = await import("pinia");
@@ -39,6 +50,56 @@ vi.mock("@/services/playerTransition", async () => {
 });
 import MainLayout from "./MainLayout.vue";
 
+const stubs = {
+  PlayerBar: true,
+  SPerformanceMonitor: true,
+  SideBar: true,
+  NavHeader: true,
+  SToast: true,
+  SDialogProvider: true,
+  SettingsDialog: true,
+  AudioInfoDialog: true,
+};
+
+it("retains the Analysis song list and its search while visiting other pages", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: "/",
+        component: MainLayout,
+        children: [
+          { path: "analysis", name: "analysis", component: Analysis },
+          { path: "analyze", name: "analyze", component: { template: "<div />" } },
+        ],
+      },
+    ],
+  });
+  await router.push("/analysis?filter=Night");
+  const wrapper = mount(RouterView, {
+    global: {
+      plugins: [
+        createPinia(),
+        router,
+        createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } }),
+      ],
+      stubs: { ...stubs, SButton: true, IconLucideX: true },
+    },
+  });
+  await flushPromises();
+  const list = wrapper.get<HTMLElement>("[data-song-list]").element;
+  list.scrollTop = 1780;
+  await router.push("/analyze");
+  await flushPromises();
+  expect(wrapper.find("[data-song-list]").exists()).toBe(false);
+  expect(list.dataset.search).toBe("Night");
+  router.back();
+  await flushPromises();
+  expect(wrapper.get("[data-song-list]").element).toBe(list);
+  expect(list.scrollTop).toBe(1780);
+  wrapper.unmount();
+});
+
 describe("year route identity", () => {
   it("retains the mounted year browser across selection and history, but not unrelated detail routes", async () => {
     const mounted = vi.fn();
@@ -66,16 +127,7 @@ describe("year route identity", () => {
     const wrapper = mount(RouterView, {
       global: {
         plugins: [createPinia(), router],
-        stubs: {
-          PlayerBar: true,
-          SPerformanceMonitor: true,
-          SideBar: true,
-          NavHeader: true,
-          SToast: true,
-          SDialogProvider: true,
-          SettingsDialog: true,
-          AudioInfoDialog: true,
-        },
+        stubs,
       },
     });
     await flushPromises();

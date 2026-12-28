@@ -12,10 +12,16 @@ import {
 import { analysisKey } from "@shared/types/analysis";
 import type { PlaybackContext, Track } from "@shared/types/player";
 
+defineOptions({ name: "Analysis" });
+
 const { t, tm } = useI18n();
 const library = useLibraryStore();
+const route = useRoute();
 const router = useRouter();
-const searchQuery = usePageSearch();
+const filter = usePageSearch();
+const searchQuery = computed<string>((previous = "") =>
+  route.name === "analysis" ? filter.value : previous,
+);
 const playbackContext = computed<PlaybackContext>(() => ({
   originId: "analysis",
   originType: "page",

@@ -92,7 +92,7 @@ const onMenuSelect = (key: string): void => {
       >
         <template #icon><IconLucideChevronRight /></template>
       </SButton>
-      <NavSearch />
+      <NavSearch v-if="$route.name !== 'analyze'" />
     </div>
     <!-- 中间 -->
     <div class="flex-1 h-full min-w-4" />

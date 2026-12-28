@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +34,14 @@ const mountHeader = () =>
   mount(NavHeader, {
     global: {
       plugins: [
-        createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: {} }] }),
+        createRouter({
+          history: createMemoryHistory(),
+          routes: [
+            { path: "/", component: {} },
+            { path: "/analysis", name: "analysis", component: {} },
+            { path: "/analyze", name: "analyze", component: {} },
+          ],
+        }),
         createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } }),
       ],
       stubs: {
@@ -57,6 +64,20 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 afterEach(() => vi.clearAllMocks());
+
+it("hides search on a track report and restores it on the Analysis list", async () => {
+  const wrapper = mountHeader();
+  const router = wrapper.vm.$router;
+  await router.push("/analysis?filter=Night");
+  expect(wrapper.find("nav-search-stub").exists()).toBe(true);
+  await router.push("/analyze");
+  expect(wrapper.find("nav-search-stub").exists()).toBe(false);
+  router.back();
+  await flushPromises();
+  expect(wrapper.find("nav-search-stub").exists()).toBe(true);
+  expect(router.currentRoute.value.query.filter).toBe("Night");
+  wrapper.unmount();
+});
 
 describe("quick settings full scan", () => {
   it("is disabled without directories or while scanning and starts a full scan otherwise", async () => {
