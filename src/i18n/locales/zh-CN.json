@@ -1678,13 +1678,7 @@
       "title": "频谱",
       "average": "平均",
       "peak": "峰值",
-      "cutoff": "截止 {value}",
-      "toneTitle": "音调平衡",
-      "sub": "超低频",
-      "bass": "低频",
-      "mid": "中频",
-      "treble": "高频",
-      "air": "极高频"
+      "cutoff": "截止 {value}"
     },
     "speakers": {
       "left": "左声道",

@@ -1678,13 +1678,7 @@
       "title": "Spectrum",
       "average": "Average",
       "peak": "Peak",
-      "cutoff": "Cutoff {value}",
-      "toneTitle": "Tonal balance",
-      "sub": "Sub",
-      "bass": "Bass",
-      "mid": "Mid",
-      "treble": "Treble",
-      "air": "Air"
+      "cutoff": "Cutoff {value}"
     },
     "speakers": {
       "left": "Left",

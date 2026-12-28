@@ -2,7 +2,6 @@ import type { AudioAnalysis } from "@shared/types/analysis";
 import { isLosslessCodec } from "@/utils/quality";
 
 const MINUS = "\u2212";
-const SPECTROGRAM_FLOOR_DB = -110;
 const EXTRA_LOSSLESS_CODECS = new Set(["mlp", "shorten", "wmalossless"]);
 const CODEC_DISPLAY_NAMES: Record<string, string> = {
   alac: "ALAC",
@@ -45,15 +44,6 @@ export interface MasteringScore {
   dynamics: number;
   headroom: number;
   clipping: number;
-}
-
-/** Energy share of each tonal band relative to total audible power, in dB. */
-export interface TonalBalance {
-  subDb: number;
-  bassDb: number;
-  midDb: number;
-  trebleDb: number;
-  airDb: number;
 }
 
 /**
@@ -198,34 +188,5 @@ export function computeMasteringScore(analysis: AudioAnalysis): MasteringScore |
     dynamics,
     headroom,
     clipping,
-  };
-}
-
-/**
- * Sum per-bin spectral power into five tonal balance bands relative to total energy.
- * @param spectrumDb - Per-bin average spectrum in dB.
- * @param sampleRate - Audio sample rate in hertz.
- * @returns Band shares in dB below total power.
- */
-export function computeTonalBalance(spectrumDb: Float32Array, sampleRate: number): TonalBalance {
-  const binHz = sampleRate / 2 / Math.max(1, spectrumDb.length - 1);
-  const bands = [0, 0, 0, 0, 0];
-  // Bin 0 is DC offset rather than audible energy.
-  for (let bin = 1; bin < spectrumDb.length; bin++) {
-    const hz = bin * binHz;
-    const index = hz < 20 ? 0 : hz < 250 ? 1 : hz < 4_000 ? 2 : hz < 12_000 ? 3 : 4;
-    bands[index] += 10 ** (spectrumDb[bin] / 10);
-  }
-  const total = bands.reduce((acc, value) => acc + value, 0);
-  const share = (index: number): number =>
-    bands[index] <= 0 || total <= 0
-      ? SPECTROGRAM_FLOOR_DB
-      : Math.max(SPECTROGRAM_FLOOR_DB, 10 * Math.log10(bands[index] / total));
-  return {
-    subDb: share(0),
-    bassDb: share(1),
-    midDb: share(2),
-    trebleDb: share(3),
-    airDb: share(4),
   };
 }

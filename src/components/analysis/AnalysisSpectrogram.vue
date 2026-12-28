@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AudioAnalysis } from "@shared/types/analysis";
-import { computeTonalBalance, formatClock, formatFrequency, formatLevel } from "@/utils/analysis";
+import { formatClock, formatFrequency } from "@/utils/analysis";
 
 const props = defineProps<{
   /** Completed track analysis payload. */
@@ -28,9 +28,6 @@ const cursor = ref<{
 let heatmap: HTMLCanvasElement | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
-const tonalBalance = computed(() =>
-  computeTonalBalance(props.analysis.spectrumAvg, props.analysis.sampleRate),
-);
 const nyquistHz = computed(() => props.analysis.sampleRate / 2);
 
 const spectrumPaths = computed(() => {
@@ -57,23 +54,6 @@ const spectrumPaths = computed(() => {
     peak: toPath(peak),
     cutoffX,
   };
-});
-
-const toneRows = computed(() => {
-  const tone = tonalBalance.value;
-  const entries = [
-    { label: t("analysis.spectrum.sub"), db: tone.subDb },
-    { label: t("analysis.spectrum.bass"), db: tone.bassDb },
-    { label: t("analysis.spectrum.mid"), db: tone.midDb },
-    { label: t("analysis.spectrum.treble"), db: tone.trebleDb },
-    { label: t("analysis.spectrum.air"), db: tone.airDb },
-  ];
-  return entries.map((entry) => ({
-    ...entry,
-    value: `${formatLevel(entry.db)} dB`,
-    // Bar spans 48 dB below the full signal, matching Specty.
-    percent: Math.max(0, Math.min(100, ((entry.db + 48) / 48) * 100)),
-  }));
 });
 
 const timeRange = computed(() => {
@@ -407,37 +387,6 @@ onBeforeUnmount(() => {
             t("analysis.spectrum.cutoff", { value: `${(analysis.cutoffHz / 1000).toFixed(1)} kHz` })
           }}
         </span>
-      </div>
-    </SCard>
-
-    <SCard radius="xl" size="large" data-tonal-balance-card>
-      <template #header>
-        <div class="flex items-center gap-2.5">
-          <span
-            class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
-            aria-hidden="true"
-          >
-            <IconLucideChartColumn class="size-4" />
-          </span>
-          <h3 class="text-base font-semibold text-on-surface">
-            {{ t("analysis.spectrum.toneTitle") }}
-          </h3>
-        </div>
-      </template>
-
-      <div class="flex flex-col gap-3 pt-1">
-        <div v-for="row in toneRows" :key="row.label" class="flex items-center gap-3 text-sm">
-          <span class="w-18 shrink-0 text-on-surface-variant">{{ row.label }}</span>
-          <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-on-surface/10">
-            <div
-              class="h-full rounded-full bg-primary transition-[width] duration-200"
-              :style="{ width: `${row.percent}%` }"
-            />
-          </div>
-          <span class="w-18 shrink-0 text-right font-semibold text-on-surface tabular-nums">
-            {{ row.value }}
-          </span>
-        </div>
       </div>
     </SCard>
   </div>

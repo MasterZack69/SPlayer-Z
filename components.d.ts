@@ -80,7 +80,6 @@ declare module 'vue' {
     IconLucideArrowUpDown: typeof import('~icons/lucide/arrow-up-down')['default']
     IconLucideArrowUpRight: typeof import('~icons/lucide/arrow-up-right')['default']
     IconLucideAudioLines: typeof import('~icons/lucide/audio-lines')['default']
-    IconLucideChartColumn: typeof import('~icons/lucide/chart-column')['default']
     IconLucideCheck: typeof import('~icons/lucide/check')['default']
     IconLucideChevronDown: typeof import('~icons/lucide/chevron-down')['default']
     IconLucideChevronLeft: typeof import('~icons/lucide/chevron-left')['default']

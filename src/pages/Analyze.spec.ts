@@ -42,7 +42,6 @@ const iconStubs = {
   IconLucideStar: true,
   IconLucideGauge: true,
   IconLucideHourglass: true,
-  IconLucideChartColumn: true,
   IconSpExplicit: { template: "<svg data-explicit-badge />" },
 };
 
@@ -294,7 +293,7 @@ it.each([
   ["en-US", en, "truehd", en.quality.dolbyTrueHd],
   ["zh-CN", zh, "eac3", zh.quality.dolbyDigitalPlus],
 ] as const)(
-  "shows the %s Atmos verdict, spectrum curve, and tonal balance",
+  "shows the %s Atmos verdict and spectrum curve",
   async (locale, copy, codec, format) => {
     analysisTrack.value = {
       id: "song",
@@ -350,9 +349,7 @@ it.each([
       expect(wrapper.get("canvas").attributes("aria-label")).toBe(copy.analysis.spectrogram);
       expect(wrapper.get("[data-spectrum-card]").text()).toContain(copy.analysis.spectrum.average);
       expect(wrapper.get("[data-spectrum-card]").text()).toContain("16.0 kHz");
-      expect(wrapper.get("[data-tonal-balance-card]").text()).toContain(
-        copy.analysis.spectrum.toneTitle,
-      );
+      expect(wrapper.find("[data-tonal-balance-card]").exists()).toBe(false);
     } finally {
       wrapper.unmount();
       analysisTrack.value = null;
