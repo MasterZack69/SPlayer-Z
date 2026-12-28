@@ -760,14 +760,16 @@ defineExpose({
                       trigger="click"
                       side="bottom"
                       align="start"
+                      content-class="max-h-[var(--reka-popover-content-available-height)] overflow-y-auto"
                       block
                     >
                       <template #trigger>
-                        <div
-                          class="w-full h-full truncate px-1.5 py-1 rounded-md cursor-pointer transition-colors hover:bg-on-surface/8"
+                        <button
+                          type="button"
+                          class="w-full h-full truncate px-1.5 py-1 rounded-md cursor-pointer border-none bg-transparent text-left transition-colors hover:bg-on-surface/8 focus-visible:ring-1 focus-visible:ring-primary"
                         >
                           {{ sortTitleText }}
-                        </div>
+                        </button>
                       </template>
                       <div class="w-60 flex flex-col gap-3 text-sm">
                         <div class="flex items-center gap-2 text-xs">

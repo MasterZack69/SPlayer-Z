@@ -26,6 +26,7 @@ export interface SongListSortPreference {
 /** Finite page categories keep persisted preferences bounded. */
 export type SongListSortKey =
   | "library"
+  | "analysis"
   | "years"
   | "folders"
   | "liked.local"

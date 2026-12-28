@@ -405,6 +405,24 @@ const sortTracks = [
 ];
 
 describe("song-list sorting scopes", () => {
+  it("sorts Analysis independently and opens the report for the displayed track", async () => {
+    const list = mountList({
+      items: sortTracks,
+      analysisLayout: true,
+      enableSort: true,
+      sortKey: "analysis",
+    });
+    const trigger = list.get('[data-song-header] [data-song-column="title"] button');
+    expect(trigger.text()).toBe(en.songList.title);
+    await setSort(list, "title");
+    expect(trigger.text()).toContain(en.songList.sort.byTitle);
+    expect(titles(list)).toEqual(["Alpha", "Zulu"]);
+    await list.get("[data-song-item]").trigger("click");
+    expect(list.emitted("analysisSelect")).toEqual([[sortTracks[1]]]);
+    expect(useStatusStore().getSortPreference("library").field).toBe("none");
+    list.unmount();
+  });
+
   it("isolates Library, album and genre sorting while preserving source order", async () => {
     const library = mountList({ items: sortTracks, enableSort: true, sortKey: "library" });
     const album = mountList({ items: sortTracks, enableSort: true, sortKey: "collection.album" });

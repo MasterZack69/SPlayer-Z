@@ -124,7 +124,6 @@ const config = computed(() => {
       emptyIcon: IconLucideUserRound,
       coverType: "artist" as const,
       minSize: 120,
-      selectWidth: "w-32",
     };
   }
   if (mode === "genre") {
@@ -135,7 +134,6 @@ const config = computed(() => {
       emptyIcon: IconLucideGuitar,
       coverType: "default" as const,
       minSize: 140,
-      selectWidth: "w-40",
     };
   }
   return {
@@ -145,7 +143,6 @@ const config = computed(() => {
     emptyIcon: IconLucideDisc3,
     coverType: "default" as const,
     minSize: 140,
-    selectWidth: "w-40",
   };
 });
 
@@ -254,7 +251,7 @@ watch(
     </template>
     <template v-else>
       <div class="shrink-0 px-5 pb-2">
-        <div class="flex items-center justify-between gap-4 mt-2 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mt-2 mb-4">
           <div class="flex items-baseline gap-4">
             <h1 class="text-3xl font-bold text-on-surface text-balance">{{ config.title }}</h1>
             <span
@@ -267,11 +264,11 @@ watch(
           </div>
           <div
             v-if="source.length > 0"
-            class="flex items-center gap-2 text-sm text-on-surface-variant/70"
+            class="ml-auto flex items-center gap-2 text-sm text-on-surface-variant/70"
           >
             <IconLucideArrowUpDown class="size-3.5 shrink-0" />
             <span class="shrink-0">{{ t("songList.sort.mode") }}</span>
-            <div :class="[config.selectWidth, 'shrink-0']">
+            <div class="w-52 shrink-0">
               <SSelect v-model="sortMode" :options="sortOptions" />
             </div>
           </div>

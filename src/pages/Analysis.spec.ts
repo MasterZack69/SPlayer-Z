@@ -21,7 +21,13 @@ vi.mock("@/stores/library", () => ({ useLibraryStore: () => library }));
 vi.mock("@/components/list/SongList.vue", () => ({
   default: {
     name: "SongList",
-    props: ["items", "searchQuery", "playbackContext"],
+    props: {
+      items: Array,
+      searchQuery: String,
+      playbackContext: Object,
+      enableSort: Boolean,
+      sortKey: String,
+    },
     template: '<div><slot v-for="track in items" name="verdict" :track="track" /></div>',
   },
 }));
@@ -60,6 +66,7 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     expect(verdict).not.toHaveBeenCalled();
     const buttons = wrapper.findAll("button");
     const list = wrapper.getComponent({ name: "SongList" });
+    expect(list.props()).toMatchObject({ enableSort: true, sortKey: "analysis" });
     expect(list.props("playbackContext")).toEqual({
       originType: "page",
       originId: "analysis",

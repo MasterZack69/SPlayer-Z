@@ -141,6 +141,8 @@ function label(track: Track) {
         :search-query="searchQuery"
         :playback-context="playbackContext"
         analysis-layout
+        enable-sort
+        sort-key="analysis"
         @analysis-select="open"
       >
         <template #verdict="{ track }">{{ label(track) }}</template>
