@@ -154,8 +154,17 @@ function remember(cache: Map<string, string>, key: string, value: string, limit:
   return evicted;
 }
 
-/** Share active measurements and restore verified local results across sessions. */
-export const registerAnalysisIpc = (): void => {
+/** Cache controls shared with the Settings IPC handlers. */
+export interface AnalysisCache {
+  hasResults: () => boolean;
+  clear: () => Promise<void>;
+}
+
+/**
+ * Share active measurements and restore verified local results across sessions.
+ * @returns Controls for clearing the same cache used by the analysis handlers.
+ */
+export const registerAnalysisIpc = (): AnalysisCache => {
   let directory: string | undefined;
   let cacheRoot: string | undefined;
   let active = 0;
@@ -163,6 +172,8 @@ export const registerAnalysisIpc = (): void => {
   const pending = new Map<string, Promise<LoadedReport>>();
   const temporary = new Map<string, string>();
   const verdicts = new Map<string, string>();
+  const writes = new Set<Promise<void>>();
+  let session = new AbortController();
   let blockDevices: Promise<bigint[]> | undefined;
 
   /**
@@ -243,16 +254,23 @@ export const registerAnalysisIpc = (): void => {
    * Read a versioned report directly or measure the source within the worker limit.
    * @param track - Track or CUE range to measure.
    * @param key - Cache key for the requested version.
+   * @param signal - Invalidated when the user clears analysis results.
    * @param version - Local file identity at dispatch.
    * @returns The report and its file when successfully cached.
    */
-  const load = async (track: Track, key: string, version?: string): Promise<LoadedReport> => {
+  const load = async (
+    track: Track,
+    key: string,
+    signal: AbortSignal,
+    version?: string,
+  ): Promise<LoadedReport> => {
     if (active === ANALYSIS_WORKERS) {
       await new Promise<void>((resolve) => waiting.push(resolve));
     } else {
       active++;
     }
     try {
+      signal.throwIfAborted();
       const root = version ? getAnalysisCacheDir() : undefined;
       if (root && root !== cacheRoot) {
         if (cacheRoot) {
@@ -272,22 +290,27 @@ export const registerAnalysisIpc = (): void => {
           const data = deserialize(await readFile(cached)) as Partial<AudioAnalysis>;
           if (hasDetailedMetrics(data)) return { data, file: cached };
         } catch (error) {
+          signal.throwIfAborted();
           temporary.delete(key);
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
             await rm(cached, { force: true }).catch(() => {});
           }
         }
       }
+      signal.throwIfAborted();
       const data = await measure(track);
       if (version !== (await fileVersion(track))?.version) {
         throw new Error("Audio file changed during analysis");
       }
+      signal.throwIfAborted();
       if (root && (root !== cacheRoot || root !== getAnalysisCacheDir())) return { data };
       const destination =
         root ?? (directory ??= mkdtempSync(join(app.getPath("temp"), "splayer-analysis-")));
       const file = join(destination, key + ".bin");
       try {
-        await writeFile(file, serialize(data));
+        const write = writeFile(file, serialize(data));
+        writes.add(write);
+        await write.finally(() => writes.delete(write));
         return { data, file };
       } catch {
         streamingLog.warn("Could not cache the analysis report");
@@ -307,6 +330,7 @@ export const registerAnalysisIpc = (): void => {
    * @returns The requested verdict or full report.
    */
   const lookup = async (track: Track, summary: boolean) => {
+    const { signal } = session;
     const local = await fileVersion(track);
     const saved =
       local && track.id
@@ -323,6 +347,7 @@ export const registerAnalysisIpc = (): void => {
       saved?.codec ?? track.quality?.codec,
       saved,
     );
+    signal.throwIfAborted();
     if (saved?.fileKey === key && !saved.sourceKey) {
       getDb()
         .prepare(SAVE_VERIFIED_KEYS)
@@ -342,10 +367,13 @@ export const registerAnalysisIpc = (): void => {
       // Leave room for the bulk workers when several detail views open in succession.
       const queueLimit = summary ? ANALYSIS_WORKERS * 2 : ANALYSIS_WORKERS;
       if (waiting.length >= queueLimit) throw new Error("Analysis queue is full");
-      report = load(track, key, local?.version).finally(() => pending.delete(key));
+      report = load(track, key, signal, local?.version).finally(() => {
+        if (pending.get(key) === report) pending.delete(key);
+      });
       pending.set(key, report);
     }
     const { data, file } = await report;
+    signal.throwIfAborted();
     if (local && track.id && (saved?.fileKey !== key || saved.verdict !== data.verdict)) {
       getDb()
         .prepare(
@@ -358,19 +386,25 @@ export const registerAnalysisIpc = (): void => {
         .run(key, sourceKey, data.verdict, track.id);
       if (saved?.fileKey && saved.fileKey !== key) {
         await discardUnused(getAnalysisCacheDir(), saved.fileKey);
+        signal.throwIfAborted();
       }
     }
     if (local && getDb().prepare(REPORT_REFERENCE).get(key)) {
       temporary.delete(key);
     } else if (file) {
       const evicted = remember(temporary, key, file, TEMPORARY_REPORT_LIMIT);
-      if (evicted) await discardUnused(dirname(evicted), basename(evicted, ".bin"));
+      if (evicted) {
+        await discardUnused(dirname(evicted), basename(evicted, ".bin"));
+        signal.throwIfAborted();
+      }
     }
     remember(verdicts, key, data.verdict, VERDICT_LIMIT);
     return summary ? data.verdict : data;
   };
 
   ipcMain.handle("analysis:restore", async (_event, trackIds: string[]) => {
+    const { signal } = session;
+    if (signal.aborted) return [];
     const rows = getDb()
       .prepare(
         `
@@ -395,6 +429,7 @@ export const registerAnalysisIpc = (): void => {
         }
       }),
     );
+    if (signal.aborted) return [];
     if (Object.keys(recovered).length) {
       getDb().prepare(SAVE_VERIFIED_KEYS).run(JSON.stringify(recovered));
     }
@@ -406,4 +441,30 @@ export const registerAnalysisIpc = (): void => {
     cacheRoot = undefined;
     if (directory) rmSync(directory, { recursive: true, force: true });
   });
+
+  return {
+    /** @returns Whether there are results even if the report directory is empty. */
+    hasResults: () =>
+      verdicts.size > 0 || !!getDb().prepare("SELECT 1 FROM analysis_verdicts LIMIT 1").get(),
+
+    /** Invalidate old requests and finish outstanding writes before removing reports and verdicts. */
+    async clear() {
+      session.abort(new Error("Analysis cache cleared"));
+      pending.clear();
+      cacheRoot = undefined;
+      try {
+        await Promise.allSettled(writes);
+        await rm(getAnalysisCacheDir(), { recursive: true, force: true });
+        if (directory) {
+          await rm(directory, { recursive: true, force: true });
+          directory = undefined;
+        }
+        getDb().exec("DELETE FROM analysis_verdicts");
+        temporary.clear();
+        verdicts.clear();
+      } finally {
+        session = new AbortController();
+      }
+    },
+  };
 };

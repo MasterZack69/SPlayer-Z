@@ -1,7 +1,9 @@
 import type { Track } from "@shared/types/player";
 import { ANALYSIS_WORKERS, analysisKey, type AudioAnalysis } from "@shared/types/analysis";
+import { analysisTrack, selectedVerdicts } from "./analysisSelection";
 
 export const verdicts = shallowReactive(new Map<string, string>());
+export let analysisRevision = 0;
 export const analysisProgress = ref<{
   completed: number;
   total: number;
@@ -9,6 +11,21 @@ export const analysisProgress = ref<{
 } | null>(null);
 let remainingTracks: Track[] = [];
 const pendingRequests = new Map<string, symbol>();
+
+/**
+ * Stop dispatching work and forget displayed results once Settings clears the cache.
+ * @param clear - Confirmed operation that deletes the reports and saved verdicts.
+ */
+export async function clearAnalysisCache(clear: () => Promise<void>): Promise<void> {
+  analysisProgress.value = null;
+  remainingTracks = [];
+  await clear();
+  analysisRevision++;
+  pendingRequests.clear();
+  verdicts.clear();
+  selectedVerdicts.clear();
+  analysisTrack.value = null;
+}
 
 /**
  * Group verified high-resolution audio with other lossless results.
@@ -87,7 +104,7 @@ export async function toggleLibraryAnalysis(tracks: Track[]) {
 
   /** Take unclaimed tracks until the scan pauses or the snapshot is exhausted. */
   const processTracks = async () => {
-    while (progress.state === "running") {
+    while (analysisProgress.value === progress && progress.state === "running") {
       const track = remainingTracks.pop();
       if (!track) return;
       // Let the main process revalidate cached files even before the next library scan.
@@ -97,6 +114,7 @@ export async function toggleLibraryAnalysis(tracks: Track[]) {
   };
 
   await Promise.all(Array.from({ length: ANALYSIS_WORKERS }, processTracks));
+  if (analysisProgress.value !== progress) return;
   if (progress.completed === progress.total) {
     analysisProgress.value = null;
   } else {

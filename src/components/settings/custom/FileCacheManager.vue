@@ -12,11 +12,12 @@ import IconLucideUserRound from "~icons/lucide/user-round";
 import IconLucideImagePlus from "~icons/lucide/image-plus";
 import IconLucideDatabase from "~icons/lucide/database";
 import { useCacheStats } from "@/composables/useCacheStats";
+import { analysisProgress, clearAnalysisCache, verdicts } from "@/services/libraryAnalysis";
 
 defineOptions({ inheritAttrs: false });
 
 const { t } = useI18n();
-const { stats, cacheDir, loading, clearingId, clearingKind, load, refresh, setCacheDir } =
+const { stats, cacheDir, loading, clearingId, clearingKind, refresh, setCacheDir } =
   useCacheStats();
 
 const iconMap: Record<string, Component> = {
@@ -27,8 +28,15 @@ const iconMap: Record<string, Component> = {
 
 const fileStats = computed(() => stats.value.filter((stat) => stat.kind === "file"));
 const totalSize = computed(() => fileStats.value.reduce((sum, stat) => sum + stat.size, 0));
+const hasAnalysis = computed(
+  () =>
+    verdicts.size > 0 ||
+    !!analysisProgress.value ||
+    fileStats.value.some((stat) => stat.hasResults),
+);
+const clearing = computed(() => !!clearingId.value || !!clearingKind.value);
 
-onMounted(load);
+onMounted(refresh);
 
 const handlePickDir = async (): Promise<void> => {
   const confirmed = await dialog.confirm({
@@ -63,24 +71,34 @@ const handleOpenDir = (): void => {
   if (cacheDir.value) void window.api.system.showInExplorer(cacheDir.value);
 };
 
+/**
+ * Confirm and clear a single cache, including saved verdicts for analysis.
+ * @param id - Cache category selected in Settings.
+ */
 const requestClear = async (id: string): Promise<void> => {
   const confirmed = await dialog.confirm({
     title: t("settings.cacheCategoryClear.confirmTitle", {
       name: t(`settings.cacheCategory.${id}`),
     }),
-    content: t("settings.cacheCategoryClear.confirmDesc"),
+    content: t(
+      id === "analysis"
+        ? "settings.cacheCategoryClear.analysisDesc"
+        : "settings.cacheCategoryClear.confirmDesc",
+    ),
     type: "warning",
   });
   if (!confirmed) return;
   clearingId.value = id;
   try {
-    await window.api.cache.clear(id);
+    if (id === "analysis") await clearAnalysisCache(() => window.api.cache.clear(id));
+    else await window.api.cache.clear(id);
     await refresh();
   } finally {
     clearingId.value = null;
   }
 };
 
+/** Confirm and clear all file caches and the corresponding analysis state. */
 const requestClearAll = async (): Promise<void> => {
   const confirmed = await dialog.confirm({
     title: t("settings.fileClearAll.confirmTitle"),
@@ -90,7 +108,7 @@ const requestClearAll = async (): Promise<void> => {
   if (!confirmed) return;
   clearingKind.value = "file";
   try {
-    await window.api.cache.clearAllByKind("file");
+    await clearAnalysisCache(() => window.api.cache.clearAllByKind("file"));
     await refresh();
   } finally {
     clearingKind.value = null;
@@ -171,7 +189,7 @@ const requestClearAll = async (): Promise<void> => {
               variant="ghost"
               circle
               :loading="clearingId === stat.id"
-              :disabled="stat.size === 0"
+              :disabled="clearing || (stat.size === 0 && !(stat.id === 'analysis' && hasAnalysis))"
               :title="t('settings.cacheCategoryClear.label')"
               @click="requestClear(stat.id)"
             >
@@ -197,7 +215,7 @@ const requestClearAll = async (): Promise<void> => {
         type="error"
         variant="secondary"
         :loading="clearingKind === 'file'"
-        :disabled="totalSize === 0"
+        :disabled="clearing || (totalSize === 0 && !hasAnalysis)"
         @click="requestClearAll"
       >
         {{ t("settings.fileClearAll.button") }}

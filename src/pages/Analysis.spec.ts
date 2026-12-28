@@ -4,7 +4,9 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en-US.json";
 import zh from "@/i18n/locales/zh-CN.json";
-import { selectedVerdicts } from "@/services/analysisSelection";
+import FileCacheManager from "@/components/settings/custom/FileCacheManager.vue";
+import { dialog } from "@/composables/useDialog";
+import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import { verdicts } from "@/services/libraryAnalysis";
 import type { Track } from "@shared/types/player";
 import { analysisKey } from "@shared/types/analysis";
@@ -31,6 +33,91 @@ vi.mock("@/components/list/SongList.vue", () => ({
     template: '<div><slot v-for="track in items" name="verdict" :track="track" /></div>',
   },
 }));
+
+it.each(["analysis", "all"])(
+  "resets the open list after clearing %s in Settings",
+  async (action) => {
+    const pending = Promise.withResolvers<[string, string][]>();
+    const cache = {
+      getStats: vi
+        .fn()
+        .mockResolvedValueOnce([
+          { id: "analysis", kind: "file", path: "/analysis", size: 0, hasResults: true },
+        ])
+        .mockResolvedValue([
+          { id: "analysis", kind: "file", path: "/analysis", size: 0, hasResults: false },
+        ]),
+      getDir: async () => "/cache",
+      clear: vi.fn(),
+      clearAllByKind: vi.fn(),
+    };
+    vi.stubGlobal("api", { cache, analysis: { restore: () => pending.promise } });
+    const confirm = vi
+      .spyOn(dialog, "confirm")
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/analysis", name: "analysis", component: Analysis }],
+    });
+    await router.push("/analysis");
+    const wrapper = mount(
+      {
+        components: { Analysis, FileCacheManager },
+        template: "<Analysis /><FileCacheManager />",
+      },
+      {
+        global: {
+          plugins: [
+            createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } }),
+            router,
+          ],
+          stubs: {
+            SButton: { template: "<button><slot /></button>" },
+            SDivider: true,
+            IconLucideX: true,
+          },
+        },
+      },
+    );
+    try {
+      await flushPromises();
+      const button =
+        action === "analysis"
+          ? wrapper.get('button[title="Clear"]')
+          : wrapper.findAll("button").find((item) => item.text() === "Clear All")!;
+      expect(button.attributes("disabled")).toBeUndefined();
+      analysisTrack.value = library.tracks[0];
+      verdicts.set(analysisKey(library.tracks[0]), "failed");
+      selectedVerdicts.add("failed");
+      await button.trigger("click");
+      await flushPromises();
+      expect(confirm).toHaveBeenCalled();
+      expect(cache.clear).not.toHaveBeenCalled();
+      expect(cache.clearAllByKind).not.toHaveBeenCalled();
+      expect(wrapper.text()).toContain("Failed: (1)");
+      await button.trigger("click");
+      await flushPromises();
+      if (action === "analysis") expect(cache.clear).toHaveBeenCalledWith("analysis");
+      else expect(cache.clearAllByKind).toHaveBeenCalledWith("file");
+      pending.resolve([[analysisKey(library.tracks[1]), "genuine"]]);
+      await flushPromises();
+      expect(analysisTrack.value).toBeNull();
+      expect(selectedVerdicts.size).toBe(0);
+      expect(wrapper.text()).toContain("Failed: (0)");
+      expect(wrapper.text()).toContain("Lossless: (0)");
+      expect(wrapper.text()).toContain("Unchecked: (2)");
+      expect(wrapper.getComponent({ name: "SongList" }).text()).toBe("——");
+      expect(button.attributes("disabled")).toBeDefined();
+    } finally {
+      wrapper.unmount();
+      analysisTrack.value = null;
+      selectedVerdicts.clear();
+      verdicts.clear();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("updates unchecked and failed filters as tracks are analyzed and retried", async () => {
   const verdict = vi

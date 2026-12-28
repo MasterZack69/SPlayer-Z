@@ -93,6 +93,15 @@ export interface CacheSettings {
   dir: string | null;
 }
 
+/** File usage and separately stored results that can be cleared in Settings. */
+export interface CacheStat {
+  id: "covers" | "backgrounds" | "analysis";
+  kind: "file";
+  path: string;
+  size: number;
+  hasResults?: boolean;
+}
+
 /** 主窗口几何 */
 export interface MainWindowState {
   width: number;

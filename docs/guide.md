@@ -83,7 +83,9 @@ Enable **Settings → Player → Keep Screen Awake During Playback** to prevent 
 
 Local PCM preloading and crossfade remain available without a song cache. Streaming tracks play directly from your server. Manage cover thumbnails, backgrounds and analysis reports under **Local & Cache**.
 
-**Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs. Clearing cached reports keeps your saved verdicts. If a report is missing, opening that song regenerates its spectrogram and saves it for next time.
+**Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs.
+
+Clearing **Analysis reports and verdicts** or choosing **Clear All** in **Local & Cache** stops any running or paused analysis and returns all tracks to **Unchecked**. Changing the cache directory keeps saved verdicts. Opening a song with a missing report regenerates its spectrogram.
 
 Click a song row in **Analysis** to open its report. Click an artist’s name to open their page, click the song number to play or pause, or right-click the row for the track menu. In the report, hover over the cover or focus it with the keyboard to play or pause the song.
 

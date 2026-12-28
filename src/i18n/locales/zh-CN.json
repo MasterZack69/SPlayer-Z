@@ -1341,12 +1341,13 @@
     "cacheCategory": {
       "covers": "封面缩略图",
       "backgrounds": "背景图",
-      "analysis": "分析报告",
+      "analysis": "分析报告和判定结果",
       "songs": "歌曲文件"
     },
     "cacheCategoryClear": {
       "label": "清除",
       "confirmTitle": "清除「{name}」？",
+      "analysisDesc": "此操作将停止正在进行或已暂停的分析，删除所有分析报告和已保存的判定结果。所有歌曲将恢复为未分析状态。",
       "confirmDesc": "此操作将删除该类别下的全部缓存数据，不可撤销"
     },
     "fileClearAll": {
@@ -1354,7 +1355,7 @@
       "description": "清空全部缓存，操作不可恢复",
       "button": "清空全部",
       "confirmTitle": "清空全部文件缓存？",
-      "confirmDesc": "将删除上方全部文件类缓存，下次使用时会重新生成，不可撤销"
+      "confirmDesc": "此操作将停止正在进行或已暂停的分析，删除所有文件缓存和已保存的判定结果，且无法撤销。"
     },
     "keepScreenAwake": {
       "label": "播放时保持屏幕常亮",

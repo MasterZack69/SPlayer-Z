@@ -5,6 +5,7 @@ import { useLibraryStore } from "@/stores/library";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import {
   analysisProgress,
+  analysisRevision,
   toggleLibraryAnalysis,
   verdictCategory,
   verdicts,
@@ -40,11 +41,12 @@ watch(
     onCleanup(() => {
       cancelled = true;
     });
+    const revision = analysisRevision;
     const missing = entries.filter(({ key }) => !verdicts.has(key));
     for (let offset = 0; offset < missing.length; offset += 128) {
       const ids = missing.slice(offset, offset + 128).map(({ track }) => track.id);
       const saved = await window.api.analysis.restore(ids).catch(() => null);
-      if (cancelled || !saved) return;
+      if (cancelled || revision !== analysisRevision || !saved) return;
       for (const [key, verdict] of saved) {
         if (!verdicts.has(key)) verdicts.set(key, verdictCategory(verdict));
       }

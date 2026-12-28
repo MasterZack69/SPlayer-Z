@@ -1,11 +1,6 @@
-type CacheKind = "file";
+import type { CacheStat } from "@shared/types/settings";
 
-interface CacheStat {
-  id: string;
-  kind: CacheKind;
-  path: string;
-  size: number;
-}
+type CacheKind = CacheStat["kind"];
 
 const stats = ref<CacheStat[]>([
   { id: "covers", kind: "file", path: "", size: 0 },
@@ -15,8 +10,8 @@ const cacheDir = ref<string>("");
 const loading = ref(false);
 const clearingId = ref<string | null>(null);
 const clearingKind = ref<CacheKind | null>(null);
-let initialized = false;
 
+/** Refresh file sizes and saved verdict availability when Settings opens. */
 const refresh = async (): Promise<void> => {
   loading.value = true;
   try {
@@ -32,19 +27,13 @@ const setCacheDir = (dir: string): void => {
   cacheDir.value = dir;
 };
 
-const load = (): void => {
-  if (initialized) return;
-  initialized = true;
-  void refresh();
-};
-
+/** @returns Shared cache usage and controls for the settings panel. */
 export const useCacheStats = () => ({
   stats,
   cacheDir,
   loading,
   clearingId,
   clearingKind,
-  load,
   refresh,
   setCacheDir,
 });

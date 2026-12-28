@@ -3,11 +3,42 @@ import { ANALYSIS_WORKERS, analysisKey } from "@shared/types/analysis";
 import type { Track } from "@shared/types/player";
 import {
   analysisProgress,
+  clearAnalysisCache,
   requestAnalysis,
   syncAnalysisLibrary,
   toggleLibraryAnalysis,
   verdicts,
 } from "./libraryAnalysis";
+
+it("stops a cleared scan and isolates the next run from old workers", async () => {
+  const tracks = Array.from(
+    { length: ANALYSIS_WORKERS + 1 },
+    (_, index) => ({ source: "local", path: `${index}.flac` }) as Track,
+  );
+  const old = Promise.withResolvers<string>();
+  const fresh = Promise.withResolvers<string>();
+  const verdict = vi.fn(() => old.promise);
+  vi.stubGlobal("api", { analysis: { verdict } });
+  try {
+    const scan = toggleLibraryAnalysis(tracks);
+    await clearAnalysisCache(async () => {});
+    expect(analysisProgress.value).toBeNull();
+    verdict.mockReturnValue(fresh.promise);
+    const next = toggleLibraryAnalysis(tracks);
+    old.resolve("damaged");
+    await scan;
+    expect(verdict).toHaveBeenCalledTimes(2 * ANALYSIS_WORKERS);
+    expect(verdicts.size).toBe(0);
+    expect(analysisProgress.value?.completed).toBe(0);
+    fresh.resolve("genuine");
+    await next;
+    expect(verdicts.size).toBe(tracks.length);
+    expect(analysisProgress.value).toBeNull();
+  } finally {
+    verdicts.clear();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("isolates changed files and ignores a late failure from an older request", async () => {
   const track = { source: "local", path: "album.flac", mtime: 1, fileSize: 100 } as Track;

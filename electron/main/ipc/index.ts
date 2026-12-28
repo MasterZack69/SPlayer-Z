@@ -15,8 +15,8 @@ import { registerAnalysisIpc } from "./analysis";
 import { registerLyricsIpc } from "./lyrics";
 
 /**
- * 注册所有 IPC 处理
- * @param onStartupComplete - 主界面启动完成后执行的应用初始化回调
+ * Register the main process IPC handlers.
+ * @param onStartupComplete - Initialize app services after the main window starts.
  */
 export const registerIpcHandlers = (onStartupComplete: () => void): void => {
   registerSystemIpc();
@@ -30,8 +30,8 @@ export const registerIpcHandlers = (onStartupComplete: () => void): void => {
   registerThemeIpc();
   registerStreamingIpc();
   registerPlaylistIpc();
-  registerCacheIpc();
+  const analysisCache = registerAnalysisIpc();
+  registerCacheIpc(analysisCache);
   registerStatsIpc();
-  registerAnalysisIpc();
   registerLyricsIpc();
 };

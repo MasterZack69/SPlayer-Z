@@ -1,6 +1,6 @@
 import { ElectronAPI } from "@electron-toolkit/preload";
 import { PlayerApi, Track } from "@shared/types/player";
-import { ConfigApi, LocaleCode } from "@shared/types/settings";
+import { CacheStat, ConfigApi, LocaleCode } from "@shared/types/settings";
 import { LibraryApi } from "@shared/types/library";
 import { NowPlayingApi } from "@shared/types/nowPlaying";
 import { WindowApi } from "@shared/types/window";
@@ -62,7 +62,7 @@ declare global {
         clearBackgroundImages: () => Promise<void>;
       };
       cache: {
-        getStats: () => Promise<{ id: string; kind: "file"; path: string; size: number }[]>;
+        getStats: () => Promise<CacheStat[]>;
         clear: (id: string) => Promise<void>;
         clearAllByKind: (kind: "file") => Promise<void>;
         getDir: () => Promise<string>;

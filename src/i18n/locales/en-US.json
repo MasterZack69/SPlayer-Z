@@ -1347,12 +1347,13 @@
     "cacheCategory": {
       "covers": "Cover Thumbnails",
       "backgrounds": "Backgrounds",
-      "analysis": "Analysis reports",
+      "analysis": "Analysis reports and verdicts",
       "songs": "Song Files"
     },
     "cacheCategoryClear": {
       "label": "Clear",
       "confirmTitle": "Clear \"{name}\"?",
+      "analysisDesc": "This stops any running or paused analysis and deletes all reports and saved verdicts. All tracks will return to Unchecked.",
       "confirmDesc": "All cached data in this category will be deleted. This cannot be undone."
     },
     "fileClearAll": {
@@ -1360,7 +1361,7 @@
       "description": "Clear all caches. This cannot be undone.",
       "button": "Clear All",
       "confirmTitle": "Clear all file caches?",
-      "confirmDesc": "All file caches above will be deleted and regenerated on next use. This cannot be undone."
+      "confirmDesc": "This stops any running or paused analysis and deletes all file caches and saved verdicts. This cannot be undone."
     },
     "keepScreenAwake": {
       "label": "Keep Screen Awake During Playback",

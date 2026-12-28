@@ -34,7 +34,7 @@ Analyze All processes up to three tracks at a time. Pause lets dispatched tracks
 
 The library database keeps successful local verdicts across restarts, even when Linux renumbers drives at boot. SPlayer-Z verifies the path, inode, file size, modification and change timestamps, CUE range, and analyzer revision before reusing a result. It checks older reports against their original device-dependent keys and saves the verified identity for future launches.
 
-Each analyzed library track or CUE range can keep its full report in the configured cache directory, including a 192 KiB spectrogram. The main process reads reports on demand by file version and removes unreferenced files when it first opens the cache. Clearing the report cache keeps the library verdicts. Opening a missing report measures that track again.
+Each analyzed library track or CUE range can keep its full report in the configured cache directory, including a 192 KiB spectrogram. The main process reads reports on demand by file version and removes unreferenced files when it first opens the cache. Clearing analysis or all file caches in Settings removes reports, saved verdicts and session results. Outstanding measurements cannot repopulate the cleared cache. Changing the cache directory preserves the database verdicts. Opening a missing report measures that track again.
 
 The main process keeps up to 16,384 recent verdicts in memory. Up to 256 temporary reports can be kept for tracks outside the local library. Server results last for the current session. Bulk and detail requests share active measurements.
 

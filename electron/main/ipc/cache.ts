@@ -13,21 +13,11 @@ import { syncCoverCacheDir } from "@main/services/engine";
 import { t } from "@main/utils/i18n";
 import { systemLog } from "@main/utils/logger";
 import { defaultCacheDir } from "@main/utils/paths";
+import type { CacheStat } from "@shared/types/settings";
+import type { AnalysisCache } from "./analysis";
 
-/** 已知的缓存类别 */
-export type CacheCategory = "covers" | "backgrounds" | "analysis";
-
-/** 缓存介质 */
-export type CacheKind = "file";
-
-/** 单类别的占用情况 */
-export interface CacheStat {
-  id: CacheCategory;
-  kind: CacheKind;
-  /** 显示用路径或来源 */
-  path: string;
-  size: number;
-}
+type CacheCategory = CacheStat["id"];
+type CacheKind = CacheStat["kind"];
 
 /**
  * 递归累计目录占用
@@ -121,8 +111,11 @@ const idsByKind = (kind: CacheKind): CacheCategory[] =>
     (id) => categoryHandlers[id].kind === kind,
   );
 
-/** Register file cache management endpoints. */
-export const registerCacheIpc = (): void => {
+/**
+ * Register file cache management endpoints.
+ * @param analysis - Shared analysis state to reset on explicit clears only.
+ */
+export const registerCacheIpc = (analysis: AnalysisCache): void => {
   ipcMain.handle("cache:getStats", async (): Promise<CacheStat[]> => {
     const ids = Object.keys(categoryHandlers) as CacheCategory[];
     return Promise.all(
@@ -131,6 +124,7 @@ export const registerCacheIpc = (): void => {
         kind: categoryHandlers[id].kind,
         path: categoryHandlers[id].path(),
         size: await categoryHandlers[id].size(),
+        ...(id === "analysis" && { hasResults: analysis.hasResults() }),
       })),
     );
   });
@@ -139,7 +133,8 @@ export const registerCacheIpc = (): void => {
     const handler = categoryHandlers[id];
     if (!handler) return;
     try {
-      await handler.clear();
+      if (id === "analysis") await analysis.clear();
+      else await handler.clear();
       systemLog.info(`[cache] cleared ${id}`);
     } catch (err) {
       systemLog.error(`[cache] clear ${id} failed`, err);
@@ -147,10 +142,13 @@ export const registerCacheIpc = (): void => {
     }
   });
 
-  /** 一键清空：按介质分桶，避免误删另一类 */
+  // Clear verdicts last so a file removal error leaves the renderer and database in sync.
   ipcMain.handle("cache:clearAllByKind", async (_event, kind: CacheKind): Promise<void> => {
     const ids = idsByKind(kind);
-    await Promise.all(ids.map((id) => categoryHandlers[id].clear()));
+    await Promise.all(
+      ids.filter((id) => id !== "analysis").map((id) => categoryHandlers[id].clear()),
+    );
+    if (ids.includes("analysis")) await analysis.clear();
     systemLog.info(`[cache] cleared all (${kind})`);
   });
 
