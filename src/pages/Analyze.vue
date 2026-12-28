@@ -197,18 +197,17 @@ const masteringRows = computed(() => {
 const musicReadings = computed(() => {
   const music = result.value?.music;
   if (!music) return [];
-  const items: Array<{ label: string; value: string }> = [];
-  if (music.bpm !== undefined) {
-    items.push({ label: t("analysis.music.bpm"), value: String(Math.round(music.bpm)) });
-  }
-  if (music.pitchClass !== undefined && PITCH_NAMES[music.pitchClass]) {
-    const mode = t(music.minor ? "analysis.music.minor" : "analysis.music.major");
-    items.push({
-      label: t("analysis.music.key"),
-      value: `${PITCH_NAMES[music.pitchClass]} ${mode}`,
-    });
-  }
-  return items;
+  const key =
+    music.pitchClass !== undefined && PITCH_NAMES[music.pitchClass]
+      ? `${PITCH_NAMES[music.pitchClass]} ${t(music.minor ? "analysis.music.minor" : "analysis.music.major")}`
+      : "—";
+  return [
+    {
+      label: t("analysis.music.bpm"),
+      value: music.bpm !== undefined ? String(Math.round(music.bpm)) : "—",
+    },
+    { label: t("analysis.music.key"), value: key },
+  ];
 });
 
 const formatRows = computed(() => {
@@ -492,140 +491,155 @@ onBeforeUnmount(() => {
             type="segment"
             size="large"
             round
+            animated
             @update:model-value="selectSection"
-          />
+          >
+            <template #overview>
+              <div class="flex flex-col gap-4" data-overview-panel>
+                <SCard v-if="showEvidenceCard" radius="xl" size="large">
+                  <template #header>
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                        aria-hidden="true"
+                      >
+                        <IconLucideShieldCheck class="size-4" />
+                      </span>
+                      <h3 class="text-base font-semibold text-on-surface">
+                        {{ t("analysis.confidence") }}
+                      </h3>
+                    </div>
+                  </template>
+                  <template #header-extra>
+                    <STag :type="verdictTagType" variant="soft" size="small" round>
+                      {{ evidenceLevel }}
+                    </STag>
+                  </template>
+                  <div class="flex flex-col gap-2.5 pt-1">
+                    <div class="h-2 w-full overflow-hidden rounded-full bg-on-surface/10">
+                      <div
+                        class="h-full rounded-full bg-primary transition-[width] duration-300"
+                        :style="{
+                          width: `${Math.min(100, Math.max(0, result.verdictConfidence))}%`,
+                        }"
+                      />
+                    </div>
+                    <p class="text-xs leading-relaxed text-on-surface-variant/80">
+                      {{ t("analysis.evidenceCaption") }}
+                    </p>
+                  </div>
+                </SCard>
 
-          <div v-if="activeSection === 'overview'" class="flex flex-col gap-4" data-overview-panel>
-            <SCard v-if="showEvidenceCard" radius="xl" size="large">
-              <template #header>
-                <div class="flex items-center gap-2.5">
-                  <span
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
-                    aria-hidden="true"
-                  >
-                    <IconLucideShieldCheck class="size-4" />
-                  </span>
-                  <h3 class="text-base font-semibold text-on-surface">
-                    {{ t("analysis.confidence") }}
-                  </h3>
-                </div>
-              </template>
-              <template #header-extra>
-                <STag :type="verdictTagType" variant="soft" size="small" round>
-                  {{ evidenceLevel }}
-                </STag>
-              </template>
-              <div class="flex flex-col gap-2.5 pt-1">
-                <div class="h-2 w-full overflow-hidden rounded-full bg-on-surface/10">
-                  <div
-                    class="h-full rounded-full bg-primary transition-[width] duration-300"
-                    :style="{ width: `${Math.min(100, Math.max(0, result.verdictConfidence))}%` }"
-                  />
-                </div>
-                <p class="text-xs leading-relaxed text-on-surface-variant/80">
-                  {{ t("analysis.evidenceCaption") }}
-                </p>
-              </div>
-            </SCard>
-
-            <SCard v-if="masteringScore" radius="xl" size="large" data-mastering-card>
-              <template #header>
-                <div class="flex items-center gap-2.5">
-                  <span
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
-                    aria-hidden="true"
-                  >
-                    <IconLucideStar class="size-4" />
-                  </span>
-                  <h3 class="text-base font-semibold text-on-surface">
-                    {{ t("analysis.mastering.title") }}
-                  </h3>
-                </div>
-              </template>
-              <template #header-extra>
-                <STag type="default" variant="soft" size="small" round class="tabular-nums">
-                  {{ masteringScore.score }}/100
-                </STag>
-              </template>
-              <div class="flex flex-col gap-3 pt-1">
-                <div
-                  v-for="row in masteringRows"
-                  :key="row.label"
-                  class="flex items-center gap-3 text-sm"
-                >
-                  <span class="w-24 shrink-0 text-on-surface-variant">{{ row.label }}</span>
-                  <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-on-surface/10">
+                <SCard v-if="masteringScore" radius="xl" size="large" data-mastering-card>
+                  <template #header>
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                        aria-hidden="true"
+                      >
+                        <IconLucideStar class="size-4" />
+                      </span>
+                      <h3 class="text-base font-semibold text-on-surface">
+                        {{ t("analysis.mastering.title") }}
+                      </h3>
+                    </div>
+                  </template>
+                  <template #header-extra>
+                    <STag type="default" variant="soft" size="small" round class="tabular-nums">
+                      {{ masteringScore.score }}/100
+                    </STag>
+                  </template>
+                  <div class="flex flex-col gap-3 pt-1">
                     <div
-                      class="h-full rounded-full bg-primary transition-[width] duration-300"
-                      :style="{ width: `${row.percent}%` }"
-                    />
+                      v-for="row in masteringRows"
+                      :key="row.label"
+                      class="flex items-center gap-3 text-sm"
+                    >
+                      <span class="w-24 shrink-0 text-on-surface-variant">{{ row.label }}</span>
+                      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-on-surface/10">
+                        <div
+                          class="h-full rounded-full bg-primary transition-[width] duration-300"
+                          :style="{ width: `${row.percent}%` }"
+                        />
+                      </div>
+                      <span
+                        class="w-14 shrink-0 text-right font-semibold text-on-surface tabular-nums"
+                      >
+                        {{ row.value }}
+                      </span>
+                    </div>
+                    <p class="pt-0.5 text-xs leading-relaxed text-on-surface-variant/80">
+                      {{ t("analysis.mastering.note") }}
+                    </p>
                   </div>
-                  <span class="w-14 shrink-0 text-right font-semibold text-on-surface tabular-nums">
-                    {{ row.value }}
-                  </span>
-                </div>
-                <p class="pt-0.5 text-xs leading-relaxed text-on-surface-variant/80">
-                  {{ t("analysis.mastering.note") }}
-                </p>
-              </div>
-            </SCard>
+                </SCard>
 
-            <SCard v-if="musicReadings.length" radius="xl" size="large" data-music-card>
-              <template #header>
-                <div class="flex items-center gap-2.5">
-                  <span
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
-                    aria-hidden="true"
-                  >
-                    <IconLucideMusic2 class="size-4" />
-                  </span>
-                  <h3 class="text-base font-semibold text-on-surface">
-                    {{ t("analysis.music.title") }}
-                  </h3>
-                </div>
-              </template>
-              <div class="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
-                <div v-for="item in musicReadings" :key="item.label" class="min-w-0">
-                  <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
-                  <div class="mt-0.5 text-lg font-semibold text-on-surface tabular-nums">
-                    {{ item.value }}
+                <SCard v-if="musicReadings.length" radius="xl" size="large" data-music-card>
+                  <template #header>
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                        aria-hidden="true"
+                      >
+                        <IconLucideMusic2 class="size-4" />
+                      </span>
+                      <h3 class="text-base font-semibold text-on-surface">
+                        {{ t("analysis.music.title") }}
+                      </h3>
+                    </div>
+                  </template>
+                  <div class="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
+                    <div v-for="item in musicReadings" :key="item.label" class="min-w-0">
+                      <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>
+                      <div class="mt-0.5 text-lg font-semibold text-on-surface tabular-nums">
+                        {{ item.value }}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </SCard>
+                </SCard>
 
-            <SCard radius="xl" size="large">
-              <template #header>
-                <div class="flex items-center gap-2.5">
-                  <span
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
-                    aria-hidden="true"
-                  >
-                    <IconLucideFileAudio class="size-4" />
-                  </span>
-                  <h3 class="text-base font-semibold text-on-surface">
-                    {{ t("analysis.format") }}
-                  </h3>
-                </div>
-              </template>
-              <div class="grid grid-cols-1 gap-x-8 pt-1 md:grid-cols-2">
-                <div
-                  v-for="row in formatRows"
-                  :key="row.label"
-                  class="flex items-baseline justify-between gap-4 border-b border-on-surface/8 py-2.5 text-sm"
-                >
-                  <span class="text-on-surface-variant">{{ row.label }}</span>
-                  <strong class="text-right font-medium text-on-surface tabular-nums">
-                    {{ row.value }}
-                  </strong>
-                </div>
+                <SCard radius="xl" size="large">
+                  <template #header>
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-on-surface/8 text-primary"
+                        aria-hidden="true"
+                      >
+                        <IconLucideFileAudio class="size-4" />
+                      </span>
+                      <h3 class="text-base font-semibold text-on-surface">
+                        {{ t("analysis.format") }}
+                      </h3>
+                    </div>
+                  </template>
+                  <div class="grid grid-cols-1 gap-x-8 pt-1 md:grid-cols-2">
+                    <div
+                      v-for="row in formatRows"
+                      :key="row.label"
+                      class="flex items-baseline justify-between gap-4 border-b border-on-surface/8 py-2.5 text-sm"
+                    >
+                      <span class="text-on-surface-variant">{{ row.label }}</span>
+                      <strong class="text-right font-medium text-on-surface tabular-nums">
+                        {{ row.value }}
+                      </strong>
+                    </div>
+                  </div>
+                </SCard>
               </div>
-            </SCard>
-          </div>
+            </template>
 
-          <AnalysisLevels v-else-if="activeSection === 'levels'" :analysis="result" />
-          <AnalysisChannels v-else-if="activeSection === 'channels'" :analysis="result" />
-          <AnalysisSpectrogram v-else-if="activeSection === 'spectrogram'" :analysis="result" />
+            <template #levels>
+              <AnalysisLevels :analysis="result" />
+            </template>
+
+            <template v-if="result.channels > 1" #channels>
+              <AnalysisChannels :analysis="result" />
+            </template>
+
+            <template #spectrogram>
+              <AnalysisSpectrogram :analysis="result" />
+            </template>
+          </STabs>
         </template>
       </template>
     </div>

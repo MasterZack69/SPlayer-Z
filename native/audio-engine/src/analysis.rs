@@ -91,12 +91,16 @@ pub(crate) struct AudioAnalysis {
     pub columns: u32,
     pub bins: u32,
     pub spectrogram: Vec<u8>,
+    pub spectrum_avg: Vec<f32>,
+    pub spectrum_peak: Vec<f32>,
 }
 
 const FFT_SIZE: usize = 4096;
 const HOP_SIZE: usize = FFT_SIZE / 2;
 const COLUMNS: usize = 768;
 const BINS: usize = 256;
+const SPECTROGRAM_FLOOR_DB: f64 = -110.0;
+const AUDIBLE_COLUMN_DB: f64 = -60.0;
 
 /** Convert a linear amplitude into a finite decibel display value. */
 fn db(amplitude: f64) -> f64 {
@@ -178,6 +182,10 @@ pub(crate) fn analyze(
     let mut frame = vec![Complex::new(0.0, 0.0); FFT_SIZE];
     let mut auth_frame = vec![Complex::new(0.0, 0.0); FFT_SIZE];
     let mut auth_power = vec![0.0_f64; FFT_SIZE / 2];
+    let mut spectrum_sum = vec![0.0_f64; FFT_SIZE / 2];
+    let mut spectrum_peak = vec![SPECTROGRAM_FLOOR_DB as f32; FFT_SIZE / 2];
+    let mut auth_windows = 0_u64;
+    let mut auth_audible = 0_u64;
     let mut samples = Vec::<f32>::with_capacity(FFT_SIZE * 2 * channels);
     let mut spectrogram_peaks = vec![0.0_f32; COLUMNS * BINS];
     let mut band_sum = vec![0.0_f64; BINS];
@@ -289,6 +297,25 @@ pub(crate) fn analyze(
                     None
                 };
                 evidence.add(&auth_power, section, rate);
+                // Track full-resolution average and peak spectra from per-channel power without extra FFTs.
+                let mut loud = false;
+                for (bin, &power) in auth_power.iter().enumerate() {
+                    let level = (10.0 * power.max(1e-11).log10()).min(0.0);
+                    let level_f32 = level as f32;
+                    if auth_windows == 0 || level_f32 > spectrum_peak[bin] {
+                        spectrum_peak[bin] = level_f32;
+                    }
+                    if bin > 0 && level > AUDIBLE_COLUMN_DB {
+                        loud = true;
+                    }
+                }
+                auth_windows += 1;
+                if loud {
+                    auth_audible += 1;
+                    for (sum, &power) in spectrum_sum.iter_mut().zip(&auth_power) {
+                        *sum += (10.0 * power.max(1e-11).log10()).min(0.0);
+                    }
+                }
             }
             let column = if expected_windows > 1 {
                 ((window_start / HOP_SIZE as u64) * (COLUMNS - 1) as u64 / (expected_windows - 1))
@@ -346,10 +373,18 @@ pub(crate) fn analyze(
         .into_iter()
         .map(|magnitude| {
             let amplitude = f64::from(magnitude) * 4.0 / FFT_SIZE as f64;
-            let level = db(amplitude).clamp(-110.0, 0.0);
-            ((level + 110.0) * 255.0 / 110.0).round() as u8
+            let level = db(amplitude).clamp(SPECTROGRAM_FLOOR_DB, 0.0);
+            ((level - SPECTROGRAM_FLOOR_DB) * 255.0 / -SPECTROGRAM_FLOOR_DB).round() as u8
         })
         .collect();
+    let spectrum_avg = if auth_audible == 0 {
+        vec![SPECTROGRAM_FLOOR_DB as f32; FFT_SIZE / 2]
+    } else {
+        spectrum_sum
+            .into_iter()
+            .map(|sum| (sum / auth_audible as f64) as f32)
+            .collect()
+    };
     let codec_name = info.codec_name.unwrap_or_default();
     let flac_encoder = encoder.filter(|_| codec_name == "flac");
     Ok(AudioAnalysis {
@@ -389,5 +424,7 @@ pub(crate) fn analyze(
         columns: COLUMNS as u32,
         bins: BINS as u32,
         spectrogram,
+        spectrum_avg,
+        spectrum_peak,
     })
 }

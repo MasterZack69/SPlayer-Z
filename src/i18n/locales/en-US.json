@@ -1669,7 +1669,9 @@
       "silenceGapTime": "Gap time",
       "samplePeakAt": "Sample peak at",
       "interSampleOvers": "Inter-sample overs",
+      "interSampleOversShort": "Overs",
       "clippedStretches": "Clipped stretches",
+      "clippedStretchesShort": "Clipped",
       "dr": "DR"
     },
     "spectrum": {

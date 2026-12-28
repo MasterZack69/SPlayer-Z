@@ -56,6 +56,8 @@ async function measure(track: Track): Promise<AudioAnalysis> {
       bitDepthBasis: native.bitDepthBasis as BitDepthBasis,
       wrongExtension,
       spectrogram: new Uint8Array(native.spectrogram),
+      spectrumAvg: new Float32Array(native.spectrumAvg),
+      spectrumPeak: new Float32Array(native.spectrumPeak),
     };
   } catch (error) {
     streamingLog.warn("Audio analysis failed", error instanceof Error ? error.name : "unknown");
@@ -126,7 +128,11 @@ function hasDetailedMetrics(report: Partial<AudioAnalysis>): report is AudioAnal
     report.silence !== null &&
     Array.isArray(report.channelStats) &&
     report.channelStats.every((channel) => typeof channel?.peakAtSec === "number") &&
-    Array.isArray(report.dcOffsets)
+    Array.isArray(report.dcOffsets) &&
+    report.spectrumAvg instanceof Float32Array &&
+    report.spectrumAvg.length > 0 &&
+    report.spectrumPeak instanceof Float32Array &&
+    report.spectrumPeak.length > 0
   );
 }
 

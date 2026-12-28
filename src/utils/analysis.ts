@@ -3,7 +3,6 @@ import { isLosslessCodec } from "@/utils/quality";
 
 const MINUS = "\u2212";
 const SPECTROGRAM_FLOOR_DB = -110;
-const SPECTROGRAM_SCALE = -SPECTROGRAM_FLOOR_DB / 255;
 const EXTRA_LOSSLESS_CODECS = new Set(["mlp", "shorten", "wmalossless"]);
 const CODEC_DISPLAY_NAMES: Record<string, string> = {
   alac: "ALAC",
@@ -46,12 +45,6 @@ export interface MasteringScore {
   dynamics: number;
   headroom: number;
   clipping: number;
-}
-
-/** Average and peak spectra derived from the quantized mix spectrogram. */
-export interface DerivedSpectrum {
-  average: Float32Array;
-  peak: Float32Array;
 }
 
 /** Energy share of each tonal band relative to total audible power, in dB. */
@@ -206,47 +199,6 @@ export function computeMasteringScore(analysis: AudioAnalysis): MasteringScore |
     headroom,
     clipping,
   };
-}
-
-/**
- * Derive average (audible columns only) and peak per-bin spectra from the quantized spectrogram.
- * @param analysis - Analysis payload holding the column-major spectrogram bytes.
- * @returns Average and peak curves in dB from -110 to 0.
- */
-export function deriveSpectra(analysis: AudioAnalysis): DerivedSpectrum {
-  const { columns, bins, spectrogram } = analysis;
-  const average = new Float32Array(bins);
-  const peak = new Float32Array(bins);
-  if (columns <= 0 || bins <= 0 || spectrogram.length < columns * bins) {
-    average.fill(SPECTROGRAM_FLOOR_DB);
-    peak.fill(SPECTROGRAM_FLOOR_DB);
-    return { average, peak };
-  }
-  const sum = new Float64Array(bins);
-  let audibleColumns = 0;
-  for (let col = 0; col < columns; col++) {
-    const base = col * bins;
-    let loud = false;
-    for (let bin = 0; bin < bins; bin++) {
-      const byte = spectrogram[base + bin];
-      const db = SPECTROGRAM_FLOOR_DB + byte * SPECTROGRAM_SCALE;
-      if (col === 0 || db > peak[bin]) peak[bin] = db;
-      if (db > -60) loud = true;
-    }
-    if (!loud) continue;
-    audibleColumns++;
-    for (let bin = 0; bin < bins; bin++) {
-      sum[bin] += SPECTROGRAM_FLOOR_DB + spectrogram[base + bin] * SPECTROGRAM_SCALE;
-    }
-  }
-  if (audibleColumns === 0) {
-    average.fill(SPECTROGRAM_FLOOR_DB);
-  } else {
-    for (let bin = 0; bin < bins; bin++) {
-      average[bin] = sum[bin] / audibleColumns;
-    }
-  }
-  return { average, peak };
 }
 
 /**

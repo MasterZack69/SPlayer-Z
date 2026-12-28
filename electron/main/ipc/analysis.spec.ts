@@ -63,6 +63,8 @@ const baseMetrics = {
   ],
   dcOffsets: [0],
   silence: { leadingSec: 0, trailingSec: 0, gaps: 0, gapsSec: 0 },
+  spectrumAvg: new Float32Array([-110, -20]),
+  spectrumPeak: new Float32Array([-110, -10]),
 };
 
 it("shares one native measurement between bulk processing and concurrent or subsequent detail views", async () => {

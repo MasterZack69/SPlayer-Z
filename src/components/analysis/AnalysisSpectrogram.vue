@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import type { AudioAnalysis } from "@shared/types/analysis";
-import {
-  computeTonalBalance,
-  deriveSpectra,
-  formatClock,
-  formatFrequency,
-  formatLevel,
-} from "@/utils/analysis";
+import { computeTonalBalance, formatClock, formatFrequency, formatLevel } from "@/utils/analysis";
 
 const props = defineProps<{
   /** Completed track analysis payload. */
@@ -34,14 +28,13 @@ const cursor = ref<{
 let heatmap: HTMLCanvasElement | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
-const derived = computed(() => deriveSpectra(props.analysis));
 const tonalBalance = computed(() =>
-  computeTonalBalance(derived.value.average, props.analysis.sampleRate),
+  computeTonalBalance(props.analysis.spectrumAvg, props.analysis.sampleRate),
 );
 const nyquistHz = computed(() => props.analysis.sampleRate / 2);
 
 const spectrumPaths = computed(() => {
-  const { average, peak } = derived.value;
+  const { spectrumAvg: average, spectrumPeak: peak } = props.analysis;
   const count = average.length;
   if (count < 2) return null;
   const toPath = (values: Float32Array): string => {

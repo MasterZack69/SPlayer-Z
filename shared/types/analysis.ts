@@ -94,6 +94,8 @@ export interface AudioAnalysis {
   columns: number;
   bins: number;
   spectrogram: Uint8Array;
+  spectrumAvg: Float32Array;
+  spectrumPeak: Float32Array;
 }
 
 export type AnalysisSource = Pick<

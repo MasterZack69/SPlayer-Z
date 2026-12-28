@@ -1,4 +1,4 @@
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::{Buffer, Float32Array};
 use napi_derive::napi;
 
 use crate::analysis::{analyze, cancel, AnalysisRequest};
@@ -92,6 +92,8 @@ pub struct JsAudioAnalysis {
     pub columns: u32,
     pub bins: u32,
     pub spectrogram: Buffer,
+    pub spectrum_avg: Float32Array,
+    pub spectrum_peak: Float32Array,
 }
 
 /** Analyze an audio source on a worker thread without affecting playback.
@@ -184,6 +186,8 @@ pub async fn analyze_audio(
         columns: result.columns,
         bins: result.bins,
         spectrogram: result.spectrogram.into(),
+        spectrum_avg: Float32Array::new(result.spectrum_avg),
+        spectrum_peak: Float32Array::new(result.spectrum_peak),
     })
 }
 

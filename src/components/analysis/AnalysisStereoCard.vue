@@ -172,7 +172,7 @@ const dcEntries = computed(() =>
 
       <div
         v-if="stereoReadings.length"
-        class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-on-surface/8 pt-3.5"
+        class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-on-surface/8 pt-3.5 sm:grid-cols-3"
       >
         <div v-for="item in stereoReadings" :key="item.label" class="min-w-0">
           <div class="text-xs text-on-surface-variant/75">{{ item.label }}</div>

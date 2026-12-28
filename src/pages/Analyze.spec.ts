@@ -126,6 +126,8 @@ function makeAnalysis(overrides: Partial<AudioAnalysis> = {}): AudioAnalysis {
     columns: 2,
     bins: 4,
     spectrogram: new Uint8Array([10, 120, 80, 40, 20, 140, 90, 50]),
+    spectrumAvg: new Float32Array([-110, -24, -18, -32]),
+    spectrumPeak: new Float32Array([-110, -12, -10, -20]),
     ...overrides,
   };
 }
@@ -251,6 +253,43 @@ it("shows mastering score, tempo and key, encoder, and samples on Overview", asy
   }
 });
 
+it("shows a dash for key when only BPM is detected", async () => {
+  analysisTrack.value = {
+    id: "bpm-only",
+    title: "Percussion",
+    source: "local",
+    artists: [],
+    duration: 60_000,
+  };
+  vi.stubGlobal("api", {
+    analysis: {
+      analyze: vi.fn().mockResolvedValue(
+        makeAnalysis({
+          music: { bpm: 142, pitchClass: undefined, minor: false },
+        }),
+      ),
+    },
+  });
+  const wrapper = mount(Analyze, {
+    global: {
+      plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } })],
+      components,
+      stubs: iconStubs,
+    },
+  });
+  try {
+    await flushPromises();
+    const music = wrapper.get("[data-music-card]");
+    expect(music.text()).toContain("142");
+    expect(music.text()).toContain("Key");
+    expect(music.text()).toContain("—");
+  } finally {
+    wrapper.unmount();
+    analysisTrack.value = null;
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each([
   ["en-US", en, "truehd", en.quality.dolbyTrueHd],
   ["zh-CN", zh, "eac3", zh.quality.dolbyDigitalPlus],
@@ -366,6 +405,7 @@ it("renders extended Levels and Channels readings for surround tracks", async ()
       "Channels",
       "Spectrogram",
     ]);
+    expect(wrapper.getComponent(STabs).props("animated")).toBe(true);
 
     await tabs[1].trigger("click");
     const levels = wrapper.get("[data-levels-panel]");
@@ -391,9 +431,11 @@ it("renders extended Levels and Channels readings for surround tracks", async ()
       expect(channels.text()).toContain(code);
     }
     expect(channels.text()).toContain("at 1:29");
-    expect(channels.text()).toContain("0:17");
-    expect(channels.text()).toContain("Inter-sample overs");
-    expect(channels.text()).toContain("Clipped stretches");
+    expect(channels.text()).toContain("at 0:17");
+    expect(channels.text()).toContain("Overs");
+    expect(channels.text()).toContain("Clipped");
+    expect(channels.find('[title="Inter-sample overs"]').exists()).toBe(true);
+    expect(channels.find('[title="Clipped stretches"]').exists()).toBe(true);
     expect(channels.text()).toContain("Normal width");
     expect(channels.text()).toContain("+0.61");
     expect(channels.text()).toContain("0.1 dB right");

@@ -232,6 +232,8 @@ export interface JsAudioAnalysis {
   columns: number
   bins: number
   spectrogram: Buffer
+  spectrumAvg: Float32Array
+  spectrumPeak: Float32Array
 }
 
 /** 音频输出设备信息 */

@@ -1669,7 +1669,9 @@
       "silenceGapTime": "空白总时长",
       "samplePeakAt": "采样峰值位置",
       "interSampleOvers": "采样间过载",
+      "interSampleOversShort": "过载",
       "clippedStretches": "削波段数",
+      "clippedStretchesShort": "削波段",
       "dr": "DR"
     },
     "spectrum": {
