@@ -21,8 +21,6 @@ vi.mock("localforage", () => ({
   default: { createInstance: () => ({ setItem: async () => null }) },
 }));
 vi.mock("@/stores/status", () => ({ useStatusStore: () => status }));
-vi.mock("@/stores/media", () => ({ useMediaStore: () => ({ clear: vi.fn() }) }));
-vi.mock("@/stores/theme", () => ({ useThemeStore: () => ({ coverColor: null }) }));
 const status = reactive({ playIndex: 1 });
 
 beforeAll(() => {
@@ -73,7 +71,13 @@ const Button = defineComponent({
     return () => h("button", [slots.default?.(), slots.icon?.()]);
   },
 });
-const Dialog = defineComponent({ setup: () => () => null });
+const Dialog = defineComponent({
+  props: { open: Boolean },
+  setup:
+    (props, { slots }) =>
+    () =>
+      props.open ? h("footer", slots.footer?.({ close: vi.fn() })) : null,
+});
 const Icon = defineComponent({ setup: () => () => h("svg") });
 
 /** Mount either queue view with its actual shared actions and drag composable. */
@@ -111,6 +115,16 @@ describe.each([
   ["popover", QueuePopover],
   ["Now Playing", QueuePanel],
 ] as const)("%s queue", (_, component) => {
+  it("requests a queue reset only after confirmation", async () => {
+    const wrapper = setupQueue(component);
+    await wrapper.findAll("button")[1].trigger("click");
+    expect(actions.stop).not.toHaveBeenCalled();
+    await wrapper.get('footer button[type="error"]').trigger("click");
+    expect(actions.stop).toHaveBeenCalledExactlyOnceWith("clear-queue");
+    expect(wrapper.find("footer").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("labels the queue correctly and reorders from the handle without playing or closing", async () => {
     const wrapper = setupQueue(component);
     expect(wrapper.text()).toContain("Queue");

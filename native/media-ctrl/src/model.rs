@@ -142,6 +142,7 @@ impl From<MetadataParam> for MetadataPayload {
 pub enum PlaybackStatus {
     Playing,
     Paused,
+    Stopped,
 }
 
 #[napi(string_enum)]

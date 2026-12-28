@@ -14,6 +14,12 @@ SPlayer-Z uses Rust and NAPI-RS for decoding, output, metadata, and operating-sy
 
 Recognition capture and Windows taskbar modules have been deleted. Do not re-enable removed subsystems to satisfy a stale reference.
 
+## Linux media controls
+
+Clearing the queue or removing its last entry publishes `Stopped` to MPRIS, clears the track metadata, resets the position to zero and deletes temporary artwork. Pausing and switching tracks keep the media session visible.
+
+Run `dbus-run-session -- cargo test --locked -p media-ctrl -- --include-ignored` to check the MPRIS state changes on a private session bus.
+
 ## Audio architecture
 
 `audio-engine` decodes through `ffmpeg_audio` and outputs through **CPAL**, with Linux PipeWire/PulseAudio support. Only x86_64 and aarch64 Linux are supported; the obsolete WASAPI, CoreAudio, Windows taskbar, and recognition capture modules have been removed. DSP includes equalization, normalization, speed/pitch processing, limiting, and FFT.

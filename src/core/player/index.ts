@@ -5,6 +5,7 @@ import type {
   PlaybackContext,
   PlaybackTransitionMode,
   PlayerEvent,
+  PlayerStopReason,
   Track,
 } from "@shared/types/player";
 import { TRANSITION_LOOKAHEAD_MS } from "@shared/constants/playback";
@@ -700,8 +701,11 @@ export const invalidatePlaybackOperation = (): number => {
   return ++trackToken;
 };
 
-/** 停止播放并重置进度 */
-export const stop = async (): Promise<void> => {
+/**
+ * Stop playback and invalidate outstanding loads before releasing the current track.
+ * @param reason - Clear the queue and its media only on an explicit queue reset.
+ */
+export const stop = async (reason?: PlayerStopReason): Promise<void> => {
   playRequested = false;
   stoppedByUser = true;
   activeSourceProvider = undefined;
@@ -709,9 +713,22 @@ export const stop = async (): Promise<void> => {
   invalidateNextTrackPreload();
   const status = useStatusStore();
   status.trackLoading = false;
-  const result = await window.api.player.stop();
+  if (reason === "clear-queue") {
+    status.playIndex = -1;
+    queue.clearQueue();
+    useMediaStore().clear();
+    extractColorFromUrl(null);
+    abLoop.reset();
+    status.currentSource = null;
+    status.duration = 0;
+    status.position = 0;
+    status.state = "stopped";
+    seekTarget = null;
+    playback.reset();
+  }
+  const result = await window.api.player.stop(reason);
   if (token !== trackToken) return;
-  if (result.success) {
+  if (result.success && reason !== "clear-queue") {
     status.state = "stopped";
     status.position = 0;
     playback.reset();
@@ -1373,24 +1390,19 @@ export const setShuffleMode = (mode: ShuffleMode, resync = false): void => {
 };
 
 /**
- * 从队列移除指定位置的歌曲，自动调整 playIndex
- * @param index - 要移除的队列位置
+ * Remove a queue entry, clearing the media session only for the final entry.
+ * @param index - Position of the entry to remove.
  */
 export const removeFromQueue = async (index: number): Promise<void> => {
   const status = useStatusStore();
-  if (index < 0 || index >= queue.queueLength.value) return;
+  if (!Number.isInteger(index) || index < 0 || index >= queue.queueLength.value) return;
+  if (queue.queueLength.value === 1) return stop("clear-queue");
   const isCurrentPlaying = index === status.playIndex;
   queue.removeFromQueue(index);
   if (index < status.playIndex) {
     // 移除的在当前歌之前，索引前移
     status.playIndex--;
   } else if (isCurrentPlaying) {
-    // 移除的就是当前歌
-    if (queue.queueLength.value === 0) {
-      status.playIndex = -1;
-      await onQueueEnded();
-      return;
-    }
     // 索引越界则回到首位
     if (status.playIndex >= queue.queueLength.value) status.playIndex = 0;
     await loadTrack(status.currentTrack, status.currentPlaybackContext);

@@ -41,7 +41,7 @@ export interface MetadataParam {
 /** 注册媒体事件回调（播放/暂停/上一首/下一首等） */
 export declare function onEvent(callback: (event: MediaEvent) => void): void
 
-export type PlaybackStatus = 'Playing' | 'Paused'
+export type PlaybackStatus = 'Playing' | 'Paused' | 'Stopped'
 
 export interface PlayModeParam {
   shuffle: boolean

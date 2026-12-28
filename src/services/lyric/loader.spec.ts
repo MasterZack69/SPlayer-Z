@@ -63,6 +63,13 @@ beforeEach(() => {
   });
 });
 describe("本地及自托管歌词加载", () => {
+  it("does not restore lyrics when the queue is cleared during resolution", async () => {
+    const loading = loadForTrack(detail);
+    mocks.media.track = null;
+    await loading;
+    expect(mocks.media.setLyric).not.toHaveBeenCalled();
+  });
+
   it("does not reload lyrics for identical directory lists or unrelated settings, and reloads on directory changes", async () => {
     mocks.settings.system.localLyric.enableLocalLyricOverride = true;
     mocks.repo.mockResolvedValue({ ok: true, data: null });

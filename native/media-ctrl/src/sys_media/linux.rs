@@ -35,7 +35,6 @@ enum MprisCommand {
     FlushTimeline,
     UpdatePlayMode(PlayModeParam),
     Enable,
-    Disable,
     RegisterCallback(MediaThreadsafeFunction),
     Shutdown,
 }
@@ -226,6 +225,7 @@ async fn process_metadata(
     player.set_position(Time::from_millis(0));
 }
 
+/// Apply a queued command and release the current artwork when playback is cleared.
 #[allow(clippy::future_not_send)]
 async fn handle_cmd(
     cmd: MprisCommand,
@@ -245,7 +245,13 @@ async fn handle_cmd(
             let status = match p.status {
                 PlaybackStatus::Playing => MprisPlaybackStatus::Playing,
                 PlaybackStatus::Paused => MprisPlaybackStatus::Paused,
+                PlaybackStatus::Stopped => MprisPlaybackStatus::Stopped,
             };
+            if status == MprisPlaybackStatus::Stopped {
+                player.set_position(Time::from_millis(0));
+                player.set_metadata(Metadata::new()).await.ok();
+                *cover_guard = None;
+            }
             player.set_playback_status(status).await.ok();
         }
         MprisCommand::UpdatePlaybackRate(rate) => {
@@ -265,19 +271,16 @@ async fn handle_cmd(
             player.set_shuffle(p.shuffle).await.ok();
         }
         MprisCommand::Enable => {}
-        MprisCommand::Disable => {
-            player
-                .set_playback_status(MprisPlaybackStatus::Stopped)
-                .await
-                .ok();
-            player.set_metadata(Metadata::new()).await.ok();
-        }
     }
     true
 }
 
+/// Ignore positions left in the coalescing mailbox after the track was cleared.
 #[allow(clippy::future_not_send)]
 async fn apply_timeline(player: &Player, timeline: TimelineParam) {
+    if player.playback_status() == MprisPlaybackStatus::Stopped {
+        return;
+    }
     let position = Time::from_millis(timeline.current_ms as i64);
     player.set_position(position);
     if timeline.seeked.unwrap_or(false) {
@@ -343,8 +346,11 @@ impl SystemMediaControls for LinuxImpl {
         self.send_cmd(MprisCommand::Enable);
         Ok(())
     }
+    /// Release the current track when system media controls are disabled.
     fn disable(&self) -> Result<()> {
-        self.send_cmd(MprisCommand::Disable);
+        self.update_playback_status(PlayStateParam {
+            status: PlaybackStatus::Stopped,
+        });
         Ok(())
     }
     fn shutdown(&self) -> Result<()> {
@@ -378,6 +384,56 @@ impl SystemMediaControls for LinuxImpl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Verify that only a stopped session discards metadata, position and its artwork file.
+    #[tokio::test]
+    #[ignore = "requires a session bus, run with dbus-run-session"]
+    async fn stopped_clears_the_track_and_rejects_late_positions() {
+        let player = Player::builder("splayer_z.test")
+            .playback_status(MprisPlaybackStatus::Playing)
+            .metadata(Metadata::builder().title("Test").build())
+            .position(Time::from_millis(500))
+            .build()
+            .await
+            .unwrap();
+        let handler = Arc::new(RwLock::new(None));
+        let file = NamedTempFile::new().unwrap();
+        let path = file.path().to_owned();
+        let mut artwork = Some(file);
+        let change = |status| MprisCommand::UpdatePlaybackStatus(PlayStateParam { status });
+
+        handle_cmd(
+            change(PlaybackStatus::Paused),
+            &player,
+            &handler,
+            &mut artwork,
+        )
+        .await;
+        assert_eq!(player.metadata().title(), Some("Test"));
+        assert_eq!(player.position(), Time::from_millis(500));
+        assert!(path.exists());
+
+        handle_cmd(
+            change(PlaybackStatus::Stopped),
+            &player,
+            &handler,
+            &mut artwork,
+        )
+        .await;
+        apply_timeline(
+            &player,
+            TimelineParam {
+                current_ms: 501.0,
+                total_ms: 1000.0,
+                seeked: None,
+            },
+        )
+        .await;
+        assert_eq!(player.playback_status(), MprisPlaybackStatus::Stopped);
+        assert_eq!(*player.metadata(), Metadata::new());
+        assert_eq!(player.position(), Time::from_millis(0));
+        assert!(!path.exists());
+    }
 
     #[test]
     fn timeline_mailbox_keeps_only_latest_value() {

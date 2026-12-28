@@ -53,6 +53,7 @@ import type {
   RepeatMode,
   ShuffleMode,
   PlayerState,
+  PlayerStopReason,
   TransitionPreference,
 } from "@shared/types/player";
 import type { MediaEvent } from "@main/services/media";
@@ -150,6 +151,8 @@ const classifyPlaybackError = (error: unknown): ErrorCode => {
 };
 
 let eventPlayer: InstanceType<AudioEngineModule["AudioPlayer"]> | null = null;
+/** Engine stops during track changes keep the last published MPRIS track. */
+let hasCurrentTrack = false;
 let desktopVolume: DesktopVolume | undefined;
 let exclusiveOutput: string | null = null;
 
@@ -172,7 +175,8 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
       case "ended":
       case "sourceError": {
         const terminal = event.type !== "stateChanged";
-        const state = terminal ? "stopped" : ((event.state ?? "idle") as PlayerState);
+        const state =
+          terminal || !hasCurrentTrack ? "stopped" : ((event.state ?? "idle") as PlayerState);
         if (terminal) {
           releasePowerBlocker();
         } else {
@@ -182,10 +186,8 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
           updatePowerBlocker(playing);
         }
         setTrayPlayState(state === "playing" ? "playing" : "paused");
-        if (state === "playing") {
-          mediaService.setPlayState({ status: "Playing" });
-        } else if (state === "paused" || state === "stopped") {
-          mediaService.setPlayState({ status: "Paused" });
+        if (hasCurrentTrack && (state === "playing" || state === "paused" || state === "stopped")) {
+          mediaService.setPlayState({ status: state === "playing" ? "Playing" : "Paused" });
         }
         nowPlaying.onPlayStateChange(state);
         streamingPlayback.onStreamingState(state);
@@ -194,8 +196,8 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
           terminal,
           data: {
             state,
-            position: toDisplayPositionMs(toMs(inst.getPosition())),
-            duration: toDisplayDurationMs(toMs(inst.getDuration())),
+            position: hasCurrentTrack ? toDisplayPositionMs(toMs(inst.getPosition())) : 0,
+            duration: hasCurrentTrack ? toDisplayDurationMs(toMs(inst.getDuration())) : 0,
             volume: desktopVolume?.gain ?? inst.getVolume(),
             speed: inst.getSpeed(),
             isFinished: false,
@@ -223,6 +225,7 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         break;
       }
       case "position": {
+        if (!hasCurrentTrack) break;
         const posMs = toDisplayPositionMs(toMs(event.position ?? 0));
         const durMs = toDisplayDurationMs(toMs(event.duration ?? 0));
         const endPosition = toDisplayPositionMs(
@@ -355,6 +358,7 @@ const completeTrackLoad = (
   const localCover = isRemote ? null : (getPlayer().getCoverRaw() ?? null);
   const artistText = formatArtists(displayArtists);
   const header = artistText ? `${displayTitle} - ${artistText}` : displayTitle || appName;
+  hasCurrentTrack = true;
   mediaService.setMetadata({
     title: displayTitle,
     artists: artistNames(displayArtists),
@@ -587,7 +591,14 @@ export const registerPlayerIpc = (): void => {
           : undefined;
       const coverUrl =
         coverFetchUrl && /^https?:\/\//i.test(coverFetchUrl) ? coverFetchUrl : undefined;
-      // 写一次 SMTC/托盘/标题
+      /**
+       * Publish the pending track while its decoder opens.
+       * @param title - Display title.
+       * @param artists - Credited artists.
+       * @param album - Album title.
+       * @param coverData - Embedded artwork, when available.
+       * @param durationMs - Display duration in milliseconds.
+       */
       const applyDisplay = (
         title: string,
         artists: Artist[],
@@ -597,6 +608,7 @@ export const registerPlayerIpc = (): void => {
       ): void => {
         const artistText = formatArtists(artists);
         const header = artistText ? `${title} - ${artistText}` : title || appName;
+        hasCurrentTrack = true;
         mediaService.setMetadata({
           title,
           artists: artistNames(artists),
@@ -707,11 +719,14 @@ export const registerPlayerIpc = (): void => {
     }
   });
 
-  // 停止播放并释放资源
-  ipcMain.handle("player:stop", () => {
+  ipcMain.handle("player:stop", (_event, reason?: PlayerStopReason) => {
     releasePowerBlocker();
     loadSeq++;
     void streamingPlayback.stopStreamingPlayback();
+    if (reason === "clear-queue") {
+      hasCurrentTrack = false;
+      mediaService.setPlayState({ status: "Stopped" });
+    }
     try {
       cancelPreparedTrack();
       cancelPendingReinit();

@@ -5,6 +5,7 @@ import type { HotkeyActionId, HotkeyBinding, HotkeyConflict } from "@shared/type
 import type {
   LoadOptions,
   PlaybackTransitionMode,
+  PlayerStopReason,
   Track,
   TransitionPreference,
 } from "@shared/types/player";
@@ -108,8 +109,12 @@ const api = {
     play: () => ipcRenderer.invoke("player:play"),
     // 暂停播放
     pause: () => ipcRenderer.invoke("player:pause"),
-    // 停止播放
-    stop: () => ipcRenderer.invoke("player:stop"),
+    /**
+     * Forward the stop reason so a track switch keeps its media session.
+     * @param reason - Explicit queue reset, if requested.
+     * @returns The engine stop result.
+     */
+    stop: (reason?: PlayerStopReason) => ipcRenderer.invoke("player:stop", reason),
     /**
      * 单曲重播需要在原生播放事件前开启新的统计轮次
      * @param position - 目标位置，单位为毫秒

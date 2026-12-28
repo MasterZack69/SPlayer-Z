@@ -4,6 +4,9 @@ import type { Platform } from "./platform";
 /** 播放器状态 */
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "stopped";
 
+/** Only clearing the queue removes the current track from system media controls. */
+export type PlayerStopReason = "clear-queue";
+
 /** 循环模式 */
 export type RepeatMode = "list" | "one";
 
@@ -369,8 +372,12 @@ export interface PlayerApi {
   play: () => Promise<IpcResponse>;
   /** 暂停播放 */
   pause: () => Promise<IpcResponse>;
-  /** 停止播放 */
-  stop: () => Promise<IpcResponse>;
+  /**
+   * Stop the audio engine and optionally clear the system media session.
+   * @param reason - Omit to keep track metadata during an engine stop.
+   * @returns Whether the engine stopped successfully.
+   */
+  stop: (reason?: PlayerStopReason) => Promise<IpcResponse>;
   /**
    * 跳转到指定位置，单曲循环重播需要同时开启统计轮次
    * @param positionMs - 目标位置，单位为毫秒

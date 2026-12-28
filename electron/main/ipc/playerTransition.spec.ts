@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => ({
   pauseImmediately: vi.fn(),
   seek: vi.fn(),
   metadata: vi.fn(),
+  playState: vi.fn(),
+  timeline: vi.fn(),
+  fetchBytes: vi.fn(),
   prepareTransition: vi.fn(),
   cancel: vi.fn(),
   streamingPrepare: vi.fn(),
@@ -97,8 +100,8 @@ vi.mock("@main/utils/logger", () => ({
 vi.mock("@main/services/media", () => ({
   setMetadata: mocks.metadata,
   setPlayMode: mocks.mode,
-  setPlayState: vi.fn(),
-  setTimeline: vi.fn(),
+  setPlayState: mocks.playState,
+  setTimeline: mocks.timeline,
   onEvent: (callback: typeof mocks.mediaEvent) => {
     mocks.mediaEvent = callback;
   },
@@ -111,7 +114,7 @@ vi.mock("@main/utils/broadcast", () => ({ sendToMain: mocks.send }));
 vi.mock("@main/utils/encoding", () => ({}));
 vi.mock("@main/utils/protocol", () => ({ toCacheUrl: () => undefined }));
 vi.mock("@main/utils/config", () => ({ appName: "SPlayer-Z" }));
-vi.mock("@main/utils/fetchBytes", () => ({}));
+vi.mock("@main/utils/fetchBytes", () => ({ fetchBytes: mocks.fetchBytes }));
 vi.mock("@main/utils/powerBlocker", () => ({
   updatePowerBlocker: mocks.updatePower,
   releasePowerBlocker: mocks.releasePower,
@@ -196,6 +199,60 @@ describe("交接响应的主进程竞态保护", () => {
   afterEach(async () => {
     const { stopDeviceMonitoring } = await import("@main/services/device");
     stopDeviceMonitoring();
+  });
+
+  it("keeps MPRIS stopped after clearing until the next track is published", async () => {
+    await invoke("player:load", "first.flac", options);
+    mocks.playState.mockClear();
+    mocks.stop.mockImplementationOnce(() =>
+      mocks.nativeEvent({ type: "stateChanged", state: "stopped" }),
+    );
+    await invoke("player:stop", "clear-queue");
+    mocks.nativeEvent({ type: "stateChanged", state: "stopped" });
+    mocks.nativeEvent({ type: "stateChanged", state: "paused" });
+    mocks.nativeEvent({ type: "position" });
+    expect(mocks.playState).toHaveBeenCalledExactlyOnceWith({ status: "Stopped" });
+    expect(mocks.timeline).not.toHaveBeenCalled();
+    expect(mocks.send).toHaveBeenLastCalledWith(
+      "player:event",
+      expect.objectContaining({
+        type: "status",
+        data: expect.objectContaining({ state: "stopped", position: 0, duration: 0 }),
+      }),
+    );
+
+    await invoke("player:load", "next.flac", options);
+    expect(mocks.playState).toHaveBeenLastCalledWith({ status: "Playing" });
+    mocks.nativeEvent({ type: "stateChanged", state: "paused" });
+    expect(mocks.playState).toHaveBeenLastCalledWith({ status: "Paused" });
+  });
+
+  it("keeps the MPRIS track visible during automatic and manual switches", async () => {
+    await invoke("player:load", "first.flac", options);
+    mocks.playState.mockClear();
+    mocks.metadata.mockClear();
+    mocks.nativeEvent({ type: "ended" });
+    await invoke("player:stop");
+    mocks.nativeEvent({ type: "stateChanged", state: "stopped" });
+    expect(mocks.metadata).not.toHaveBeenCalled();
+    expect(mocks.playState).toHaveBeenLastCalledWith({ status: "Paused" });
+    await invoke("player:load", "next.flac", options);
+    expect(mocks.playState).not.toHaveBeenCalledWith({ status: "Stopped" });
+    expect(mocks.playState).toHaveBeenLastCalledWith({ status: "Playing" });
+  });
+
+  it("discards remote artwork that arrives after the queue is cleared", async () => {
+    const cover = Promise.withResolvers<Buffer>();
+    mocks.fetchBytes.mockReturnValueOnce(cover.promise);
+    await invoke("player:load", "streaming://server/song", {
+      meta: { ...options.meta, source: "streaming", cover: "streaming-cover://server/cover" },
+    });
+    expect(mocks.fetchBytes).toHaveBeenCalledOnce();
+    await invoke("player:stop", "clear-queue");
+    mocks.metadata.mockClear();
+    cover.resolve(Buffer.from("image"));
+    await cover.promise;
+    expect(mocks.metadata).not.toHaveBeenCalled();
   });
 
   it.each([true, false])("publishes the file advisory (%s) on local loads", async (explicit) => {

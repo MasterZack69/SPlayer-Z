@@ -117,6 +117,42 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("clearing the playback queue", () => {
+  it.each(["clear all", "remove last", "remove unselected last"])(
+    "clears the current media and position on %s",
+    async (action) => {
+      const queue = await import("@/stores/queue");
+      if (action !== "clear all") queue.setQueue([tracks[0]]);
+      if (action === "remove unselected last") status.playIndex = -1;
+      media.setPlaybackContext({ originType: "page", originId: "songs" });
+      if (action === "clear all") await player.stop("clear-queue");
+      else await player.removeFromQueue(0);
+      expect(mocks.stop).toHaveBeenCalledExactlyOnceWith("clear-queue");
+      expect(queue.queueLength.value).toBe(0);
+      expect(status.playIndex).toBe(-1);
+      expect(status.state).toBe("stopped");
+      expect(status.currentSource).toBeNull();
+      expect(status.position).toBe(0);
+      expect(status.duration).toBe(0);
+      expect(playback.getCurrentTime()).toBe(0);
+      expect(media.track).toBeNull();
+      expect(media.playbackContext).toBeUndefined();
+      expect(window.api.nowPlaying.update).toHaveBeenLastCalledWith({
+        track: null,
+        lyric: [],
+        source: null,
+      });
+    },
+  );
+
+  it("switches to the next entry without clearing the media session", async () => {
+    await player.removeFromQueue(0);
+    expect(mocks.stop).toHaveBeenCalledExactlyOnceWith();
+    expect(media.track?.id).toBe(tracks[1].id);
+    expect(status.playIndex).toBe(0);
+  });
+});
+
 describe("single-entry queue navigation", () => {
   it.each([
     ["playing", "off"],

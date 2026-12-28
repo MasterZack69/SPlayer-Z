@@ -52,14 +52,16 @@ const readLocal = async (
 };
 
 /**
- * 提交歌词
- * @param token - 竞态 token
- * @param source - 歌词源
- * @param input - 歌词内容
+ * Discard lyrics that resolve after the track was replaced or cleared.
+ * @param token - Generation that requested the lyrics.
+ * @param source - Selected lyric source.
+ * @param input - Resolved lyric content.
  */
 const commit = (token: number, source: LyricData, input: LyricInput | null): void => {
   if (token !== currentToken) return;
-  useMediaStore().setLyric(source, input);
+  const media = useMediaStore();
+  if (source && !media.track) return;
+  media.setLyric(source, input);
 };
 
 /**
