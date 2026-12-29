@@ -155,6 +155,12 @@ const appearanceCategory: SettingCategory = {
           component: SongListColumnsConfig,
         },
         {
+          key: "analysisListColumns",
+          type: "custom",
+          component: SongListColumnsConfig,
+          componentProps: { analysisLayout: true },
+        },
+        {
           key: "sidebarCollapsed",
           type: "switch",
           binding: { store: "settings", path: "appearance.sidebarCollapsed" },

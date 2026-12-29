@@ -2,12 +2,14 @@
 import { createSettingsDragSort } from "@/composables/useSettingsDragSort";
 import { useSettingsStore } from "@/stores/settings";
 import {
+  ANALYSIS_LIST_COLUMNS,
   SONG_LIST_COLUMNS,
   SONG_LIST_COLUMN_LABELS,
   type SongListColumn,
 } from "@/utils/songListColumns";
 
 defineOptions({ inheritAttrs: false });
+const props = defineProps<{ analysisLayout?: boolean }>();
 const { t } = useI18n();
 const settings = useSettingsStore();
 const open = ref(false);
@@ -17,8 +19,15 @@ const listEl = ref<HTMLElement | null>(null);
 
 watch(open, (value) => {
   if (!value) return;
-  order.value = [...settings.appearance.songListColumnOrder];
-  hidden.value = [...settings.appearance.songListHiddenColumns];
+  const { appearance } = settings;
+  order.value = [
+    ...(props.analysisLayout ? appearance.analysisListColumnOrder : appearance.songListColumnOrder),
+  ];
+  hidden.value = [
+    ...(props.analysisLayout
+      ? appearance.analysisListHiddenColumns
+      : appearance.songListHiddenColumns),
+  ];
 });
 
 /** Move a built-in column within the dialog's unsaved layout.
@@ -71,14 +80,19 @@ const setVisible = (column: SongListColumn, visible: boolean): void => {
 
 /** Restore the default layout in the draft without saving it. */
 const reset = (): void => {
-  order.value = [...SONG_LIST_COLUMNS];
+  order.value = [...(props.analysisLayout ? ANALYSIS_LIST_COLUMNS : SONG_LIST_COLUMNS)];
   hidden.value = [];
 };
 
 /** Save the draft through the persistent appearance store. */
 const save = (): void => {
-  settings.appearance.songListColumnOrder = [...order.value];
-  settings.appearance.songListHiddenColumns = [...hidden.value];
+  if (props.analysisLayout) {
+    settings.appearance.analysisListColumnOrder = [...order.value];
+    settings.appearance.analysisListHiddenColumns = [...hidden.value];
+  } else {
+    settings.appearance.songListColumnOrder = [...order.value];
+    settings.appearance.songListHiddenColumns = [...hidden.value];
+  }
   open.value = false;
 };
 </script>
@@ -89,7 +103,9 @@ const save = (): void => {
   </SButton>
   <SDialog
     v-model:open="open"
-    :title="t('settings.songListColumns.label')"
+    :title="
+      t(analysisLayout ? 'settings.analysisListColumns.label' : 'settings.songListColumns.label')
+    "
     :description="t('settings.songListColumns.hint')"
     width="min(460px, calc(100vw - 32px))"
   >

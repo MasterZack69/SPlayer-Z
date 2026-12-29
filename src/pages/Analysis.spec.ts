@@ -7,9 +7,9 @@ import zh from "@/i18n/locales/zh-CN.json";
 import FileCacheManager from "@/components/settings/custom/FileCacheManager.vue";
 import { dialog } from "@/composables/useDialog";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
-import { verdicts } from "@/services/libraryAnalysis";
+import { analysisSummaries } from "@/services/libraryAnalysis";
 import type { Track } from "@shared/types/player";
-import { analysisKey } from "@shared/types/analysis";
+import { analysisKey, type AnalysisSummary } from "@shared/types/analysis";
 import Analysis from "./Analysis.vue";
 
 const library = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ vi.mock("@/components/list/SongList.vue", () => ({
 it.each(["analysis", "all"])(
   "resets the open list after clearing %s in Settings",
   async (action) => {
-    const pending = Promise.withResolvers<[string, string][]>();
+    const pending = Promise.withResolvers<[string, AnalysisSummary][]>();
     const cache = {
       getStats: vi
         .fn()
@@ -89,7 +89,7 @@ it.each(["analysis", "all"])(
           : wrapper.findAll("button").find((item) => item.text() === "Clear All")!;
       expect(button.attributes("disabled")).toBeUndefined();
       analysisTrack.value = library.tracks[0];
-      verdicts.set(analysisKey(library.tracks[0]), "failed");
+      analysisSummaries.set(analysisKey(library.tracks[0]), { verdict: "failed" });
       selectedVerdicts.add("failed");
       await button.trigger("click");
       await flushPromises();
@@ -101,7 +101,7 @@ it.each(["analysis", "all"])(
       await flushPromises();
       if (action === "analysis") expect(cache.clear).toHaveBeenCalledWith("analysis");
       else expect(cache.clearAllByKind).toHaveBeenCalledWith("file");
-      pending.resolve([[analysisKey(library.tracks[1]), "genuine"]]);
+      pending.resolve([[analysisKey(library.tracks[1]), { verdict: "genuine" }]]);
       await flushPromises();
       expect(analysisTrack.value).toBeNull();
       expect(selectedVerdicts.size).toBe(0);
@@ -114,7 +114,7 @@ it.each(["analysis", "all"])(
       wrapper.unmount();
       analysisTrack.value = null;
       selectedVerdicts.clear();
-      verdicts.clear();
+      analysisSummaries.clear();
       vi.unstubAllGlobals();
     }
   },
@@ -124,10 +124,12 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
   const verdict = vi
     .fn()
     .mockRejectedValueOnce(new Error("Missing file"))
-    .mockResolvedValueOnce("hiRes")
-    .mockResolvedValueOnce("hiRes")
-    .mockResolvedValue("genuine");
-  const restore = vi.fn().mockResolvedValue([[analysisKey(library.tracks[1]), "hiRes"]]);
+    .mockResolvedValueOnce({ verdict: "hiRes" })
+    .mockResolvedValueOnce({ verdict: "hiRes" })
+    .mockResolvedValue({ verdict: "genuine" });
+  const restore = vi
+    .fn()
+    .mockResolvedValue([[analysisKey(library.tracks[1]), { verdict: "hiRes" }]]);
   vi.stubGlobal("api", { analysis: { verdict, restore } });
   const router = createRouter({
     history: createMemoryHistory(),
@@ -186,7 +188,7 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
   } finally {
     wrapper.unmount();
     selectedVerdicts.clear();
-    verdicts.clear();
+    analysisSummaries.clear();
     vi.unstubAllGlobals();
   }
 });
@@ -196,10 +198,10 @@ it.each([
   ["zh-CN", zh.analysis],
 ] as const)("keeps Atmos separate from ordinary lossy tracks in %s", async (locale, copy) => {
   const [atmos, ordinary] = library.tracks;
-  const verdict = vi.fn(async (track: Track) =>
-    track.id === atmos.id ? "dolbyAtmos" : "lossyCodec",
-  );
-  const restore = vi.fn().mockResolvedValue([[analysisKey(atmos), "dolbyAtmos"]]);
+  const verdict = vi.fn(async (track: Track) => ({
+    verdict: track.id === atmos.id ? "dolbyAtmos" : "lossyCodec",
+  }));
+  const restore = vi.fn().mockResolvedValue([[analysisKey(atmos), { verdict: "dolbyAtmos" }]]);
   vi.stubGlobal("api", { analysis: { verdict, restore } });
   const router = createRouter({
     history: createMemoryHistory(),
@@ -242,7 +244,7 @@ it.each([
   } finally {
     wrapper.unmount();
     selectedVerdicts.clear();
-    verdicts.clear();
+    analysisSummaries.clear();
     vi.unstubAllGlobals();
   }
 });

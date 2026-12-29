@@ -423,7 +423,9 @@
       "byCtime": "按创建时间",
       "byName": "按名称",
       "byTrackCount": "按歌曲数量",
-      "byTrack": "按曲目编号"
+      "byTrack": "按曲目编号",
+      "byMasteringScore": "按母带评分",
+      "byDrMeter": "按 DR 表读数"
     },
     "context": {
       "play": "播放",
@@ -1162,6 +1164,10 @@
       "label": "歌单显示封面",
       "description": "侧边栏的歌单项以歌单封面替代默认图标"
     },
+    "analysisListColumns": {
+      "label": "分析页歌曲列表列",
+      "description": "选择分析页歌曲列表显示的列及其顺序"
+    },
     "songListColumns": {
       "label": "歌曲列表列",
       "description": "选择显示的列及其顺序",
@@ -1506,6 +1512,7 @@
     "title": "音频分析",
     "eyebrow": "音轨分析",
     "verdict": "频谱判断",
+    "verdictColumn": "判断结果",
     "openReport": "打开《{title}》的音频分析",
     "cutoff": "截止频率",
     "observedEdge": "观察到的边缘",

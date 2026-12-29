@@ -259,6 +259,8 @@ export interface AppearanceSettings {
   /** Shared song-table column order and visibility. */
   songListColumnOrder: SongListColumn[];
   songListHiddenColumns: SongListColumn[];
+  analysisListColumnOrder: SongListColumn[];
+  analysisListHiddenColumns: SongListColumn[];
   /** 布局模式 */
   layoutMode: LayoutMode;
   /** 路由切换动效 */

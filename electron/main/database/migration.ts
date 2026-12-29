@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 
 /** 当前 schema 版本 */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 type TableInfoRow = { name: string };
 
@@ -103,6 +103,12 @@ export const migrate = (d: Database.Database): void => {
     if (!hasColumn(d, "analysis_verdicts", "source_key"))
       d.exec("ALTER TABLE analysis_verdicts ADD COLUMN source_key TEXT");
     v = 11;
+  }
+
+  if (v < 12) {
+    if (!hasColumn(d, "analysis_verdicts", "metrics"))
+      d.exec("ALTER TABLE analysis_verdicts ADD COLUMN metrics TEXT");
+    v = 12;
   }
 
   if (v < SCHEMA_VERSION) v = SCHEMA_VERSION;

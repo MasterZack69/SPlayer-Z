@@ -12,7 +12,11 @@ import IconLucideUserRound from "~icons/lucide/user-round";
 import IconLucideImagePlus from "~icons/lucide/image-plus";
 import IconLucideDatabase from "~icons/lucide/database";
 import { useCacheStats } from "@/composables/useCacheStats";
-import { analysisProgress, clearAnalysisCache, verdicts } from "@/services/libraryAnalysis";
+import {
+  analysisProgress,
+  clearAnalysisCache,
+  analysisSummaries,
+} from "@/services/libraryAnalysis";
 
 defineOptions({ inheritAttrs: false });
 
@@ -30,7 +34,7 @@ const fileStats = computed(() => stats.value.filter((stat) => stat.kind === "fil
 const totalSize = computed(() => fileStats.value.reduce((sum, stat) => sum + stat.size, 0));
 const hasAnalysis = computed(
   () =>
-    verdicts.size > 0 ||
+    analysisSummaries.size > 0 ||
     !!analysisProgress.value ||
     fileStats.value.some((stat) => stat.hasResults),
 );

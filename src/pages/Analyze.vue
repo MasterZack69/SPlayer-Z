@@ -8,8 +8,8 @@ import { useLibraryStore } from "@/stores/library";
 import { useMediaStore } from "@/stores/media";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
+import { computeMasteringScore } from "@shared/utils/analysis";
 import {
-  computeMasteringScore,
   formatBitRate,
   formatClock,
   formatCodecName,

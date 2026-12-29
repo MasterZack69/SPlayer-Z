@@ -423,7 +423,9 @@
       "byCtime": "Sort by Created Time",
       "byName": "Sort by Name",
       "byTrackCount": "Sort by Song Count",
-      "byTrack": "Sort by Track Number"
+      "byTrack": "Sort by Track Number",
+      "byMasteringScore": "Sort by Mastering Score",
+      "byDrMeter": "Sort by DR Meter"
     },
     "context": {
       "play": "Play",
@@ -1168,6 +1170,10 @@
       "label": "Show Playlist Covers",
       "description": "Show playlist covers instead of default icons in the sidebar"
     },
+    "analysisListColumns": {
+      "label": "Analysis Song List Columns",
+      "description": "Choose which columns appear in Analysis and their order"
+    },
     "songListColumns": {
       "label": "Song List Columns",
       "description": "Choose which columns appear and their order",
@@ -1507,6 +1513,7 @@
     "eyebrow": "Track analysis",
     "description": "Measured levels and frequency content.",
     "verdict": "Spectrum verdict",
+    "verdictColumn": "Verdict",
     "openReport": "Open audio analysis for {title}",
     "cutoff": "Cutoff",
     "observedEdge": "Observed edge",

@@ -1,4 +1,3 @@
-import type { AudioAnalysis } from "@shared/types/analysis";
 import { isLosslessCodec } from "@/utils/quality";
 
 const MINUS = "\u2212";
@@ -37,14 +36,6 @@ const SPEAKER_NAME_KEYS: Record<string, string> = {
   Lb: "analysis.speakers.rearLeft",
   Rb: "analysis.speakers.rearRight",
 };
-
-/** Computed mastering score breakdown out of 100. */
-export interface MasteringScore {
-  score: number;
-  dynamics: number;
-  headroom: number;
-  clipping: number;
-}
 
 /**
  * Format a decibel reading with a typographic minus sign and silence indicator.
@@ -169,24 +160,4 @@ export function channelSpeakerCode(channels: number, index: number): string {
 export function channelSpeakerNameKey(channels: number, index: number): string | undefined {
   const code = SPEAKER_CODES[channels]?.[index];
   return code ? SPEAKER_NAME_KEYS[code] : undefined;
-}
-
-/**
- * Score mastering quality out of 100 from DR, true peak headroom, and clipping stretches.
- * @param analysis - Completed track analysis payload.
- * @returns Score breakdown, or null when DR is unavailable (for example, silence).
- */
-export function computeMasteringScore(analysis: AudioAnalysis): MasteringScore | null {
-  if (analysis.drTt === undefined) return null;
-  const dynamics = Math.round(Math.max(0, Math.min(1, (Math.round(analysis.drTt) - 4) / 10)) * 50);
-  const headroom = Math.round(Math.max(0, Math.min(1, (1.5 - analysis.truePeakDbtp) / 2.5)) * 25);
-  const runs = analysis.channelStats.reduce((sum, channel) => sum + channel.clippedRuns, 0);
-  const minutes = Math.max(analysis.durationMs / 60_000, 0.5);
-  const clipping = Math.round(Math.max(0, Math.min(25, 25 - (runs / minutes) * 5)));
-  return {
-    score: dynamics + headroom + clipping,
-    dynamics,
-    headroom,
-    clipping,
-  };
 }

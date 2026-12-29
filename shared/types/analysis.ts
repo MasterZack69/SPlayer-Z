@@ -131,9 +131,23 @@ export function analysisKey(track: AnalysisSource, fileVersion?: string): string
   ]);
 }
 
+/** Compact report fields available for analyzed tracks. */
+export interface AnalysisMetrics {
+  codec?: string;
+  bitDepth?: number;
+  sampleRate?: number;
+  masteringScore?: number;
+  drMeter?: number;
+}
+
+/** Saved verdicts can predate the availability of detailed measurements. */
+export interface AnalysisSummary extends AnalysisMetrics {
+  verdict: string;
+}
+
 /** Renderer access to independent track analysis. */
 export interface AnalysisApi {
-  restore: (trackIds: string[]) => Promise<[string, string][]>;
+  restore: (trackIds: string[]) => Promise<[string, AnalysisSummary][]>;
   analyze: (track: Track) => Promise<AudioAnalysis>;
-  verdict: (track: Track) => Promise<string>;
+  verdict: (track: Track) => Promise<AnalysisSummary>;
 }

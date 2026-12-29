@@ -91,6 +91,10 @@ Local PCM preloading and crossfade remain available without a song cache. Stream
 
 **Analysis** reuses saved verdicts and spectrograms for unchanged local library songs across restarts. Select **Unchecked** to find songs without a result or **Failed** to find songs that could not be analyzed. Run **Analyze All** to check new or changed songs.
 
+Click **Title** in Analysis to sort by **Mastering Score** or **DR Meter** in either direction.
+The score appears as a number out of 100. The DR meter shows the rounded DR reading from the
+Levels tab. A dash means the measurement is unavailable. Those songs sort last in both directions.
+
 Open **More** (⋯) beside **Analyze All** to shuffle the filtered list or enter **Batch Manage**. Select songs and choose **Analyze** to check just those songs. Use the progress button to pause or resume the scan.
 
 Clearing **Analysis reports and verdicts** or choosing **Clear All** in **Local & Cache** stops any running or paused analysis and returns all tracks to **Unchecked**. Changing the cache directory keeps saved verdicts. Opening a song with a missing report regenerates its spectrogram.
@@ -103,10 +107,14 @@ About identifies MasterZack69 as maintainer and acknowledges upstream SPlayer-Ne
 
 ## Song-list columns
 
-Open **Appearance → Song List Columns → Configure** to hide or reorder the built-in
-columns. Drag a handle, or focus it and use the up/down arrow keys. Title remains
-visible. Confirm saves the layout across song lists and app restarts; Cancel discards
-changes. Reset restores the default order and visibility in the editor until confirmed.
+Open **Appearance → Song List Columns → Configure** to hide or reorder the usual song columns.
+Use **Appearance → Analysis Song List Columns → Configure** for the separate Analysis layout.
+It starts with all eight columns visible, in order of track number, title, verdict, codec,
+bit depth, sample rate, mastering score, and DR meter.
+
+Drag a handle, or focus it and use the up/down arrow keys. Title remains visible.
+Confirm saves the selected layout across app restarts. Cancel discards changes.
+Reset restores the default order and visibility in the editor until confirmed.
 Pages may still omit columns that do not apply to their content. There are no custom columns.
 
 Sidebar and column configuration use lifted drag previews that follow the pointer,

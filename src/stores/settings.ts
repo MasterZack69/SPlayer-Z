@@ -1,4 +1,5 @@
 import {
+  ANALYSIS_LIST_COLUMNS,
   SONG_LIST_COLUMNS,
   normalizeSongListColumnOrder,
   normalizeSongListHiddenColumns,
@@ -155,6 +156,8 @@ export const useSettingsStore = defineStore(
       songListStyle: "comfortable",
       songListColumnOrder: [...SONG_LIST_COLUMNS],
       songListHiddenColumns: [],
+      analysisListColumnOrder: [...ANALYSIS_LIST_COLUMNS],
+      analysisListHiddenColumns: [],
       routeTransition: "fade",
       seamlessTransition: false,
       reduceMotion: false,
@@ -486,9 +489,19 @@ export const useSettingsStore = defineStore(
         lyric.lyricFormatOrder = reconcileOrder(lyric.lyricFormatOrder, DEFAULT_LYRIC_FORMAT_ORDER);
         appearance.songListColumnOrder = normalizeSongListColumnOrder(
           appearance.songListColumnOrder,
+          SONG_LIST_COLUMNS,
         );
         appearance.songListHiddenColumns = normalizeSongListHiddenColumns(
           appearance.songListHiddenColumns,
+          SONG_LIST_COLUMNS,
+        );
+        appearance.analysisListColumnOrder = normalizeSongListColumnOrder(
+          appearance.analysisListColumnOrder,
+          ANALYSIS_LIST_COLUMNS,
+        );
+        appearance.analysisListHiddenColumns = normalizeSongListHiddenColumns(
+          appearance.analysisListHiddenColumns,
+          ANALYSIS_LIST_COLUMNS,
         );
         appearance.sidebarNavGroups = reconcileNavGroups(appearance.sidebarNavGroups ?? []);
         appearance.sidebarNavPlacementFixes = applyNavPlacementFixes(

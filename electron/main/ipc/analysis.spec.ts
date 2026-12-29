@@ -45,7 +45,7 @@ beforeEach(() => {
   db = new DatabaseSync(join(directory, "library.db"));
   db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, codec TEXT, cue_audio_path TEXT,
     cue_start_ms INTEGER, cue_end_ms INTEGER, file_mtime INTEGER, file_size INTEGER);
-    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, source_key TEXT, verdict TEXT);`);
+    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, source_key TEXT, verdict TEXT, metrics TEXT);`);
   cache = registerAnalysisIpc();
 });
 afterEach(() => {
@@ -91,12 +91,53 @@ it("shares one native measurement between bulk processing and concurrent or subs
     handlers.get("analysis:verdict")(null, track),
     handlers.get("analysis:analyze")(null, track),
   ]);
-  expect(verdict).toBe("genuine");
+  expect(verdict).toEqual({ verdict: "genuine", codec: "flac" });
   expect(detail.spectrogram).toEqual(new Uint8Array([12, 34]));
   await handlers.get("analysis:analyze")(null, track);
   expect(mocks.measure).toHaveBeenCalledTimes(1);
   await handlers.get("analysis:verdict")(null, { ...track, cueStartMs: 1000 });
   expect(mocks.measure).toHaveBeenCalledTimes(2);
+});
+
+it("persists compact list measurements and recovers older entries from a verified report once", async () => {
+  const path = join(directory, "measured.flac");
+  const track = { id: "measured", source: "local", path } as Track;
+  writeFileSync(path, "audio");
+  db.prepare("INSERT INTO tracks (id, path, codec) VALUES (?, ?, 'flac')").run(track.id, path);
+  const report = {
+    ...baseMetrics,
+    codec: "flac",
+    verdict: "hiRes",
+    durationMs: 120000,
+    sampleRate: 96000,
+    bitDepth: 24,
+    drTt: 11.7,
+    spectrogram: new Uint8Array([1, 2, 3]),
+  };
+  const summary = {
+    codec: "flac",
+    verdict: "hiRes",
+    bitDepth: 24,
+    sampleRate: 96000,
+    masteringScore: 85,
+    drMeter: 11.7,
+  };
+  mocks.measure.mockResolvedValue(report);
+  const handlers = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual(summary);
+  const restore = handlers.get("analysis:restore");
+  const expected = [[analysisKey(track), summary]];
+  expect(await restore(null, [track.id])).toEqual(expected);
+  db.exec("UPDATE analysis_verdicts SET metrics = NULL");
+  expect(await restore(null, [track.id])).toEqual(expected);
+  rmSync(join(directory, "analysis"), { recursive: true });
+  registerAnalysisIpc();
+  const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
+  expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual(expected);
+  expect(await restarted.get("analysis:verdict")(null, track)).toEqual(summary);
+  expect(mocks.measure).toHaveBeenCalledTimes(1);
+  writeFileSync(path, "new audio");
+  expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual([]);
 });
 
 it.each(["analysis:restore", "analysis:verdict", "analysis:analyze"])(
@@ -129,12 +170,12 @@ it.each(["analysis:restore", "analysis:verdict", "analysis:analyze"])(
     );
 
     const handlers = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
-    const expected = [[analysisKey(track), report.verdict]];
+    const expected = [[analysisKey(track), { verdict: report.verdict, codec: "flac" }]];
     if (firstRequest === "analysis:restore") {
       expect(await handlers.get(firstRequest)(null, [track.id])).toEqual(expected);
     } else {
       expect(await handlers.get(firstRequest)(null, track)).toEqual(
-        firstRequest === "analysis:analyze" ? report : report.verdict,
+        firstRequest === "analysis:analyze" ? report : { verdict: report.verdict, codec: "flac" },
       );
     }
     expect(mocks.devices).toHaveBeenCalledWith("/sys/dev/block");
@@ -184,7 +225,9 @@ it.each(["eac3", "truehd"])(
     registerAnalysisIpc();
     const current = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
     const restore = current.get("analysis:restore");
-    expect(await restore(null, ["dolby", "other"])).toEqual([[analysisKey(other), "genuine"]]);
+    expect(await restore(null, ["dolby", "other"])).toEqual([
+      [analysisKey(other), { verdict: "genuine", codec: "flac" }],
+    ]);
     const report = {
       codec,
       verdict: "dolbyAtmos",
@@ -192,9 +235,14 @@ it.each(["eac3", "truehd"])(
       spectrogram: new Uint8Array([2]),
     };
     mocks.measure.mockResolvedValueOnce(report);
-    expect(await current.get("analysis:verdict")(null, dolby)).toBe("dolbyAtmos");
+    expect(await current.get("analysis:verdict")(null, dolby)).toEqual({
+      verdict: "dolbyAtmos",
+      codec,
+    });
     expect(await current.get("analysis:analyze")(null, dolby)).toEqual(report);
-    expect(await restore(null, ["dolby"])).toEqual([[analysisKey(dolby), "dolbyAtmos"]]);
+    expect(await restore(null, ["dolby"])).toEqual([
+      [analysisKey(dolby), { verdict: "dolbyAtmos", codec }],
+    ]);
     expect(mocks.measure).toHaveBeenCalledTimes(3);
     expect(readdirSync(join(directory, "analysis"))).toHaveLength(2);
   },
@@ -222,15 +270,23 @@ it("restores verified CUE results after restart and rejects changed or missing a
   };
   mocks.measure.mockResolvedValue(report);
   const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
-  expect(await first.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await first.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "genuine",
+    codec: "flac",
+  });
   mocks.once.mock.calls[0][1]();
   db.close();
   db = new DatabaseSync(join(directory, "library.db"));
   registerAnalysisIpc();
   const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   const restore = restarted.get("analysis:restore");
-  expect(await restore(null, [track.id])).toEqual([[analysisKey(track), "genuine"]]);
-  expect(await restarted.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await restore(null, [track.id])).toEqual([
+    [analysisKey(track), { verdict: "genuine", codec: "flac" }],
+  ]);
+  expect(await restarted.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "genuine",
+    codec: "flac",
+  });
   expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
   expect(mocks.measure).toHaveBeenCalledTimes(1);
   db.exec("UPDATE tracks SET cue_end_ms = 3000");
@@ -239,8 +295,13 @@ it("restores verified CUE results after restart and rejects changed or missing a
   writeFileSync(path, "replaced audio");
   expect(await restore(null, [track.id])).toEqual([]);
   mocks.measure.mockResolvedValue({ ...report, verdict: "damaged" });
-  expect(await restarted.get("analysis:verdict")(null, track)).toBe("damaged");
-  expect(await restore(null, [track.id])).toEqual([[analysisKey(track), "damaged"]]);
+  expect(await restarted.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "damaged",
+    codec: "flac",
+  });
+  expect(await restore(null, [track.id])).toEqual([
+    [analysisKey(track), { verdict: "damaged", codec: "flac" }],
+  ]);
   expect(readdirSync(join(directory, "analysis"))).toHaveLength(1);
   rmSync(path);
   expect(await restore(null, [track.id])).toEqual([]);
@@ -271,9 +332,12 @@ it("keeps local verdicts when only the report directory goes missing", async () 
   expect(cache.hasResults()).toBe(true);
   const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   expect(await restarted.get("analysis:restore")(null, [track.id])).toEqual([
-    [analysisKey(track), report.verdict],
+    [analysisKey(track), { verdict: report.verdict, codec: "flac" }],
   ]);
-  expect(await restarted.get("analysis:verdict")(null, track)).toBe(report.verdict);
+  expect(await restarted.get("analysis:verdict")(null, track)).toEqual({
+    verdict: report.verdict,
+    codec: "flac",
+  });
   expect(mocks.measure).toHaveBeenCalledTimes(1);
   expect(await restarted.get("analysis:analyze")(null, track)).toEqual(report);
   expect(mocks.measure).toHaveBeenCalledTimes(2);
@@ -294,14 +358,20 @@ it("clears saved and in-memory verdicts without deleting tracks or restoring the
   mocks.measure
     .mockResolvedValueOnce(report)
     .mockResolvedValueOnce({ ...report, verdict: "damaged" });
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "genuine",
+    codec: "flac",
+  });
   expect(cache.hasResults()).toBe(true);
   await cache.clear();
   expect(cache.hasResults()).toBe(false);
   expect(existsSync(join(directory, "analysis"))).toBe(false);
   expect(db.prepare("SELECT id FROM tracks").all()).toEqual([{ id: track.id }]);
   expect(await handlers.get("analysis:restore")(null, [track.id])).toEqual([]);
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("damaged");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "damaged",
+    codec: "flac",
+  });
   expect(mocks.measure).toHaveBeenCalledTimes(2);
   await cache.clear();
   mocks.once.mock.calls.at(-1)![1]();
@@ -327,11 +397,14 @@ it("discards a late measurement without overwriting a fresh analysis of the same
   const old = handlers.get("analysis:verdict")(null, track);
   await vi.waitFor(() => expect(mocks.measure).toHaveBeenCalledTimes(1));
   await cache.clear();
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "genuine",
+    codec: "flac",
+  });
   pending.resolve({ ...report, verdict: "damaged" });
   await expect(old).rejects.toThrow("Analysis cache cleared");
   expect(await handlers.get("analysis:restore")(null, [track.id])).toEqual([
-    [analysisKey(track), "genuine"],
+    [analysisKey(track), { verdict: "genuine", codec: "flac" }],
   ]);
   expect(await handlers.get("analysis:analyze")(null, track)).toEqual(report);
   expect(mocks.measure).toHaveBeenCalledTimes(2);
@@ -346,10 +419,16 @@ it("refreshes cached reports when the backing audio changes before a rescan", as
     .mockResolvedValueOnce(report)
     .mockResolvedValueOnce({ ...report, verdict: "damaged" });
   writeFileSync(path, "original");
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "genuine",
+    codec: "flac",
+  });
   writeFileSync(path, "replacement");
   expect(await handlers.get("analysis:analyze")(null, track)).toMatchObject({ verdict: "damaged" });
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("damaged");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({
+    verdict: "damaged",
+    codec: "flac",
+  });
   expect(mocks.measure).toHaveBeenCalledTimes(2);
 });
 
@@ -446,7 +525,7 @@ it("bounds reports outside the library while retaining recent details and lightw
   await verdict(null, tracks[256]);
   const cache = "analysis";
   expect(readdirSync(join(directory, cache))).toHaveLength(256);
-  expect(await verdict(null, tracks[1])).toBe("genuine");
+  expect(await verdict(null, tracks[1])).toEqual({ verdict: "genuine", codec: "flac" });
   await analyze(null, tracks[0]);
   expect(mocks.measure).toHaveBeenCalledTimes(257);
   expect(await analyze(null, tracks[1])).toMatchObject({ verdict: "genuine" });
@@ -483,9 +562,9 @@ it("keeps saved verdicts while upgrading cached reports that lack level and chan
   ).run(track.id, key, key, "genuine");
   const handlers = new Map(mocks.handle.mock.calls.map(([name, fn]) => [name, fn]));
   expect(await handlers.get("analysis:restore")(null, [track.id])).toEqual([
-    [analysisKey(track), "genuine"],
+    [analysisKey(track), { verdict: "genuine" }],
   ]);
-  expect(await handlers.get("analysis:verdict")(null, track)).toBe("genuine");
+  expect(await handlers.get("analysis:verdict")(null, track)).toEqual({ verdict: "genuine" });
   expect(mocks.measure).not.toHaveBeenCalled();
 
   const upgraded = {

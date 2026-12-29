@@ -1,8 +1,15 @@
 import type { Track } from "@shared/types/player";
-import { ANALYSIS_WORKERS, analysisKey, type AudioAnalysis } from "@shared/types/analysis";
+import {
+  ANALYSIS_WORKERS,
+  analysisKey,
+  type AnalysisMetrics,
+  type AnalysisSummary,
+  type AudioAnalysis,
+} from "@shared/types/analysis";
+import { analysisMetrics } from "@shared/utils/analysis";
 import { analysisTrack, selectedVerdicts } from "./analysisSelection";
 
-export const verdicts = shallowReactive(new Map<string, string>());
+export const analysisSummaries = shallowReactive(new Map<string, AnalysisSummary>());
 export let analysisRevision = 0;
 export const analysisProgress = ref<{
   completed: number;
@@ -22,7 +29,7 @@ export async function clearAnalysisCache(clear: () => Promise<void>): Promise<vo
   await clear();
   analysisRevision++;
   pendingRequests.clear();
-  verdicts.clear();
+  analysisSummaries.clear();
   selectedVerdicts.clear();
   analysisTrack.value = null;
 }
@@ -37,14 +44,23 @@ export function verdictCategory(verdict: string): string {
 }
 
 /**
+ * Read the list measurements for the current revision of a track.
+ * @param track - Library entry or CUE range.
+ * @returns The saved summary when analysis has completed.
+ */
+export function getAnalysisSummary(track: Track): AnalysisSummary | undefined {
+  return analysisSummaries.get(analysisKey(track));
+}
+
+/**
  * Discard results and queued work for removed or replaced library entries.
  * @param tracks - Current local library snapshot.
  */
 export function syncAnalysisLibrary(tracks: Track[]): void {
-  if (!verdicts.size && !pendingRequests.size && !remainingTracks.length) return;
+  if (!analysisSummaries.size && !pendingRequests.size && !remainingTracks.length) return;
   const current = new Set(tracks.map((track) => analysisKey(track)));
-  for (const key of verdicts.keys()) {
-    if (!current.has(key)) verdicts.delete(key);
+  for (const key of analysisSummaries.keys()) {
+    if (!current.has(key)) analysisSummaries.delete(key);
   }
   for (const key of pendingRequests.keys()) {
     if (!current.has(key)) pendingRequests.delete(key);
@@ -61,10 +77,10 @@ export function syncAnalysisLibrary(tracks: Track[]): void {
 /**
  * Record only the latest request for a track when bulk and detail analysis overlap.
  * @param track - Library entry being checked.
- * @param request - IPC method for a full report or a verdict.
+ * @param request - IPC method for a full report or a compact summary.
  * @returns The requested analysis result.
  */
-export async function requestAnalysis<T extends string | AudioAnalysis>(
+export async function requestAnalysis<T extends AnalysisSummary | AudioAnalysis>(
   track: Track,
   request: (track: Track) => Promise<T>,
 ): Promise<T> {
@@ -74,11 +90,24 @@ export async function requestAnalysis<T extends string | AudioAnalysis>(
   try {
     const result = await request(toRaw(track));
     if (pendingRequests.get(key) === token) {
-      verdicts.set(key, verdictCategory(typeof result === "string" ? result : result.verdict));
+      const metrics: AnalysisMetrics = "spectrogram" in result ? analysisMetrics(result) : result;
+      const verdict = verdictCategory(result.verdict);
+      const previous = analysisSummaries.get(key);
+      // Rechecking unchanged files should not trigger a full library sort for each result.
+      if (
+        previous?.verdict !== verdict ||
+        previous.masteringScore !== metrics.masteringScore ||
+        previous.drMeter !== metrics.drMeter ||
+        previous.codec !== metrics.codec ||
+        previous.bitDepth !== metrics.bitDepth ||
+        previous.sampleRate !== metrics.sampleRate
+      ) {
+        analysisSummaries.set(key, { ...metrics, verdict });
+      }
     }
     return result;
   } catch (error) {
-    if (pendingRequests.get(key) === token) verdicts.set(key, "failed");
+    if (pendingRequests.get(key) === token) analysisSummaries.set(key, { verdict: "failed" });
     throw error;
   } finally {
     if (pendingRequests.get(key) === token) pendingRequests.delete(key);

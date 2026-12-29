@@ -5,12 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import en from "@/i18n/locales/en-US.json";
 import DolbyBadge from "@/components/ui/DolbyBadge.vue";
+import SCheckbox from "@/components/ui/SCheckbox.vue";
 import SImg from "@/components/ui/SImg.vue";
-import { SONG_LIST_COLUMNS, type SongListColumn } from "@/utils/songListColumns";
+import {
+  ANALYSIS_LIST_COLUMNS,
+  SONG_LIST_COLUMNS,
+  type SongListColumn,
+} from "@/utils/songListColumns";
 import type { Track } from "@shared/types/player";
-import { analysisKey } from "@shared/types/analysis";
+import { analysisKey, type AnalysisSummary } from "@shared/types/analysis";
 import { selectedVerdicts } from "@/services/analysisSelection";
-import { analysisProgress, verdicts } from "@/services/libraryAnalysis";
+import { analysisProgress, analysisSummaries } from "@/services/libraryAnalysis";
 import Analysis from "@/pages/Analysis.vue";
 
 import { createPinia, setActivePinia } from "pinia";
@@ -21,6 +26,9 @@ import * as player from "@/core/player";
 beforeEach(() => {
   localStorage.clear();
   media.track = null;
+  analysisSummaries.clear();
+  appearance.analysisListColumnOrder = [...ANALYSIS_LIST_COLUMNS];
+  appearance.analysisListHiddenColumns = [];
   appearance.songListStyle = "comfortable";
   appearance.songListColumnOrder = [...SONG_LIST_COLUMNS];
   appearance.songListHiddenColumns = [];
@@ -32,6 +40,8 @@ beforeEach(() => {
 const preset = reactive({ ignoreMusicGenre: true, hideExplicitTag: false, hideQualityTag: false });
 const appearance = reactive({
   songListStyle: "comfortable",
+  analysisListColumnOrder: [...ANALYSIS_LIST_COLUMNS],
+  analysisListHiddenColumns: [] as SongListColumn[],
   songListColumnOrder: [...SONG_LIST_COLUMNS],
   songListHiddenColumns: [] as SongListColumn[],
 });
@@ -116,11 +126,16 @@ const mountList = (props: Record<string, unknown> = {}) =>
       config: { warnHandler: () => {} },
       stubs: {
         DolbyBadge,
+        SCheckbox,
         SImg,
         IconSpDolby: { template: "<svg />" },
         STag: { template: "<span><slot /></span>" },
         SPopover: { template: '<div><slot name="trigger" /><slot /></div>' },
         SRadioGroup: RadioGroup,
+        SRadio: {
+          props: ["value", "label"],
+          template: '<span :data-sort-field="value">{{ label }}</span>',
+        },
         SContextMenu: { template: "<div><slot /></div>" },
         SVirtualList: VirtualList,
         SDialog: true,
@@ -137,9 +152,9 @@ describe("shared song-list columns", () => {
     localLibrary.tracks = [track, other, checked, { ...track, id: "hidden", title: "Hidden" }];
     route.name = "analysis";
     route.query.filter = "Song";
-    verdicts.set(analysisKey(checked), "genuine");
+    analysisSummaries.set(analysisKey(checked), { verdict: "genuine" });
     selectedVerdicts.add("unchecked");
-    const pending = Promise.withResolvers<string>();
+    const pending = Promise.withResolvers<AnalysisSummary>();
     const verdict = vi.fn(() => pending.promise);
     vi.stubGlobal("api", { analysis: { verdict, restore: async () => [] } });
     const page = shallowMount(Analysis, {
@@ -189,20 +204,20 @@ describe("shared song-list columns", () => {
       await button("Batch Manage").trigger("click");
       await page.get("[data-song-item]").trigger("click");
       expect(button("Analyze").attributes("disabled")).toBeDefined();
-      pending.resolve("genuine");
+      pending.resolve({ verdict: "genuine" });
       await flushPromises();
       expect(analysisProgress.value).toBeNull();
       expect(button("Shuffle All").attributes("disabled")).toBeDefined();
       expect(button("Batch Manage").attributes("disabled")).toBeDefined();
     } finally {
-      pending.resolve("genuine");
+      pending.resolve({ verdict: "genuine" });
       await flushPromises();
       page.unmount();
       route.name = "library";
       route.query.filter = "";
       localLibrary.tracks = [];
       selectedVerdicts.clear();
-      verdicts.clear();
+      analysisSummaries.clear();
       vi.unstubAllGlobals();
     }
   });
@@ -294,7 +309,16 @@ describe("shared song-list columns", () => {
     expect(artist.text()).toBe("Test Artist");
     expect(
       row.findAll("[data-song-column]").map((cell) => cell.attributes("data-song-column")),
-    ).toEqual(["index", "title", "verdict"]);
+    ).toEqual([
+      "index",
+      "title",
+      "verdict",
+      "codec",
+      "bitDepth",
+      "sampleRate",
+      "masteringScore",
+      "drMeter",
+    ]);
     const verdict = row.get('button[data-song-column="verdict"]');
     for (const [index, target] of [row, title, verdict].entries()) {
       await target.trigger("click");
@@ -321,6 +345,66 @@ describe("shared song-list columns", () => {
     expect(wrapper.emitted("analysisSelect")).toBeUndefined();
     expect(player.playNow).not.toHaveBeenCalled();
     expect(player.playFrom).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("aligns independent analysis columns and updates measurements without opening reports", async () => {
+    const song = {
+      ...track,
+      quality: { codec: "flac", sampleRate: 44100, bitsPerSample: 16, channels: 2, bitRate: 0 },
+    };
+    const wrapper = mountList({ analysisLayout: true, items: [song] });
+    const header = wrapper.get("[data-song-header]");
+    const row = wrapper.get("[data-song-item]");
+    for (const column of ANALYSIS_LIST_COLUMNS) {
+      const selector = `[data-song-column="${column}"]`;
+      expect(header.get(selector).attributes("style")).toBe(row.get(selector).attributes("style"));
+    }
+    expect(header.attributes("style")).toBe(row.attributes("style"));
+    expect(row.get('[data-song-column="codec"]').text()).toBe("FLAC");
+    expect(row.get('[data-song-column="bitDepth"]').text()).toBe("16-bit");
+    expect(row.get('[data-song-column="sampleRate"]').text()).toBe("44.1 kHz");
+    expect(row.get('[data-song-column="masteringScore"]').text()).toBe("—");
+    expect(row.get('[data-song-column="drMeter"]').text()).toBe("—");
+    analysisSummaries.set(analysisKey(song), {
+      verdict: "genuine",
+      masteringScore: 85,
+      drMeter: 11.8,
+      codec: "alac",
+      sampleRate: 88200,
+      bitDepth: 24,
+    });
+    await wrapper.vm.$nextTick();
+    expect(row.get('[data-song-column="masteringScore"]').text()).toBe("85");
+    expect(row.get('[data-song-column="drMeter"]').text()).toBe("DR12");
+    expect(row.get('[data-song-column="codec"]').text()).toBe("ALAC");
+    expect(row.get('[data-song-column="bitDepth"]').text()).toBe("24-bit");
+    expect(row.get('[data-song-column="sampleRate"]').text()).toBe("88.2 kHz");
+    appearance.analysisListColumnOrder = [
+      "drMeter",
+      ...ANALYSIS_LIST_COLUMNS.filter((key) => key !== "drMeter"),
+    ];
+    appearance.analysisListHiddenColumns = ["index", "verdict", "codec"];
+    await wrapper.vm.$nextTick();
+    for (const container of [header, row]) {
+      expect(container.get('[data-song-column="drMeter"]').attributes("style")).toContain(
+        "grid-column: 1",
+      );
+      expect(container.findAll("[data-song-column]")).toHaveLength(5);
+      expect(container.find('[data-song-column="verdict"]').exists()).toBe(false);
+    }
+    appearance.analysisListHiddenColumns = [...ANALYSIS_LIST_COLUMNS];
+    await wrapper.vm.$nextTick();
+    expect(row.findAll("[data-song-column]")).toHaveLength(1);
+    await row.get('[data-song-column="title"] button').trigger("click");
+    expect(wrapper.emitted("analysisSelect")).toEqual([[song]]);
+    wrapper.vm.enterBatch();
+    await wrapper.vm.$nextTick();
+    const checkbox = row.get('[data-song-column="title"] [role="checkbox"]');
+    await checkbox.trigger("keydown", { key: " " });
+    expect(checkbox.attributes("aria-checked")).toBe("true");
+    expect(wrapper.emitted("analysisSelect")).toHaveLength(1);
+    expect(appearance.songListHiddenColumns).toEqual([]);
     wrapper.unmount();
   });
 
@@ -477,6 +561,51 @@ const sortTracks = [
 ];
 
 describe("song-list sorting scopes", () => {
+  it("offers numeric score and DR sorting only in Analysis and keeps unmeasured tracks last", async () => {
+    const unknown = { ...track, id: "unmeasured", title: "Missing" };
+    const [zulu, alpha] = sortTracks;
+    analysisSummaries.set(analysisKey(zulu), {
+      verdict: "genuine",
+      masteringScore: 100,
+      drMeter: 2,
+    });
+    analysisSummaries.set(analysisKey(alpha), {
+      verdict: "genuine",
+      masteringScore: 9,
+      drMeter: 11,
+    });
+    const items = [unknown, zulu, alpha];
+    const library = mountList({ items, enableSort: true, sortKey: "library" });
+    const list = mountList({ items, analysisLayout: true, enableSort: true, sortKey: "analysis" });
+    for (const field of ["masteringScore", "drMeter"]) {
+      const selector = `[data-sort-field="${field}"]`;
+      expect(library.find(selector).exists()).toBe(false);
+      expect(list.find(selector).exists()).toBe(true);
+    }
+    await setSort(list, "masteringScore");
+    expect(titles(list)).toEqual(["Alpha", "Zulu", "Missing"]);
+    await setSort(list, "masteringScore", "desc");
+    expect(titles(list)).toEqual(["Zulu", "Alpha", "Missing"]);
+    await setSort(list, "drMeter");
+    expect(titles(list)).toEqual(["Zulu", "Alpha", "Missing"]);
+    await setSort(list, "drMeter", "desc");
+    expect(titles(list)).toEqual(["Alpha", "Zulu", "Missing"]);
+    analysisSummaries.set(analysisKey(unknown), {
+      verdict: "genuine",
+      masteringScore: 0,
+      drMeter: 15.2,
+    });
+    await list.vm.$nextTick();
+    expect(titles(list)).toEqual(["Missing", "Alpha", "Zulu"]);
+    expect(list.vm.playbackItems).toEqual([unknown, alpha, zulu]);
+    expect(titles(library)).toEqual(["Missing", "Zulu", "Alpha"]);
+    expect(useStatusStore().getSortPreference("analysis")).toEqual({
+      field: "drMeter",
+      order: "desc",
+    });
+    library.unmount();
+    list.unmount();
+  });
   it("sorts Analysis independently and opens the report for the displayed track", async () => {
     const list = mountList({
       items: sortTracks,

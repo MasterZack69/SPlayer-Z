@@ -8,7 +8,8 @@ import { ANALYSIS_WORKERS, analysisKey, type AnalysisSource } from "@shared/type
 import { basename, dirname, extname, join } from "node:path";
 import { app, ipcMain } from "electron";
 import type { Track } from "@shared/types/player";
-import type { AudioAnalysis, BitDepthBasis } from "@shared/types/analysis";
+import type { AnalysisSummary, AudioAnalysis, BitDepthBasis } from "@shared/types/analysis";
+import { analysisMetrics } from "@shared/utils/analysis";
 import { getEngine } from "@main/services/engine";
 import { getDb } from "@main/database";
 import { getAnalysisCacheDir } from "@main/utils/config";
@@ -78,6 +79,7 @@ type SavedAnalysis = {
   fileKey: string | null;
   sourceKey: string | null;
   verdict: string | null;
+  metrics: string | null;
 };
 
 /**
@@ -147,11 +149,11 @@ function hasDetailedMetrics(report: Partial<AudioAnalysis>): report is AudioAnal
  * Refresh a cache entry and evict the least recently used value at capacity.
  * @param cache - Session entries ordered by last use.
  * @param key - Versioned track identity.
- * @param value - Report filename or verdict.
+ * @param value - Report filename or compact summary.
  * @param limit - Maximum number of entries.
  * @returns Evicted value, if the cache exceeded its limit.
  */
-function remember(cache: Map<string, string>, key: string, value: string, limit: number) {
+function remember<T>(cache: Map<string, T>, key: string, value: T, limit: number) {
   cache.delete(key);
   cache.set(key, value);
   if (cache.size <= limit) return;
@@ -178,7 +180,7 @@ export const registerAnalysisIpc = (): AnalysisCache => {
   const waiting: Array<() => void> = [];
   const pending = new Map<string, Promise<LoadedReport>>();
   const temporary = new Map<string, string>();
-  const verdicts = new Map<string, string>();
+  const summaries = new Map<string, AnalysisSummary>();
   const writes = new Set<Promise<void>>();
   let session = new AbortController();
   let blockDevices: Promise<bigint[]> | undefined;
@@ -331,10 +333,39 @@ export const registerAnalysisIpc = (): AnalysisCache => {
   };
 
   /**
+   * Backfill an older verdict from its verified report without decoding the audio again.
+   * @param key - Report filename key verified against the current source.
+   * @param verdict - Previously saved verdict.
+   * @param metrics - Compact measurements, absent for pre-migration results.
+   * @param signal - Invalidated when the analysis cache is cleared.
+   * @returns List data even if the cached report has been removed.
+   */
+  const savedSummary = async (
+    key: string,
+    verdict: string,
+    metrics: string | null,
+    signal: AbortSignal,
+  ): Promise<AnalysisSummary> => {
+    if (metrics !== null) return { verdict, ...JSON.parse(metrics) };
+    let report: Partial<AudioAnalysis>;
+    try {
+      report = deserialize(await readFile(join(getAnalysisCacheDir(), key + ".bin")));
+    } catch {
+      return { verdict };
+    }
+    if (signal.aborted || !hasDetailedMetrics(report)) return { verdict };
+    const measurements = analysisMetrics(report);
+    getDb()
+      .prepare("UPDATE analysis_verdicts SET metrics = ? WHERE file_key = ? AND metrics IS NULL")
+      .run(JSON.stringify(measurements), key);
+    return { verdict, ...measurements };
+  };
+
+  /**
    * Share in-flight work across the bulk scan and detail view.
    * @param track - Library entry being requested.
-   * @param summary - Return only the spectrum verdict for a bulk request.
-   * @returns The requested verdict or full report.
+   * @param summary - Return compact list data for a bulk request.
+   * @returns The requested summary or full report.
    */
   const lookup = async (track: Track, summary: boolean) => {
     const { signal } = session;
@@ -343,7 +374,7 @@ export const registerAnalysisIpc = (): AnalysisCache => {
       local && track.id
         ? getDb()
             .prepare<[string], SavedAnalysis>(
-              `SELECT t.codec, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict FROM tracks t
+              `SELECT t.codec, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict, a.metrics FROM tracks t
                LEFT JOIN analysis_verdicts a ON a.track_id = t.id WHERE t.id = ?`,
             )
             .get(track.id)
@@ -360,14 +391,16 @@ export const registerAnalysisIpc = (): AnalysisCache => {
         .prepare(SAVE_VERIFIED_KEYS)
         .run(JSON.stringify({ [key]: sourceKey }));
     }
-    const recent = summary && verdicts.get(key);
+    const recent = summary && summaries.get(key);
     if (recent) {
-      remember(verdicts, key, recent, VERDICT_LIMIT);
+      remember(summaries, key, recent, VERDICT_LIMIT);
       return recent;
     }
     if (summary && saved?.fileKey === key && saved.verdict) {
-      remember(verdicts, key, saved.verdict, VERDICT_LIMIT);
-      return saved.verdict;
+      const result = await savedSummary(key, saved.verdict, saved.metrics, signal);
+      signal.throwIfAborted();
+      remember(summaries, key, result, VERDICT_LIMIT);
+      return result;
     }
     let report = pending.get(key);
     if (!report) {
@@ -381,16 +414,22 @@ export const registerAnalysisIpc = (): AnalysisCache => {
     }
     const { data, file } = await report;
     signal.throwIfAborted();
-    if (local && track.id && (saved?.fileKey !== key || saved.verdict !== data.verdict)) {
+    const metrics = analysisMetrics(data);
+    const encoded = JSON.stringify(metrics);
+    if (
+      local &&
+      track.id &&
+      (saved?.fileKey !== key || saved.verdict !== data.verdict || saved.metrics !== encoded)
+    ) {
       getDb()
         .prepare(
-          `INSERT INTO analysis_verdicts (track_id, file_key, source_key, verdict)
-           SELECT id, ?, ?, ? FROM tracks WHERE id = ?
+          `INSERT INTO analysis_verdicts (track_id, file_key, source_key, verdict, metrics)
+           SELECT id, ?, ?, ?, ? FROM tracks WHERE id = ?
            ON CONFLICT(track_id) DO UPDATE SET file_key = excluded.file_key,
-             source_key = excluded.source_key, verdict = excluded.verdict
-           WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict`,
+             source_key = excluded.source_key, verdict = excluded.verdict, metrics = excluded.metrics
+           WHERE file_key <> excluded.file_key OR verdict <> excluded.verdict OR metrics IS NOT excluded.metrics`,
         )
-        .run(key, sourceKey, data.verdict, track.id);
+        .run(key, sourceKey, data.verdict, encoded, track.id);
       if (saved?.fileKey && saved.fileKey !== key) {
         await discardUnused(getAnalysisCacheDir(), saved.fileKey);
         signal.throwIfAborted();
@@ -405,8 +444,9 @@ export const registerAnalysisIpc = (): AnalysisCache => {
         signal.throwIfAborted();
       }
     }
-    remember(verdicts, key, data.verdict, VERDICT_LIMIT);
-    return summary ? data.verdict : data;
+    const result = { verdict: data.verdict, ...metrics };
+    remember(summaries, key, result, VERDICT_LIMIT);
+    return summary ? result : data;
   };
 
   ipcMain.handle("analysis:restore", async (_event, trackIds: string[]) => {
@@ -417,25 +457,32 @@ export const registerAnalysisIpc = (): AnalysisCache => {
         `
       SELECT t.id, 'local' AS source, t.path, t.codec, t.cue_audio_path AS cueAudioPath,
         t.cue_start_ms AS cueStartMs, t.cue_end_ms AS cueEndMs, t.file_mtime AS mtime,
-        t.file_size AS fileSize, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict
+        t.file_size AS fileSize, a.file_key AS fileKey, a.source_key AS sourceKey, a.verdict, a.metrics
       FROM tracks t JOIN analysis_verdicts a ON a.track_id = t.id
       WHERE t.id IN (SELECT value FROM json_each(?))
     `,
       )
       .all(JSON.stringify(trackIds)) as (AnalysisSource & SavedAnalysis)[];
-    const restored: [string, string][] = [];
+    const restored: [string, AnalysisSummary][] = [];
     const recovered: Record<string, string> = {};
-    await Promise.all(
+    const verified = await Promise.all(
       rows.map(async (track) => {
         const file = await fileVersion(track).catch(() => undefined);
         if (!file || !track.verdict) return;
         const { key, sourceKey } = await resolveReport(track, file, track.codec, track);
-        if (key === track.fileKey) {
-          if (!track.sourceKey) recovered[key] = sourceKey;
-          restored.push([analysisKey(track), track.verdict]);
-        }
+        if (key !== track.fileKey) return;
+        if (!track.sourceKey) recovered[key] = sourceKey;
+        return { key, track, verdict: track.verdict };
       }),
     );
+    // Read legacy reports one at a time to bound spectrogram memory during migration.
+    for (const entry of verified) {
+      if (signal.aborted) return [];
+      if (!entry) continue;
+      const { key, track, verdict } = entry;
+      const result = await savedSummary(key, verdict, track.metrics, signal);
+      restored.push([analysisKey(track), result]);
+    }
     if (signal.aborted) return [];
     if (Object.keys(recovered).length) {
       getDb().prepare(SAVE_VERIFIED_KEYS).run(JSON.stringify(recovered));
@@ -452,7 +499,7 @@ export const registerAnalysisIpc = (): AnalysisCache => {
   return {
     /** @returns Whether there are results even if the report directory is empty. */
     hasResults: () =>
-      verdicts.size > 0 || !!getDb().prepare("SELECT 1 FROM analysis_verdicts LIMIT 1").get(),
+      summaries.size > 0 || !!getDb().prepare("SELECT 1 FROM analysis_verdicts LIMIT 1").get(),
 
     /** Invalidate old requests and finish outstanding writes before removing reports and verdicts. */
     async clear() {
@@ -468,7 +515,7 @@ export const registerAnalysisIpc = (): AnalysisCache => {
         }
         getDb().exec("DELETE FROM analysis_verdicts");
         temporary.clear();
-        verdicts.clear();
+        summaries.clear();
       } finally {
         session = new AbortController();
       }

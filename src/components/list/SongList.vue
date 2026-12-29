@@ -4,9 +4,12 @@ import type { CollectionType } from "@/types/collection";
 import type { SortField, SortOrder, SongListSortKey, SongListSortPreference } from "@/types/list";
 import {
   SONG_LIST_COLUMNS,
+  SONG_LIST_COLUMN_LABELS,
   SONG_LIST_COLUMN_WIDTHS,
   type SongListColumn,
 } from "@/utils/songListColumns";
+import { getAnalysisSummary } from "@/services/libraryAnalysis";
+import { formatCodecName } from "@/utils/analysis";
 import { useMediaStore } from "@/stores/media";
 import { useStatusStore } from "@/stores/status";
 import { useSettingsStore } from "@/stores/settings";
@@ -99,9 +102,15 @@ const status = useStatusStore();
 const settings = useSettingsStore();
 const fav = useFavorite();
 
-const visibleColumns = computed(() => {
-  if (props.analysisLayout) return ["index", "title"] as SongListColumn[];
-  const available: Record<SongListColumn, boolean> = {
+const visibleColumns = computed<SongListColumn[]>(() => {
+  if (props.analysisLayout) {
+    const hidden = settings.appearance.analysisListHiddenColumns;
+    return settings.appearance.analysisListColumnOrder.filter(
+      (column) =>
+        column === "title" || (!hidden.includes(column) && (column !== "index" || props.showIndex)),
+    );
+  }
+  const available: Partial<Record<SongListColumn, boolean>> = {
     index: props.showIndex,
     title: true,
     album: props.showAlbum,
@@ -131,12 +140,19 @@ const cellStyle = (column: SongListColumn) => ({
 });
 
 const columnStyle = computed(() => ({
-  "--song-list-columns": props.analysisLayout
-    ? "2rem minmax(0, 1fr) minmax(8rem, 30%)"
-    : visibleColumns.value.map((column) => SONG_LIST_COLUMN_WIDTHS[column]).join(" "),
+  "--song-list-columns": visibleColumns.value
+    .map((column) => SONG_LIST_COLUMN_WIDTHS[column])
+    .join(" "),
 }));
 const minimumWidth = computed(() => {
-  const widths: Record<SongListColumn, number> = {
+  if (props.analysisLayout) {
+    // Reserve space for the title, row padding, and gaps between visible cells.
+    const widths = visibleColumns.value
+      .filter((column) => column !== "title")
+      .map((column) => SONG_LIST_COLUMN_WIDTHS[column]);
+    return `calc(${[...widths, `${15.75 + widths.length * 0.75}rem`].join(" + ")})`;
+  }
+  const widths: Record<(typeof SONG_LIST_COLUMNS)[number], number> = {
     index: 32,
     title: 180,
     album: 140,
@@ -151,6 +167,31 @@ const minimumWidth = computed(() => {
   ).reduce((total, column) => total + widths[column] + 12, 0);
   return `${Math.max(240, 680 - hiddenWidth)}px`;
 });
+
+const analysisHeaders = computed(() =>
+  props.analysisLayout
+    ? visibleColumns.value.filter((column) => column !== "index" && column !== "title")
+    : [],
+);
+
+/**
+ * Show measured values when available and scanned format information before analysis.
+ * @param track - Track displayed in a visible analysis row.
+ * @returns Formatted cells with a dash for unavailable measurements.
+ */
+const analysisValues = (track: Track) => {
+  const result = getAnalysisSummary(track);
+  const codec = result?.codec ?? track.quality?.codec;
+  const depth = result?.bitDepth ?? track.quality?.bitsPerSample;
+  const rate = result?.sampleRate ?? track.quality?.sampleRate;
+  return {
+    codec: codec ? formatCodecName(codec) : "—",
+    bitDepth: depth ? `${depth}-bit` : "—",
+    sampleRate: rate ? `${rate / 1000} kHz` : "—",
+    masteringScore: result?.masteringScore ?? "—",
+    drMeter: result?.drMeter === undefined ? "—" : `DR${Math.round(result.drMeter)}`,
+  };
+};
 
 const { isFloatingBar: isFloatingPlayerBar, PLAYER_BAR_GAP } = useFloatingPlayerBar();
 
@@ -253,6 +294,8 @@ const sortFieldLabelKeyMap: Record<SortField, string> = {
   mtime: "songList.sort.byMtime",
   ctime: "songList.sort.byCtime",
   track: "songList.sort.byTrack",
+  masteringScore: "songList.sort.byMasteringScore",
+  drMeter: "songList.sort.byDrMeter",
 };
 
 /** 表头显示的当前排序文案 */
@@ -313,13 +356,21 @@ const discLayout = computed(() => {
   return { items, headers };
 });
 
-/** 排序后列表 */
+/** Keep missing measurements last and preserve the displayed order for playback and selection. */
 const sortedItems = computed(() => {
   if (discLayout.value) return discLayout.value.items;
   if (!props.enableSort || sortField.value === "none") return filteredItems.value;
   const result = [...filteredItems.value];
   const field = sortField.value;
   const direction = sortOrder.value === "asc" ? 1 : -1;
+  let measurements: Map<Track, number> | undefined;
+  if (props.analysisLayout && (field === "masteringScore" || field === "drMeter")) {
+    measurements = new Map();
+    for (const track of result) {
+      const value = getAnalysisSummary(track)?.[field];
+      if (value !== undefined) measurements.set(track, value);
+    }
+  }
 
   const toArtistText = (track: Track): string => track.artists.map((a) => a.name).join(" / ");
   const toAlbumText = (track: Track): string => track.album?.name ?? "";
@@ -330,6 +381,12 @@ const sortedItems = computed(() => {
     return byPath !== 0 ? byPath : textCollator.compare(a.id, b.id);
   };
 
+  /**
+   * Compare tracks using the selected field and a stable title and ID tie-breaker.
+   * @param a - First track.
+   * @param b - Second track.
+   * @returns Relative position of the two tracks.
+   */
   const compare = (a: Track, b: Track): number => {
     if (field === "track") {
       const left = a.track ?? null;
@@ -342,7 +399,13 @@ const sortedItems = computed(() => {
     }
 
     let value = 0;
-    if (field === "title") value = textCollator.compare(a.title, b.title);
+    if (measurements) {
+      const left = measurements.get(a);
+      const right = measurements.get(b);
+      if (left === undefined && right !== undefined) return 1;
+      if (right === undefined && left !== undefined) return -1;
+      if (left !== undefined && right !== undefined) value = left - right;
+    } else if (field === "title") value = textCollator.compare(a.title, b.title);
     else if (field === "artist") value = textCollator.compare(toArtistText(a), toArtistText(b));
     else if (field === "album") value = textCollator.compare(toAlbumText(a), toAlbumText(b));
     else if (field === "year") {
@@ -742,13 +805,6 @@ defineExpose({
                   >
                     <span>#</span>
                   </div>
-                  <span
-                    v-if="analysisLayout"
-                    data-song-column="verdict"
-                    style="grid-column: 3; grid-row: 1"
-                  >
-                    {{ t("analysis.verdict") }}
-                  </span>
                   <div
                     v-if="isColumnVisible('title')"
                     class="flex-1 min-w-0"
@@ -767,6 +823,7 @@ defineExpose({
                       <template #trigger>
                         <button
                           type="button"
+                          :title="sortTitleText"
                           class="w-full h-full truncate px-1.5 py-1 rounded-md cursor-pointer border-none bg-transparent text-left transition-colors hover:bg-on-surface/8 focus-visible:ring-1 focus-visible:ring-primary"
                         >
                           {{ sortTitleText }}
@@ -789,6 +846,13 @@ defineExpose({
                           <SRadio value="mtime" :label="t('songList.sort.byMtime')" />
                           <SRadio value="ctime" :label="t('songList.sort.byCtime')" />
                           <SRadio value="track" :label="t('songList.sort.byTrack')" />
+                          <template v-if="analysisLayout">
+                            <SRadio
+                              value="masteringScore"
+                              :label="t('songList.sort.byMasteringScore')"
+                            />
+                            <SRadio value="drMeter" :label="t('songList.sort.byDrMeter')" />
+                          </template>
                         </SRadioGroup>
 
                         <div class="h-px bg-outline-variant/25" />
@@ -811,6 +875,17 @@ defineExpose({
                       {{ t("songList.title") }}
                     </div>
                   </div>
+                  <span
+                    v-for="column in analysisHeaders"
+                    :key="column"
+                    :data-song-column="column"
+                    :style="cellStyle(column)"
+                    class="min-w-0 truncate"
+                    :class="{ 'text-center': column !== 'verdict' && column !== 'codec' }"
+                    :title="t(SONG_LIST_COLUMN_LABELS[column])"
+                  >
+                    {{ t(SONG_LIST_COLUMN_LABELS[column]) }}
+                  </span>
                   <div
                     v-if="isColumnVisible('album')"
                     class="flex-1 min-w-0"
@@ -1014,6 +1089,13 @@ defineExpose({
                     data-song-column="title"
                     :style="cellStyle('title')"
                   >
+                    <SCheckbox
+                      v-if="analysisLayout && batch.active.value && !isColumnVisible('index')"
+                      :checked="batch.selectedIds.value.has(item.id)"
+                      size="small"
+                      @update:checked="batch.toggle(item.id)"
+                      @click.stop
+                    />
                     <SImg
                       :src="item.cover"
                       :fade="false"
@@ -1025,7 +1107,24 @@ defineExpose({
                     />
                     <div class="flex-1 min-w-0">
                       <div class="flex items-baseline gap-1.5 min-w-0">
+                        <button
+                          v-if="
+                            analysisLayout && !isColumnVisible('verdict') && !batch.active.value
+                          "
+                          type="button"
+                          class="min-w-0 truncate bg-transparent border-none p-0 text-left font-medium cursor-pointer hover:underline focus-visible:underline"
+                          :class="[
+                            isCompactList ? 'text-sm' : 'text-base',
+                            playingId === item.id ? 'text-primary' : 'text-on-surface',
+                          ]"
+                          :title="item.title"
+                          :aria-label="t('analysis.openReport', { title: item.title })"
+                          @click.stop="emit('analysisSelect', item)"
+                        >
+                          {{ item.title }}
+                        </button>
                         <span
+                          v-else
                           class="font-medium truncate"
                           :class="[
                             isCompactList ? 'text-sm' : 'text-base',
@@ -1110,17 +1209,18 @@ defineExpose({
                     </div>
                   </div>
                   <span
-                    v-if="analysisLayout && batch.active.value"
+                    v-if="isColumnVisible('verdict') && batch.active.value"
                     data-song-column="verdict"
+                    :style="cellStyle('verdict')"
                     class="truncate text-sm text-on-surface-variant"
                   >
                     <slot name="verdict" :track="item" />
                   </span>
                   <button
-                    v-else-if="analysisLayout"
+                    v-else-if="isColumnVisible('verdict')"
                     type="button"
                     data-song-column="verdict"
-                    style="grid-column: 3; grid-row: 1"
+                    :style="cellStyle('verdict')"
                     class="min-w-8 max-w-full justify-self-start truncate border-none bg-transparent py-2 text-left text-sm text-on-surface-variant cursor-pointer hover:underline focus-visible:underline"
                     @click.stop="emit('analysisSelect', item)"
                     @dblclick.stop
@@ -1130,6 +1230,20 @@ defineExpose({
                     </span>
                     <slot name="verdict" :track="item" />
                   </button>
+                  <template v-if="analysisLayout">
+                    <template v-for="(value, column) in analysisValues(item)" :key="column">
+                      <span
+                        v-if="isColumnVisible(column)"
+                        :data-song-column="column"
+                        :style="cellStyle(column)"
+                        class="min-w-0 truncate text-sm tabular-nums text-on-surface-variant"
+                        :class="{ 'text-center': column !== 'codec' }"
+                        :title="String(value)"
+                      >
+                        {{ value }}
+                      </span>
+                    </template>
+                  </template>
                   <!-- 专辑 -->
                   <div
                     v-if="isColumnVisible('album')"

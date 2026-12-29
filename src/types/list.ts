@@ -12,6 +12,8 @@ export type SortField =
   | "size"
   | "mtime"
   | "ctime"
+  | "masteringScore"
+  | "drMeter"
   | "track";
 
 /** Song-list sorting direction. */

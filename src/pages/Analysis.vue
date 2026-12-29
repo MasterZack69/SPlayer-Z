@@ -8,9 +8,10 @@ import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import {
   analysisProgress,
   analysisRevision,
+  getAnalysisSummary,
   toggleLibraryAnalysis,
   verdictCategory,
-  verdicts,
+  analysisSummaries,
 } from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
 import type { PlaybackContext, Track } from "@shared/types/player";
@@ -45,13 +46,15 @@ watch(
       cancelled = true;
     });
     const revision = analysisRevision;
-    const missing = entries.filter(({ key }) => !verdicts.has(key));
+    const missing = entries.filter(({ key }) => !analysisSummaries.has(key));
     for (let offset = 0; offset < missing.length; offset += 128) {
       const ids = missing.slice(offset, offset + 128).map(({ track }) => track.id);
       const saved = await window.api.analysis.restore(ids).catch(() => null);
       if (cancelled || revision !== analysisRevision || !saved) return;
-      for (const [key, verdict] of saved) {
-        if (!verdicts.has(key)) verdicts.set(key, verdictCategory(verdict));
+      for (const [key, summary] of saved) {
+        if (!analysisSummaries.has(key)) {
+          analysisSummaries.set(key, { ...summary, verdict: verdictCategory(summary.verdict) });
+        }
       }
     }
   },
@@ -65,7 +68,7 @@ const analysisPercent = computed(() => {
 const counts = computed(() => {
   const totals = new Map<string, number>();
   for (const { key } of rows.value) {
-    const verdict = verdicts.get(key) ?? "unchecked";
+    const verdict = analysisSummaries.get(key)?.verdict ?? "unchecked";
     totals.set(verdict, (totals.get(verdict) ?? 0) + 1);
   }
   return totals;
@@ -73,7 +76,9 @@ const counts = computed(() => {
 const visible = computed(() =>
   selectedVerdicts.size
     ? rows.value
-        .filter(({ key }) => selectedVerdicts.has(verdicts.get(key) ?? "unchecked"))
+        .filter(({ key }) =>
+          selectedVerdicts.has(analysisSummaries.get(key)?.verdict ?? "unchecked"),
+        )
         .map((row) => row.track)
     : library.tracks,
 );
@@ -132,7 +137,7 @@ function open(track: Track) {
  * @returns Localized result, or a dash for an unprocessed track.
  */
 function label(track: Track) {
-  const verdict = verdicts.get(analysisKey(track));
+  const verdict = getAnalysisSummary(track)?.verdict;
   return verdict ? t("analysis.verdicts." + verdict) : "—";
 }
 </script>
