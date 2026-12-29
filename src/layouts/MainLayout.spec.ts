@@ -8,6 +8,7 @@ import en from "@/i18n/locales/en-US.json";
 import Analysis from "@/pages/Analysis.vue";
 
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => ({ initialized: true, tracks: [] }) }));
+vi.mock("@/core/player", () => ({ playFrom: vi.fn() }));
 vi.mock("@/components/list/SongList.vue", () => ({
   default: {
     props: ["searchQuery"],

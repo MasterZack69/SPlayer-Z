@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import SongList from "@/components/list/SongList.vue";
+import type { DropdownMenuItem } from "@/components/ui/SDropdownMenu.vue";
 import { usePageSearch } from "@/composables/usePageSearch";
+import { useShuffleAll } from "@/composables/useShuffleAll";
 import { useLibraryStore } from "@/stores/library";
 import { analysisTrack, selectedVerdicts } from "@/services/analysisSelection";
 import {
@@ -12,6 +14,7 @@ import {
 } from "@/services/libraryAnalysis";
 import { analysisKey } from "@shared/types/analysis";
 import type { PlaybackContext, Track } from "@shared/types/player";
+import IconLucideListChecks from "~icons/lucide/list-checks";
 
 defineOptions({ name: "Analysis" });
 
@@ -74,6 +77,39 @@ const visible = computed(() =>
         .map((row) => row.track)
     : library.tracks,
 );
+const songListRef = shallowRef<InstanceType<typeof SongList> | null>(null);
+const playbackItems = computed(() => songListRef.value?.playbackItems ?? visible.value);
+const { shuffleAllItem, shuffleAll } = useShuffleAll(playbackItems, playbackContext);
+const moreMenuItems = computed<DropdownMenuItem[]>(() => [
+  shuffleAllItem.value,
+  {
+    key: "batchManage",
+    label: t("songList.batch.manage"),
+    icon: IconLucideListChecks,
+    disabled: !playbackItems.value.length,
+  },
+]);
+
+/**
+ * Apply a menu action to the filtered song list.
+ * @param key - Selected menu action.
+ */
+function handleMoreMenu(key: string) {
+  if (key === "shuffleAll") void shuffleAll();
+  else if (key === "batchManage") songListRef.value?.enterBatch();
+}
+
+/**
+ * Start a new scan of the selection without interrupting an existing scan.
+ * @param tracks - Selected tracks in display order.
+ * @param exit - Leave batch mode once the analyzer has copied the selection.
+ */
+function analyzeSelected(tracks: Track[], exit: () => void) {
+  if (analysisProgress.value || !tracks.length) return;
+  void toggleLibraryAnalysis(tracks);
+  exit();
+}
+
 /**
  * Toggle a verdict filter for the analysis list.
  * @param verdict - Verdict category to select or clear.
@@ -129,6 +165,13 @@ function label(track: Track) {
           </template>
           <template v-else>{{ t("analysis.analyzeAll") }}</template>
         </SButton>
+        <SDropdownMenu :items="moreMenuItems" align="start" @select="handleMoreMenu">
+          <template #trigger>
+            <SButton variant="secondary" circle :aria-label="t('common.more')">
+              <template #icon><IconLucideEllipsis /></template>
+            </SButton>
+          </template>
+        </SDropdownMenu>
         <SButton
           v-for="v in categories"
           :key="v"
@@ -145,6 +188,7 @@ function label(track: Track) {
     </header>
     <div class="min-h-0 flex-1">
       <SongList
+        ref="songListRef"
         :items="visible"
         :search-query="searchQuery"
         :playback-context="playbackContext"
@@ -153,6 +197,17 @@ function label(track: Track) {
         sort-key="analysis"
         @analysis-select="open"
       >
+        <template #batchActions="{ tracks, exit }">
+          <SButton
+            variant="ghost"
+            size="small"
+            :disabled="!tracks.length || !!analysisProgress"
+            @click="analyzeSelected(tracks, exit)"
+          >
+            <template #icon><IconLucideAudioLines class="size-3.5" /></template>
+            <span>{{ t("songList.context.analyze") }}</span>
+          </SButton>
+        </template>
         <template #verdict="{ track }">{{ label(track) }}</template>
       </SongList>
     </div>

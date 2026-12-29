@@ -1,5 +1,5 @@
 import { defineComponent, h, ref, reactive, type PropType } from "vue";
-import { shallowMount } from "@vue/test-utils";
+import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -8,6 +8,10 @@ import DolbyBadge from "@/components/ui/DolbyBadge.vue";
 import SImg from "@/components/ui/SImg.vue";
 import { SONG_LIST_COLUMNS, type SongListColumn } from "@/utils/songListColumns";
 import type { Track } from "@shared/types/player";
+import { analysisKey } from "@shared/types/analysis";
+import { selectedVerdicts } from "@/services/analysisSelection";
+import { analysisProgress, verdicts } from "@/services/libraryAnalysis";
+import Analysis from "@/pages/Analysis.vue";
 
 import { createPinia, setActivePinia } from "pinia";
 import { useStatusStore } from "@/stores/status";
@@ -32,8 +36,9 @@ const appearance = reactive({
   songListHiddenColumns: [] as SongListColumn[],
 });
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const route = reactive({ name: "library", query: { filter: "" } });
 vi.mock("vue-router", () => ({
-  useRoute: () => ({ name: "library" }),
+  useRoute: () => route,
   useRouter: () => navigation,
 }));
 const media = reactive({ track: null as Track | null });
@@ -55,17 +60,9 @@ vi.mock("@/utils/navigate", () => ({
 vi.mock("@/composables/useTrackMenu", () => ({
   useTrackMenu: vi.fn(() => ({ items: ref([]), handleSelect: vi.fn() })),
 }));
-vi.mock("@/composables/useMultiSelect", () => ({
-  useMultiSelect: () => ({
-    active: ref(false),
-    selectedIds: ref(new Set()),
-    deleteConfirmOpen: ref(false),
-    deleteDialogTitle: ref(""),
-    deleteDialogContent: ref(""),
-    enter: vi.fn(),
-    exit: vi.fn(),
-  }),
-}));
+const localLibrary = { initialized: true, tracks: [] as Track[] };
+vi.mock("@/stores/library", () => ({ useLibraryStore: () => localLibrary }));
+vi.mock("@/stores/playlist", () => ({ usePlaylistStore: () => ({}) }));
 vi.mock("@/composables/useFavorite", () => ({
   useFavorite: () => ({ isSupported: () => true, isLiked: () => false }),
 }));
@@ -134,6 +131,82 @@ const mountList = (props: Record<string, unknown> = {}) =>
   });
 
 describe("shared song-list columns", () => {
+  it("shuffles filtered Analysis results and scans only the selected rows", async () => {
+    const other = { ...track, id: "other", title: "Other Song" };
+    const checked = { ...track, id: "checked", title: "Checked Song" };
+    localLibrary.tracks = [track, other, checked, { ...track, id: "hidden", title: "Hidden" }];
+    route.name = "analysis";
+    route.query.filter = "Song";
+    verdicts.set(analysisKey(checked), "genuine");
+    selectedVerdicts.add("unchecked");
+    const pending = Promise.withResolvers<string>();
+    const verdict = vi.fn(() => pending.promise);
+    vi.stubGlobal("api", { analysis: { verdict, restore: async () => [] } });
+    const page = shallowMount(Analysis, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } })],
+        config: { warnHandler: () => {} },
+        stubs: {
+          SongList,
+          SContextMenu: { template: "<div><slot /></div>" },
+          SVirtualList: VirtualList,
+          SButton: { template: "<button><slot /></button>" },
+          SDropdownMenu: {
+            props: ["items"],
+            template: `<button v-for="item in items" :disabled="item.disabled"
+              @click="$emit('select', item.key)">{{ item.label }}</button>`,
+          },
+        },
+      },
+    });
+    /**
+     * Find a menu or toolbar action after the latest render.
+     * @param label - Visible action label.
+     * @returns The matching button wrapper.
+     */
+    const button = (label: string) => page.findAll("button").find((b) => b.text() === label)!;
+    try {
+      await flushPromises();
+      await button("Shuffle All").trigger("click");
+      expect(player.playFrom).toHaveBeenCalledExactlyOnceWith([track, other], {
+        shuffle: true,
+        context: { originType: "page", originId: "analysis", originName: en.analysis.libraryTitle },
+      });
+      await button("Batch Manage").trigger("click");
+      expect(button("Analyze").attributes("disabled")).toBeDefined();
+      const rows = page.findAll("[data-song-item]");
+      await rows[0].get('[data-song-column="title"]').trigger("click");
+      await rows[1].get('[data-song-column="verdict"]').trigger("click");
+      expect(page.text()).toContain("2 selected");
+      route.query.filter = "Other";
+      await page.vm.$nextTick();
+      expect(page.text()).toContain("1 selected");
+      expect(navigation.push).not.toHaveBeenCalled();
+      await button("Analyze").trigger("click");
+      expect(verdict).toHaveBeenCalledExactlyOnceWith(other);
+      expect(analysisProgress.value).toEqual({ state: "running", total: 1, completed: 0 });
+      expect(page.find("[data-song-header]").exists()).toBe(true);
+      await button("Batch Manage").trigger("click");
+      await page.get("[data-song-item]").trigger("click");
+      expect(button("Analyze").attributes("disabled")).toBeDefined();
+      pending.resolve("genuine");
+      await flushPromises();
+      expect(analysisProgress.value).toBeNull();
+      expect(button("Shuffle All").attributes("disabled")).toBeDefined();
+      expect(button("Batch Manage").attributes("disabled")).toBeDefined();
+    } finally {
+      pending.resolve("genuine");
+      await flushPromises();
+      page.unmount();
+      route.name = "library";
+      route.query.filter = "";
+      localLibrary.tracks = [];
+      selectedVerdicts.clear();
+      verdicts.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows recycled song thumbnails without waiting for an entrance fade", () => {
     const wrapper = mountList({ items: [{ ...track, cover: "cache://covers/song.jpg" }] });
     const cover = wrapper.get("[data-song-item] img[data-cover-image]");

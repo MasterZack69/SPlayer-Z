@@ -45,9 +45,17 @@ export const useMultiSelect = (items: Ref<Track[]>, options: MultiSelectOptions)
   const isPartial = computed(
     () => selectedIds.value.size > 0 && selectedIds.value.size < items.value.length,
   );
-  const selectedItems = computed(() =>
-    items.value.filter((item) => selectedIds.value.has(item.id)),
-  );
+  const selectedItems = computed(() => {
+    const ids = selectedIds.value;
+    return ids.size ? items.value.filter((item) => ids.has(item.id)) : [];
+  });
+
+  // Search and verdict changes can hide selected tracks while the toolbar is open.
+  watch(items, () => {
+    if (selectedCount.value && selectedItems.value.length !== selectedCount.value) {
+      selectedIds.value = new Set(selectedItems.value.map((item) => item.id));
+    }
+  });
 
   const toggle = (id: string): void => {
     const next = new Set(selectedIds.value);

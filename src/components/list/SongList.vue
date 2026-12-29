@@ -649,7 +649,7 @@ defineExpose({
                 <!-- 批量模式 -->
                 <div
                   v-if="batch.active.value"
-                  class="flex items-center gap-2 pl-3 pr-3 mx-3 h-10 text-sm"
+                  class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 mx-3 min-h-10 text-sm"
                 >
                   <div v-if="showIndex" class="w-8 shrink-0 flex items-center justify-center">
                     <SCheckbox
@@ -673,6 +673,12 @@ defineExpose({
                     <template #icon><IconLucideArrowLeftRight class="size-3.5" /></template>
                     <span>{{ t("songList.batch.invert") }}</span>
                   </SButton>
+                  <slot
+                    v-if="$slots.batchActions"
+                    name="batchActions"
+                    :tracks="batch.selectedItems.value"
+                    :exit="batch.exit"
+                  />
                   <SButton
                     variant="ghost"
                     size="small"
@@ -931,9 +937,9 @@ defineExpose({
                   class="song-list-columns"
                   :class="trackRowClass(item)"
                   @click="
-                    analysisLayout
-                      ? emit('analysisSelect', item)
-                      : batch.active.value && batch.toggle(item.id)
+                    batch.active.value
+                      ? batch.toggle(item.id)
+                      : analysisLayout && emit('analysisSelect', item)
                   "
                   @dblclick="!analysisLayout && onTrackDblClick(item, index)"
                   @contextmenu="contextTrack = item"
@@ -1086,7 +1092,9 @@ defineExpose({
                                   ? 'cursor-pointer hover:opacity-70'
                                   : 'opacity-50'
                               "
-                              @click.stop="goArtist(item, artist)"
+                              @click.stop="
+                                batch.active.value ? batch.toggle(item.id) : goArtist(item, artist)
+                              "
                             >
                               {{ artist.name }}
                             </span>
@@ -1101,8 +1109,15 @@ defineExpose({
                       </div>
                     </div>
                   </div>
+                  <span
+                    v-if="analysisLayout && batch.active.value"
+                    data-song-column="verdict"
+                    class="truncate text-sm text-on-surface-variant"
+                  >
+                    <slot name="verdict" :track="item" />
+                  </span>
                   <button
-                    v-if="analysisLayout"
+                    v-else-if="analysisLayout"
                     type="button"
                     data-song-column="verdict"
                     style="grid-column: 3; grid-row: 1"

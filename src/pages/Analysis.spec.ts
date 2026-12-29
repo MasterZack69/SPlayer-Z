@@ -20,6 +20,7 @@ const library = vi.hoisted(() => ({
   ] as Track[],
 }));
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => library }));
+vi.mock("@/core/player", () => ({ playFrom: vi.fn() }));
 vi.mock("@/components/list/SongList.vue", () => ({
   default: {
     name: "SongList",
