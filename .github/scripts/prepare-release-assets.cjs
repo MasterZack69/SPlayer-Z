@@ -1,208 +1,43 @@
 #!/usr/bin/env node
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
-const yaml = require("js-yaml");
+const fs = require("node:fs");
+const path = require("node:path");
 
-const MANIFEST_SUFFIXES = ["-linux", "-linux-arm64"];
-const SKIP_FILES = new Set(["builder-debug.yml", "builder-effective-config.yaml"]);
-
-/**
- * Recursively collect files from a directory.
- * @param {string} dir - Source directory.
- * @param {string[]} [out] - Accumulated results.
- * @returns {string[]} File paths.
- */
-const walk = (dir, out = []) => {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!entry.name.endsWith("-unpacked")) walk(full, out);
-    } else {
-      out.push(full);
-    }
-  }
-  return out;
-};
+const FORMATS = ["AppImage", "deb", "rpm", "pacman", "tar.gz"];
+// Electron Builder varies the architecture suffix by package format.
+const ARCH_NAMES = { x64: "{x64,amd64,x86_64}", arm64: "{arm64,aarch64}" };
 
 /**
- * Check whether an update manifest should be merged.
- * @param {string} name - File name.
- * @returns {boolean} Whether merging is required.
+ * Stage the Linux packages from both build jobs and their optional blockmaps.
+ * @param {string} srcDir - Downloaded artifact directories.
+ * @param {string} outDir - Directory for GitHub Release uploads.
+ * @param {string} version - Version verified against the release tag.
  */
-const shouldMergeManifest = (name) =>
-  /^(latest|beta|alpha|nightly)-linux(?:-arm64)?\.yml$/.test(name);
-
-/**
- * Merge update manifests for a Linux architecture.
- * @param {Array<Record<string, any>>} docs - Manifest contents.
- * @returns {Record<string, any>} Merged manifest.
- */
-const mergeManifests = (docs) => {
-  const versions = new Set(docs.map((doc) => doc.version));
-  if (versions.size !== 1)
-    throw new Error(`Conflicting versions in matching manifests: ${[...versions].join(", ")}`);
-
-  const merged = { ...docs[0] };
-  const byUrl = new Map();
-  for (const doc of docs) {
-    for (const file of doc.files || []) {
-      if (!byUrl.has(file.url)) byUrl.set(file.url, file);
-    }
-  }
-  merged.files = [...byUrl.values()];
-  const preferred = merged.files.find((file) => /x64|x86_64/i.test(file.url)) ?? merged.files[0];
-  if (preferred) {
-    merged.path = preferred.url;
-    merged.sha512 = preferred.sha512;
-  }
-  return merged;
-};
-
-/**
- * Resolve the release channel from the version.
- * @param {string} version - Application version.
- * @returns {"latest" | "beta" | "alpha" | "nightly"} Release channel.
- */
-const resolveChannel = (version) => {
-  if (/-nightly(?:\.|$)/.test(version)) return "nightly";
-  if (/-alpha(?:\.|$)/.test(version)) return "alpha";
-  if (/-beta(?:\.|$)/.test(version)) return "beta";
-  if (version.includes("-")) throw new Error(`Unsupported prerelease version: ${version}`);
-  return "latest";
-};
-
-const ALIAS_CHANNELS_MAP = {
-  latest: ["beta", "alpha"],
-  beta: ["alpha"],
-};
-
-const VALIDATE_CHANNELS_MAP = {
-  latest: ["latest", "beta", "alpha"],
-  beta: ["beta", "alpha"],
-  alpha: ["alpha"],
-  nightly: ["nightly"],
-};
-
-/**
- * Create manifest aliases for less stable subscription channels.
- * @param {string} outDir - Release assets directory.
- * @param {"latest" | "beta" | "alpha" | "nightly"} channel - Release channel.
- */
-const createChannelAliases = (outDir, channel) => {
-  const aliases = ALIAS_CHANNELS_MAP[channel] ?? [];
-  for (const suffix of MANIFEST_SUFFIXES) {
-    const source = path.join(outDir, `${channel}${suffix}.yml`);
-    if (!fs.existsSync(source))
-      throw new Error(`Missing update manifest: ${path.basename(source)}`);
-    for (const alias of aliases) {
-      fs.copyFileSync(source, path.join(outDir, `${alias}${suffix}.yml`));
-    }
-  }
-};
-
-/**
- * Validate manifest structure and referenced assets.
- * @param {string} outDir - Release assets directory.
- * @param {string} version - Application version.
- * @param {"latest" | "beta" | "alpha" | "nightly"} channel - Release channel.
- */
-const validateManifests = (outDir, version, channel) => {
-  const channels = VALIDATE_CHANNELS_MAP[channel] ?? [channel];
-  for (const current of channels) {
-    for (const suffix of MANIFEST_SUFFIXES) {
-      const name = `${current}${suffix}.yml`;
-      const filePath = path.join(outDir, name);
-      if (!fs.existsSync(filePath)) throw new Error(`Missing update manifest: ${name}`);
-
-      const doc = yaml.load(fs.readFileSync(filePath, "utf8"));
-      if (doc.version !== version) throw new Error(`${name} does not match version ${version}`);
-      if (!Array.isArray(doc.files) || doc.files.length === 0) {
-        throw new Error(`${name} has no update files`);
-      }
-      const selected = doc.files.find((item) => item.url === doc.path);
-      if (!selected || selected.sha512 !== doc.sha512) {
-        throw new Error(`${name} has an invalid default update file`);
-      }
-      for (const item of doc.files) {
-        const asset = path.join(outDir, path.basename(item.url));
-        if (!fs.existsSync(asset))
-          throw new Error(`${name} references a missing asset: ${item.url}`);
-        if (item.size != null && fs.statSync(asset).size !== item.size) {
-          throw new Error(`${name} has an asset size mismatch: ${item.url}`);
-        }
-      }
-    }
-  }
-};
-
-/**
- * Prepare and validate GitHub Release assets.
- * @param {string} srcDir - Build artifacts directory.
- * @param {string} outDir - Release assets directory.
- * @param {string} version - Application version.
- * @param {string} [releaseNotes] - Release notes shared with the release page.
- */
-const prepareReleaseAssets = (srcDir, outDir, version, releaseNotes) => {
-  const channel = resolveChannel(version);
+const prepareReleaseAssets = (srcDir, outDir, version) => {
   fs.mkdirSync(outDir, { recursive: true });
-
-  const manifestDocs = new Map();
-  const seen = new Set();
-  for (const file of walk(srcDir)) {
-    const name = path.basename(file);
-    if (SKIP_FILES.has(name)) continue;
-    if (
-      !/\.(?:AppImage|deb|rpm|pacman|tar\.gz)(?:\.blockmap)?$/i.test(name) &&
-      !/^(?:latest|beta|alpha|nightly)-linux(?:-arm64)?\.yml$/.test(name)
-    )
-      continue;
-    if (shouldMergeManifest(name)) {
-      const doc = yaml.load(fs.readFileSync(file, "utf8"));
-      if (!manifestDocs.has(name)) manifestDocs.set(name, []);
-      manifestDocs.get(name).push(doc);
-      continue;
-    }
-    if (seen.has(name)) throw new Error(`Duplicate release asset: ${name}`);
-    seen.add(name);
-    fs.copyFileSync(file, path.join(outDir, name));
-  }
-
-  for (const [name, docs] of manifestDocs) {
-    const merged = mergeManifests(docs);
-    fs.writeFileSync(path.join(outDir, name), yaml.dump(merged, { lineWidth: -1 }));
-    console.log(`Merged manifest ${name} (files: ${merged.files.length})`);
-  }
-
-  if (releaseNotes !== undefined) {
-    for (const suffix of MANIFEST_SUFFIXES) {
-      const manifest = path.join(outDir, `${channel}${suffix}.yml`);
-      const doc = yaml.load(fs.readFileSync(manifest, "utf8"));
-      doc.releaseNotes = releaseNotes;
-      fs.writeFileSync(manifest, yaml.dump(doc, { lineWidth: -1 }));
+  for (const [cpu, names] of Object.entries(ARCH_NAMES)) {
+    for (const format of FORMATS) {
+      const pattern = `*/splayer-z-${version}-${names}.${format}`;
+      const [file, duplicate] = fs.globSync(pattern, { cwd: srcDir });
+      if (!file) throw new Error(`Missing ${cpu} ${format} package for ${version}`);
+      if (duplicate) throw new Error(`Duplicate release asset: ${file} and ${duplicate}`);
+      const source = path.join(srcDir, file);
+      const target = path.join(outDir, path.basename(file));
+      fs.copyFileSync(source, target);
+      if (fs.existsSync(`${source}.blockmap`))
+        fs.copyFileSync(`${source}.blockmap`, `${target}.blockmap`);
     }
   }
-
-  createChannelAliases(outDir, channel);
-  validateManifests(outDir, version, channel);
-  console.log(`Validated ${fs.readdirSync(outDir).length} release assets`);
 };
 
 if (require.main === module) {
-  const [srcDir, outDir, version, notesFile] = process.argv.slice(2);
+  const [srcDir, outDir, version] = process.argv.slice(2);
   if (!srcDir || !outDir || !version) {
-    console.error(
-      "Usage: node prepare-release-assets.cjs <artifactsDir> <outDir> <version> [releaseNotesFile]",
-    );
+    console.error("Usage: node prepare-release-assets.cjs <artifactsDir> <outDir> <version>");
     process.exit(1);
   }
-  prepareReleaseAssets(
-    srcDir,
-    outDir,
-    version,
-    notesFile ? fs.readFileSync(notesFile, "utf8") : undefined,
-  );
+  prepareReleaseAssets(srcDir, outDir, version);
 }
 
-module.exports = { mergeManifests, prepareReleaseAssets, resolveChannel };
+module.exports = { prepareReleaseAssets };

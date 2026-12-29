@@ -42,6 +42,7 @@ test("release packaging retains the fork identity without an in-app updater", ()
   const builder = source("electron-builder.config.ts");
   assert.ok(builder.includes('owner: "MasterZack69"'));
   assert.ok(builder.includes('repo: "SPlayer-Z"'));
+  assert.ok(builder.includes("publishAutoUpdate: false"));
   assert.doesNotMatch(source("electron/main/core/index.ts"), /initUpdater/);
 });
 

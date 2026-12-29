@@ -5,102 +5,74 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const yaml = require("js-yaml");
-const { prepareReleaseAssets, resolveChannel } = require("./prepare-release-assets.cjs");
+const { prepareReleaseAssets } = require("./prepare-release-assets.cjs");
 
-const createArtifact = (dir, name, content) => {
-  const filePath = path.join(dir, name);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, content);
-  return { url: name, sha512: Buffer.from(name).toString("base64"), size: content.length };
-};
-
-const writeManifest = (dir, name, version, asset) => {
-  fs.writeFileSync(
-    path.join(dir, name),
-    yaml.dump({ version, files: [asset], path: asset.url, sha512: asset.sha512 }),
-  );
-};
-
-const createFixture = (root, version, channel) => {
-  const assets = [
-    ["linux-x64", `${channel}-linux.yml`, "app-x86_64.AppImage"],
-    ["linux-arm64", `${channel}-linux-arm64.yml`, "app-arm64.AppImage"],
-  ];
-  for (const [folder, manifest, assetName] of assets) {
-    const dir = path.join(root, folder);
+/**
+ * Create the package files as downloaded from the two Linux build jobs.
+ * @param {import("node:test").TestContext} t - Test that owns the temporary directory.
+ * @param {string} version - Version embedded in the package names.
+ * @returns Paths and expected filenames for the release.
+ */
+const createFixture = (t, version) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "splayer-release-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const src = path.join(root, "artifacts");
+  const out = path.join(root, "release-assets");
+  const names = [];
+  for (const [arch, suffixes] of Object.entries({
+    x64: ["x86_64.AppImage", "amd64.deb", "x86_64.rpm", "x64.pacman", "x64.tar.gz"],
+    arm64: ["arm64.AppImage", "arm64.deb", "aarch64.rpm", "aarch64.pacman", "arm64.tar.gz"],
+  })) {
+    const dir = path.join(src, `SPlayer-Z-Linux ${arch}`);
     fs.mkdirSync(dir, { recursive: true });
-    const asset = createArtifact(dir, assetName, Buffer.from(assetName));
-    writeManifest(dir, manifest, version, asset);
+    for (const suffix of suffixes) {
+      const name = `splayer-z-${version}-${suffix}`;
+      fs.writeFileSync(path.join(dir, name), name);
+      names.push(name);
+    }
   }
+  return { src, out, names };
 };
 
-test("正式版生成 latest、beta 和 alpha 的完整更新清单", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "splayer-release-stable-"));
-  try {
-    const src = path.join(root, "artifacts");
-    const out = path.join(root, "out");
-    createFixture(src, "1.2.0", "latest");
-    prepareReleaseAssets(src, out, "1.2.0");
-    for (const channel of ["latest", "beta", "alpha"]) {
-      for (const suffix of ["-linux", "-linux-arm64"]) {
-        assert.equal(fs.existsSync(path.join(out, `${channel}${suffix}.yml`)), true);
-      }
+for (const version of ["1.2.0", "1.3.0-beta.1", "1.4.0-alpha.1"]) {
+  test(`stages both Linux builds for ${version} without update manifests`, (t) => {
+    const { src, out, names } = createFixture(t, version);
+    prepareReleaseAssets(src, out, version);
+    assert.deepEqual(fs.readdirSync(out).sort(), names.sort());
+  });
+}
+
+test("ignores all channel manifests and builder metadata while retaining package blockmaps", (t) => {
+  const { src, out, names } = createFixture(t, "1.2.0");
+  for (const [arch, suffix] of [
+    ["x64", "linux"],
+    ["arm64", "linux-arm64"],
+  ]) {
+    const dir = path.join(src, `SPlayer-Z-Linux ${arch}`);
+    for (const channel of ["latest", "beta", "alpha", "nightly"]) {
+      fs.writeFileSync(path.join(dir, `${channel}-${suffix}.yml`), "unused");
     }
-    const linux = yaml.load(fs.readFileSync(path.join(out, "latest-linux.yml"), "utf8"));
-    assert.equal(linux.files.length, 1);
-    assert.equal(linux.path, "app-x86_64.AppImage");
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.writeFileSync(path.join(dir, "builder-debug.yml"), "unused");
+    fs.writeFileSync(path.join(dir, "builder-effective-config.yaml"), "unused");
   }
+  const blockmap = `${names[0]}.blockmap`;
+  fs.writeFileSync(path.join(src, "SPlayer-Z-Linux x64", blockmap), "map");
+  prepareReleaseAssets(src, out, "1.2.0");
+  assert.deepEqual(fs.readdirSync(out).sort(), [...names, blockmap].sort());
 });
 
-test("Beta 版生成 beta 和 alpha 清单", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "splayer-release-beta-"));
-  try {
-    const src = path.join(root, "artifacts");
-    const out = path.join(root, "out");
-    createFixture(src, "1.3.0-beta.1", "beta");
-    prepareReleaseAssets(src, out, "1.3.0-beta.1");
-    assert.equal(fs.existsSync(path.join(out, "beta-linux.yml")), true);
-    assert.equal(fs.existsSync(path.join(out, "alpha-linux.yml")), true);
-    assert.equal(fs.existsSync(path.join(out, "latest-linux.yml")), false);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+test("rejects a missing package or a package from another version", (t) => {
+  const { src, out } = createFixture(t, "1.2.0");
+  const dir = path.join(src, "SPlayer-Z-Linux arm64");
+  fs.renameSync(
+    path.join(dir, "splayer-z-1.2.0-arm64.deb"),
+    path.join(dir, "splayer-z-1.1.0-arm64.deb"),
+  );
+  assert.throws(() => prepareReleaseAssets(src, out, "1.2.0"), /Missing arm64 deb/);
 });
 
-test("Alpha 版只发布 alpha 清单", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "splayer-release-alpha-"));
-  try {
-    const src = path.join(root, "artifacts");
-    const out = path.join(root, "out");
-    createFixture(src, "1.4.0-alpha.1", "alpha");
-    prepareReleaseAssets(src, out, "1.4.0-alpha.1");
-    assert.equal(fs.existsSync(path.join(out, "alpha-linux.yml")), true);
-    assert.equal(fs.existsSync(path.join(out, "beta-linux.yml")), false);
-    assert.equal(fs.existsSync(path.join(out, "latest-linux.yml")), false);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("Nightly 版只发布 nightly 清单", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "splayer-release-nightly-"));
-  try {
-    const src = path.join(root, "artifacts");
-    const out = path.join(root, "out");
-    createFixture(src, "1.4.0-nightly.270", "nightly");
-    prepareReleaseAssets(src, out, "1.4.0-nightly.270");
-    assert.equal(fs.existsSync(path.join(out, "nightly-linux.yml")), true);
-    assert.equal(fs.existsSync(path.join(out, "alpha-linux.yml")), false);
-    assert.equal(fs.existsSync(path.join(out, "beta-linux.yml")), false);
-    assert.equal(fs.existsSync(path.join(out, "latest-linux.yml")), false);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("拒绝未支持的预发布通道", () => {
-  assert.throws(() => resolveChannel("1.3.0-rc.1"), /Unsupported prerelease version/);
+test("rejects duplicate packages across build jobs", (t) => {
+  const { src, out, names } = createFixture(t, "1.2.0");
+  fs.writeFileSync(path.join(src, "SPlayer-Z-Linux arm64", names[0]), "duplicate");
+  assert.throws(() => prepareReleaseAssets(src, out, "1.2.0"), /Duplicate release asset/);
 });

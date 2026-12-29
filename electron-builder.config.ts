@@ -148,6 +148,7 @@ const config: Configuration = {
     owner: "MasterZack69",
     repo: "SPlayer-Z",
     channel: updateChannel,
+    publishAutoUpdate: false,
   },
 };
 

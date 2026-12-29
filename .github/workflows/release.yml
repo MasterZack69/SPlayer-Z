@@ -116,7 +116,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: SPlayer-Z-${{ matrix.name }}
-          path: dist/*.*
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pacman
+            dist/*.tar.gz
+            dist/*.blockmap
           compression-level: 0
           if-no-files-found: error
   release:
@@ -168,12 +174,9 @@ jobs:
       - name: Prepare release assets
         shell: bash
         run: |
-          npm install --no-save --prefix "$RUNNER_TEMP/jsyaml" js-yaml@4.1.0
-          NODE_PATH="$RUNNER_TEMP/jsyaml/node_modules" \
-            node --test .github/scripts/prepare-release-assets.test.cjs
-          NODE_PATH="$RUNNER_TEMP/jsyaml/node_modules" \
-            node .github/scripts/prepare-release-assets.cjs artifacts release-assets "$APP_VERSION"
-          echo "待发布资源："
+          node --test .github/scripts/prepare-release-assets.test.cjs
+          node .github/scripts/prepare-release-assets.cjs artifacts release-assets "$APP_VERSION"
+          echo "Release assets"
           ls -1 release-assets
       - name: Create GitHub Release
         env:
