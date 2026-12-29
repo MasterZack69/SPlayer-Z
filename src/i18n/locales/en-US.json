@@ -1529,12 +1529,12 @@
     "verdicts": {
       "damaged": "Damaged",
       "inconclusive": "Unclear",
-      "lossyCodec": "Lossy format",
-      "genuine": "Lossless",
+      "lossyCodec": "Lossy Format",
+      "genuine": "Truly Lossless",
       "dolbyAtmos": "Dolby Atmos",
       "possibleLossySource": "Maybe Lossy Source",
       "lossySource": "Lossy Transcode",
-      "upsampled": "Likely upsampled",
+      "upsampled": "Upsampled",
       "failed": "Failed",
       "unchecked": "Unchecked"
     },
