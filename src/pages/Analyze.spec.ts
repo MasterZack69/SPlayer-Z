@@ -214,6 +214,37 @@ it("renders the explicit badge after the title unless hidden in settings", async
   }
 });
 
+it.each(["genuine", "hiRes"])("uses the lossless explanation for a %s report", async (verdict) => {
+  analysisTrack.value = {
+    id: "high-rate",
+    title: "Studio Mix",
+    source: "local",
+    artists: [],
+    duration: 123_000,
+  };
+  const report = makeAnalysis({ verdict, sampleRate: 96_000, cutoffHz: undefined });
+  vi.stubGlobal("api", { analysis: { analyze: vi.fn().mockResolvedValue(report) } });
+  const wrapper = mount(Analyze, {
+    global: {
+      plugins: [createI18n({ legacy: false, locale: "en-US", messages: { "en-US": en } })],
+      components,
+      stubs: iconStubs,
+    },
+  });
+  try {
+    await flushPromises();
+    const card = wrapper.get(".verdict-card");
+    expect(card.get("h2").text()).toBe(en.analysis.verdicts.genuine);
+    expect(card.get("p").text()).toBe(en.analysis.verdictDetails.genuine);
+    expect(wrapper.text()).toContain("96 kHz");
+    expect(wrapper.text()).toContain("24-bit");
+  } finally {
+    wrapper.unmount();
+    analysisTrack.value = null;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows mastering score, tempo and key, encoder, and samples on Overview", async () => {
   analysisTrack.value = {
     id: "overview-track",

@@ -35,9 +35,9 @@ export async function clearAnalysisCache(clear: () => Promise<void>): Promise<vo
 }
 
 /**
- * Group verified high-resolution audio with other lossless results.
+ * Map the retired Hi-Res verdict in cached reports to the current lossless category.
  * @param verdict - Native verdict from a fresh or saved analysis.
- * @returns Category used by the library and report heading.
+ * @returns Category used by the library and report.
  */
 export function verdictCategory(verdict: string): string {
   return verdict === "hiRes" ? "genuine" : verdict;

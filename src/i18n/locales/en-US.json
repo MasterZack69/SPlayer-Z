@@ -1544,7 +1544,6 @@
       "lossyCodec": "The file uses a lossy audio codec.",
       "dolbyAtmos": "Dolby Atmos was detected in the {format} stream. The spectrum is shown without judging whether the source was lossy or upsampled.",
       "genuine": "Nothing in the measured audio points to a lossy or upsampled source.",
-      "hiRes": "Content above 24 kHz or a noise floor below 16-bit level verifies high-resolution detail.",
       "possibleLossySource": "A consistent sharp cutoff suggests the source may be lossy. Mastering filters can produce a similar cutoff.",
       "lossySource": "A low, steep cutoff and supporting evidence across the track suggest it was transcoded from a lossy source.",
       "upsampled": "Sample interpolation or a corroborated source-rate cutoff indicates upsampling."

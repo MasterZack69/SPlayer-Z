@@ -2,6 +2,8 @@ use std::cmp::Ordering;
 
 const SECTIONS: usize = 24;
 const ACTIVE_FRAME_DB: f64 = -70.0;
+const SOURCE_NYQUISTS: [f64; 4] = [22_050.0, 24_000.0, 44_100.0, 48_000.0];
+const MIN_UPSAMPLE_RATIO: f64 = 1.8;
 
 pub(crate) struct SpectrumEvidence {
     whole: Vec<f64>,
@@ -9,7 +11,6 @@ pub(crate) struct SpectrumEvidence {
     sections: Vec<Vec<f64>>,
     section_count: [u64; SECTIONS],
     quiet_frames: Vec<(f64, f64)>,
-    peak_levels: Vec<[f32; 12]>,
 }
 
 pub(crate) struct Verdict {
@@ -36,7 +37,6 @@ struct Detection {
     gap: f64,
     dynamic: f64,
     empty_above: Option<f64>,
-    rising: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -260,8 +260,7 @@ impl SpectrumEvidence {
             whole_count: 0,
             sections: vec![vec![0.0; bins]; SECTIONS],
             section_count: [0; SECTIONS],
-            quiet_frames: Vec::with_capacity(1200),
-            peak_levels: vec![[f32::NEG_INFINITY; 12]; bins],
+            quiet_frames: Vec::new(),
         }
     }
 
@@ -276,7 +275,11 @@ impl SpectrumEvidence {
         let bin_hz = sample_rate as f64 / (power.len() * 2) as f64;
         let floor_low = (500.0 / bin_hz).ceil() as usize;
         let floor_high = ((20_000.0 / bin_hz) as usize).min(power.len() - 1);
-        if floor_low <= floor_high && self.quiet_frames.len() < 1200 {
+        // Only a possible source-rate cutoff needs quiet-passage noise measurements.
+        if sample_rate as f64 / 2.0 >= SOURCE_NYQUISTS[0] * MIN_UPSAMPLE_RATIO
+            && floor_low <= floor_high
+            && self.quiet_frames.len() < 1200
+        {
             let raw_scale = ((power.len() as f64) / 2.0).powi(2);
             let raw: Vec<f64> = power[floor_low..=floor_high]
                 .iter()
@@ -287,26 +290,14 @@ impl SpectrumEvidence {
                 self.quiet_frames.push((mean, median(&raw)));
             }
         }
-        for (bin, &value) in power.iter().enumerate() {
-            let level = 10.0 * (value + 1e-18).log10();
-            if active {
+        if active {
+            for (bin, &value) in power.iter().enumerate() {
+                let level = 10.0 * (value + 1e-18).log10();
                 self.whole[bin] += level;
                 if let Some(section) = section {
                     self.sections[section.min(SECTIONS - 1)][bin] += level;
                 }
-                let top = &mut self.peak_levels[bin];
-                let weakest = top
-                    .iter()
-                    .enumerate()
-                    .min_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(Ordering::Equal))
-                    .map(|(index, _)| index)
-                    .unwrap_or(0);
-                if level as f32 > top[weakest] {
-                    top[weakest] = level as f32;
-                }
             }
-        }
-        if active {
             self.whole_count += 1;
             if let Some(section) = section {
                 self.section_count[section.min(SECTIONS - 1)] += 1;
@@ -332,53 +323,7 @@ impl SpectrumEvidence {
         Some(median(&estimates))
     }
 
-    /** Compare transient content above 24.5 kHz against the measured floor.
-     * @param sample_rate - Decoded sample rate in hertz.
-     * @param floor - Quiet-passage variance.
-     * @param limit - Optional upper frequency for a cutoff.
-     * @returns Peak-hold margin over noise, when enough frames were sampled.
-     */
-    fn top_margin(&self, sample_rate: u32, floor: Option<f64>, limit: Option<f64>) -> Option<f64> {
-        let floor = floor.filter(|value| *value > 0.0)?;
-        if self.whole_count < 20 {
-            return None;
-        }
-        let bin_hz = sample_rate as f64 / (self.whole.len() * 2) as f64;
-        let from = (24_500.0 / bin_hz).round() as usize;
-        let to =
-            ((sample_rate as f64 / 2.0 * 0.99).min(limit.unwrap_or(f64::MAX)) / bin_hz) as usize;
-        let to = to.min(self.whole.len() - 1);
-        if to < from + 16 {
-            return None;
-        }
-        let rank = ((self.whole_count as f64 * 0.01).round() as usize).clamp(1, 12);
-        let peak: Vec<f64> = self
-            .peak_levels
-            .iter()
-            .map(|levels| {
-                let mut levels = *levels;
-                levels.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-                levels[rank - 1] as f64
-            })
-            .collect();
-        let radius = (65.0 / bin_hz).round().max(1.0) as usize;
-        let mut band = Vec::with_capacity(to - from + 1);
-        for index in from..=to {
-            let low = index.saturating_sub(radius);
-            let high = (index + radius + 1).min(peak.len());
-            band.push(peak[low..high].iter().sum::<f64>() / (high - low) as f64);
-        }
-        let level = median(&band);
-        let fft_size = self.whole.len() * 2;
-        let window_sum = fft_size as f64 / 2.0;
-        let window_power = fft_size as f64 * 0.375;
-        let bin_power = floor * 4.0 * window_power / window_sum.powi(2);
-        let floor_peak = 10.0 * bin_power.log10()
-            + 10.0 * (-(rank as f64 / (self.whole_count + 1) as f64).ln()).log10();
-        Some(level - floor_peak)
-    }
-
-    /** Classify the source with Specty's spectrum, resolution, and reassurance rules.
+    /** Classify the source using its codec, spectrum, and upsampling evidence.
      * @param sample_rate - Decoded sample rate in hertz.
      * @param codec - Container codec name.
      * @param dolby_atmos - Atmos identified by the stream profile or MP4 JOC flag.
@@ -483,39 +428,16 @@ impl SpectrumEvidence {
         }
         let mixed = clear >= 3 && agreeing * 2 < clear;
         let too_few = clear < 3 && found.shape != Shape::Cutoff;
-        let floor = self.quiet_floor();
-        let padded = bit_depth > 0
-            && effective_bits.is_some_and(|bits| bits <= bit_depth.min(24).saturating_sub(4));
-        let mut cutoff = found.cutoff;
         if mixed || too_few || found.shape == Shape::Unclear {
-            let hi_res = self.hi_res_verified(
-                sample_rate,
-                bit_depth,
-                padded,
-                floor,
-                &found,
-                "inconclusive",
-            );
             return Verdict {
-                kind: if hi_res { "hiRes" } else { "genuine" },
+                kind: "genuine",
                 cutoff_hz: None,
                 confidence: 0,
                 sections_judged: clear,
                 sections_agreeing: agreeing,
             };
         }
-        let mut kind = match found.shape {
-            Shape::FullBand => {
-                if sample_rate > 48_000 {
-                    "hiRes"
-                } else {
-                    "genuine"
-                }
-            }
-            Shape::Rolloff => "rolloff",
-            Shape::Cutoff => "bandLimited",
-            _ => "inconclusive",
-        };
+        let mut kind = "genuine";
         let mut signs = 0;
         let mut signature_bonus = 0;
         let mut source_floor_at16 = false;
@@ -542,31 +464,26 @@ impl SpectrumEvidence {
             .any(|point| (point - edge).abs() <= 150.0);
             let points = signs + u32::from(signature);
             signature_bonus = u32::from(signature);
-            let source_edge = match_upsample_edge(edge, sample_rate);
-            kind = if source_edge.is_some() {
-                "upsampled"
-            } else if edge <= 16_800.0 && points >= 2 {
-                "lossySource"
-            } else if edge <= 16_800.0 || (edge <= 20_800.0 && points >= 3) {
-                "possibleLossySource"
-            } else {
-                "bandLimited"
-            };
-            let from_high_rate = source_edge.is_some_and(|source| source >= 44_100.0);
-            let band_share = source_edge.map_or(1.0, |source| source / (sample_rate as f64 / 2.0));
-            let source_floor = classify_floor(floor, band_share);
-            source_floor_at16 = source_floor == Some(FloorLevel::At16Bit);
-            if kind == "upsampled" {
-                if !from_high_rate && source_floor == Some(FloorLevel::Below16Bit) {
-                    kind = "bandLimited";
-                } else if !from_high_rate
-                    && !(padded || source_floor == Some(FloorLevel::At16Bit))
-                    && signs < 3
-                {
-                    kind = "bandLimited";
-                } else if from_high_rate && signs < 3 {
-                    kind = "bandLimited";
+            if let Some(source) = match_upsample_edge(edge, sample_rate) {
+                let band_share = source / (sample_rate as f64 / 2.0);
+                let source_floor = classify_floor(self.quiet_floor(), band_share);
+                source_floor_at16 = source_floor == Some(FloorLevel::At16Bit);
+                let padded = bit_depth > 0
+                    && effective_bits
+                        .is_some_and(|bits| bits <= bit_depth.min(24).saturating_sub(4));
+                let corroborated = if source >= 44_100.0 {
+                    signs >= 3
+                } else {
+                    source_floor != Some(FloorLevel::Below16Bit)
+                        && (padded || source_floor_at16 || signs >= 3)
+                };
+                if corroborated {
+                    kind = "upsampled";
                 }
+            } else if edge <= 16_800.0 && points >= 2 {
+                kind = "lossySource";
+            } else if edge <= 16_800.0 || (edge <= 20_800.0 && points >= 3) {
+                kind = "possibleLossySource";
             }
         }
         let agreement = if clear > 0 {
@@ -575,7 +492,7 @@ impl SpectrumEvidence {
             0.0
         };
         let mut confidence = match found.shape {
-            Shape::Cutoff => {
+            Shape::Cutoff if kind != "genuine" => {
                 28.0 + ((found.drop - 28.0) / 32.0 * 22.0).clamp(0.0, 22.0)
                     + if found.dynamic >= 35.0 { 5.0 } else { 0.0 }
                     + 25.0 * agreement
@@ -584,16 +501,10 @@ impl SpectrumEvidence {
             Shape::FullBand => {
                 30.0 + ((50.0 - found.gap) / 50.0 * 20.0).clamp(0.0, 20.0) + 40.0 * agreement
             }
-            Shape::Rolloff => {
-                25.0 + ((found.gap - 65.0) / 30.0 * 20.0).clamp(0.0, 20.0) + 30.0 * agreement
-            }
             _ => 0.0,
         };
         if kind == "possibleLossySource" {
             confidence -= 8.0;
-        }
-        if kind == "bandLimited" {
-            confidence -= 12.0;
         }
         if clear < 3 {
             confidence = confidence.min(49.0);
@@ -601,29 +512,9 @@ impl SpectrumEvidence {
         if kind == "upsampled" && source_floor_at16 {
             confidence = (confidence + 8.0).min(95.0);
         }
-        if sample_rate > 48_000
-            && found.shape != Shape::FullBand
-            && !found.rising
-            && cutoff.unwrap_or(0.0) < 24_500.0
-            && self
-                .top_margin(sample_rate, floor, None)
-                .is_some_and(|margin| margin >= 10.0)
-        {
-            kind = "hiRes";
-            cutoff = None;
-            confidence = 60.0;
-        }
-        let hi_res = self.hi_res_verified(sample_rate, bit_depth, padded, floor, &found, kind);
-        if kind == "hiRes" && !hi_res {
-            kind = "genuine";
-        }
-        if matches!(kind, "bandLimited" | "rolloff" | "inconclusive") {
-            kind = if hi_res { "hiRes" } else { "genuine" };
-            confidence = 0.0;
-        }
         Verdict {
             kind,
-            cutoff_hz: cutoff,
+            cutoff_hz: found.cutoff,
             confidence: if confidence <= 0.0 {
                 0
             } else {
@@ -631,53 +522,6 @@ impl SpectrumEvidence {
             },
             sections_judged: clear,
             sections_agreeing: agreeing,
-        }
-    }
-
-    /** Verify high-resolution detail through upper-band content or a deep floor.
-     * @param sample_rate - Decoded sample rate in hertz.
-     * @param bit_depth - Declared source depth.
-     * @param padded - Whether decoded samples reveal lower effective depth.
-     * @param floor - Quiet-passage noise variance.
-     * @param detection - Whole-track spectral shape.
-     * @param kind - Current source verdict.
-     * @returns Whether Specty's Hi-Res gate is met.
-     */
-    fn hi_res_verified(
-        &self,
-        sample_rate: u32,
-        bit_depth: u32,
-        padded: bool,
-        floor: Option<f64>,
-        detection: &Detection,
-        kind: &str,
-    ) -> bool {
-        if sample_rate <= 48_000
-            || padded
-            || (bit_depth > 0 && bit_depth <= 16)
-            || matches!(kind, "lossySource" | "possibleLossySource")
-        {
-            return false;
-        }
-        if kind == "upsampled"
-            && detection
-                .cutoff
-                .and_then(|edge| match_upsample_edge(edge, sample_rate))
-                .is_some_and(|source| source < 44_100.0)
-        {
-            return false;
-        }
-        let floor_level = classify_floor(floor, 1.0);
-        let content = !detection.rising
-            && (detection.shape == Shape::FullBand
-                || kind == "hiRes"
-                || self
-                    .top_margin(sample_rate, floor, detection.cutoff)
-                    .is_some_and(|margin| margin >= 10.0));
-        if content {
-            floor_level != Some(FloorLevel::At16Bit)
-        } else {
-            floor_level == Some(FloorLevel::Below16Bit)
         }
     }
 }
@@ -711,7 +555,6 @@ fn detect(average: &[f64], sample_rate: u32) -> Detection {
         gap: 0.0,
         dynamic: 0.0,
         empty_above: None,
-        rising: false,
     };
     let nyquist = sample_rate as f64 / 2.0;
     if nyquist < 10_000.0 || bins < 64 {
@@ -777,33 +620,8 @@ fn detect(average: &[f64], sample_rate: u32) -> Detection {
     let top_hz = (top + 1) as f64 * bin_hz;
     let empty_above =
         (top < bins - 1 && top_hz < nyquist * 0.97 && top_hz > 1000.0).then_some(top_hz);
-    let rising = if sample_rate > 48_000 {
-        let from = (25_000.0 / bin_hz).round() as usize;
-        let to = ((nyquist * 0.99 / bin_hz) as usize).min(bins - 1);
-        if to > from && (to - from) as f64 * bin_hz >= 8000.0 {
-            let slice = &smooth[from..=to];
-            let n = slice.len() as f64;
-            let sum_x = (from..=to).map(|k| k as f64 * bin_hz / 1000.0).sum::<f64>();
-            let sum_y = slice.iter().sum::<f64>();
-            let sum_xy = slice
-                .iter()
-                .enumerate()
-                .map(|(i, y)| (from + i) as f64 * bin_hz / 1000.0 * y)
-                .sum::<f64>();
-            let sum_xx = (from..=to)
-                .map(|k| (k as f64 * bin_hz / 1000.0).powi(2))
-                .sum::<f64>();
-            (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x * sum_x) >= 0.5
-        } else {
-            false
-        }
-    } else {
-        false
-    };
     let shape = if cutoff.is_some() {
         Shape::Cutoff
-    } else if gap <= 50.0 && rising {
-        Shape::Unclear
     } else if gap <= 50.0 {
         Shape::FullBand
     } else if gap >= 65.0 && empty_above.is_some() {
@@ -818,7 +636,6 @@ fn detect(average: &[f64], sample_rate: u32) -> Detection {
         gap,
         dynamic,
         empty_above,
-        rising,
     }
 }
 
@@ -828,13 +645,11 @@ fn detect(average: &[f64], sample_rate: u32) -> Detection {
  * @returns Nyquist of the plausible lower-rate source.
  */
 fn match_upsample_edge(edge: f64, sample_rate: u32) -> Option<f64> {
-    [22_050.0, 24_000.0, 44_100.0, 48_000.0]
-        .into_iter()
-        .find(|source| {
-            edge >= *source * 0.9
-                && edge <= *source * 1.005
-                && sample_rate as f64 / 2.0 >= *source * 1.8
-        })
+    SOURCE_NYQUISTS.into_iter().find(|source| {
+        edge >= *source * 0.9
+            && edge <= *source * 1.005
+            && sample_rate as f64 / 2.0 >= *source * MIN_UPSAMPLE_RATIO
+    })
 }
 
 /** Compare measured quiet-passage noise against flat 16-bit quantization.
@@ -868,6 +683,38 @@ fn median(values: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Full-band recordings share one lossless verdict across sample rates and section counts.
+    #[test]
+    fn lossless_verdict_is_independent_of_resolution() {
+        for rate in [44_100, 96_000, 192_000] {
+            let mut evidence = SpectrumEvidence::new(2048);
+            for section in 0..4 {
+                evidence.add(&[1e-5; 2048], Some(section), rate);
+                let result = evidence.assess(rate, "flac", false, 24, Some(24), None);
+                assert_eq!(result.kind, "genuine");
+                assert_eq!(result.cutoff_hz, None);
+                assert_eq!(result.sections_agreeing, section as u32 + 1);
+            }
+        }
+    }
+
+    /// High sample rates still allow measured cutoffs to identify a lower-quality source.
+    #[test]
+    fn high_rate_files_keep_corroborated_source_warnings() {
+        for (bins, expected) in [(680, "lossySource"), (1024, "upsampled")] {
+            let mut evidence = SpectrumEvidence::new(2048);
+            let mut power = vec![0.0; 2048];
+            power[..bins].fill(1e-5);
+            for section in 0..4 {
+                evidence.add(&power, Some(section), 96_000);
+            }
+            let result = evidence.assess(96_000, "flac", false, 24, Some(16), None);
+            assert_eq!(result.kind, expected);
+            assert!(result.cutoff_hz.is_some());
+            assert!(result.confidence > 0);
+        }
+    }
 
     /// A codec alone cannot distinguish a conventional mix from an Atmos presentation.
     #[test]

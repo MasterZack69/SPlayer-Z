@@ -66,16 +66,16 @@ const verdictTagType = computed(() => {
 const verdictDetail = computed(() => {
   const data = result.value;
   if (!data) return "";
-  if (data.verdict === "dolbyAtmos") {
+  if (category.value === "dolbyAtmos") {
     const format = getDolbyFormatKey(data.codec);
     return t("analysis.verdictDetails.dolbyAtmos", {
       format: format ? t(format) : data.codec.toUpperCase(),
     });
   }
-  if (data.verdict === "genuine" && data.cutoffHz) {
+  if (category.value === "genuine" && data.cutoffHz) {
     return t("analysis.contentReaches", { frequency: formatFrequency(data.cutoffHz) });
   }
-  return t("analysis.verdictDetails." + data.verdict);
+  return t("analysis.verdictDetails." + category.value);
 });
 
 const evidenceLevel = computed(() => {

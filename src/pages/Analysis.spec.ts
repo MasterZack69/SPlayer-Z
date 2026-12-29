@@ -106,7 +106,7 @@ it.each(["analysis", "all"])(
       expect(analysisTrack.value).toBeNull();
       expect(selectedVerdicts.size).toBe(0);
       expect(wrapper.text()).toContain("Failed: (0)");
-      expect(wrapper.text()).toContain("Lossless: (0)");
+      expect(wrapper.text()).toContain("Truly Lossless: (0)");
       expect(wrapper.text()).toContain("Unchecked: (2)");
       expect(wrapper.getComponent({ name: "SongList" }).text()).toBe("——");
       expect(button.attributes("disabled")).toBeDefined();
@@ -151,7 +151,7 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
   try {
     await flushPromises();
     expect(restore).toHaveBeenCalledWith(["missing", "song"]);
-    expect(wrapper.text()).toContain("Lossless: (1)");
+    expect(wrapper.text()).toContain("Truly Lossless: (1)");
     expect(wrapper.text()).not.toContain("Hi-Res");
     expect(verdict).not.toHaveBeenCalled();
     const buttons = wrapper.findAll("button");
@@ -177,12 +177,12 @@ it("updates unchecked and failed filters as tracks are analyzed and retried", as
     const failed = buttons.find((button) => button.text() === "Failed: (1)")!;
     await failed.trigger("click");
     expect(list.props("items")).toEqual([library.tracks[0]]);
-    await buttons.find((button) => button.text() === "Lossless: (1)")!.trigger("click");
+    await buttons.find((button) => button.text() === "Truly Lossless: (1)")!.trigger("click");
     expect(list.props("items")).toEqual(library.tracks);
     await buttons[0].trigger("click");
     await flushPromises();
     expect(failed.text()).toBe("Failed: (0)");
-    expect(wrapper.text()).toContain("Lossless: (2)");
+    expect(wrapper.text()).toContain("Truly Lossless: (2)");
     expect(list.props("items")).toEqual(library.tracks);
     expect(verdict).toHaveBeenCalledTimes(4);
   } finally {
