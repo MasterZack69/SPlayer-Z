@@ -124,11 +124,15 @@ describe("clearing the playback queue", () => {
       const queue = await import("@/stores/queue");
       if (action !== "clear all") queue.setQueue([tracks[0]]);
       if (action === "remove unselected last") status.playIndex = -1;
+      status.isPlayerExpanded = true;
+      status.fullQueueOpen = true;
       media.setPlaybackContext({ originType: "page", originId: "songs" });
       if (action === "clear all") await player.stop("clear-queue");
       else await player.removeFromQueue(0);
       expect(mocks.stop).toHaveBeenCalledExactlyOnceWith("clear-queue");
       expect(queue.queueLength.value).toBe(0);
+      expect(status.isPlayerExpanded).toBe(false);
+      expect(status.fullQueueOpen).toBe(false);
       expect(status.playIndex).toBe(-1);
       expect(status.state).toBe("stopped");
       expect(status.currentSource).toBeNull();
@@ -146,7 +150,9 @@ describe("clearing the playback queue", () => {
   );
 
   it("switches to the next entry without clearing the media session", async () => {
+    status.isPlayerExpanded = true;
     await player.removeFromQueue(0);
+    expect(status.isPlayerExpanded).toBe(true);
     expect(mocks.stop).toHaveBeenCalledExactlyOnceWith();
     expect(media.track?.id).toBe(tracks[1].id);
     expect(status.playIndex).toBe(0);

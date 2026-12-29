@@ -60,18 +60,8 @@ export const buildRegistry = (): void => {
   handlers.set("player.toggleShuffle", () => player.toggleShuffleMode());
   handlers.set("view.goBack", () => router.back());
   handlers.set("view.goForward", () => router.forward());
-  // 打开播放器
-  handlers.set("view.openPlayer", () => {
-    setPlayerExpanded(true);
-  });
-  // 关闭播放器
-  handlers.set("view.closePlayer", (): boolean => {
-    const status = useStatusStore();
-    if (!status.isPlayerExpanded) return false;
-    setPlayerExpanded(false);
-    return true;
-  });
-  // Toggle expanded player view
+  handlers.set("view.openPlayer", () => setPlayerExpanded(true));
+  handlers.set("view.closePlayer", () => setPlayerExpanded(false));
   handlers.set("view.togglePlayer", () => setPlayerExpanded(!useStatusStore().isPlayerExpanded));
   // 切换播放列表
   handlers.set("view.togglePlaylist", () => {

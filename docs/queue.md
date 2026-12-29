@@ -22,6 +22,8 @@ Queue thumbnails load eagerly within the virtualized row window and do not fade 
 
 Click a song to start that queue entry. Use the row's remove action to remove an entry, the locate control to reveal the current entry, and the clear control to clear the queue after confirmation. Closing the panel does not clear the queue.
 
+Now Playing opens when a track is selected, including while paused. Clearing the queue or removing its last track closes Now Playing. Its shortcuts stay inactive until you select another track.
+
 The updated order is persisted. Queue restoration still depends on the underlying local files or server media remaining accessible; it is not a backup of the audio files.
 
 ## For contributors

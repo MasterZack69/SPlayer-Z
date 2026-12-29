@@ -5,18 +5,14 @@ const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   forward: vi.fn(),
   isPlayerExpanded: false,
-  setPlayerExpanded: vi.fn(),
+  currentTrack: null as { id: string } | null,
+  state: "paused",
 }));
 
 vi.mock("@/router", () => ({ default: { back: mocks.back, forward: mocks.forward } }));
-vi.mock("@/services/playerTransition", () => ({
-  setPlayerExpanded: (expanded: boolean) => {
-    mocks.setPlayerExpanded(expanded);
-    mocks.isPlayerExpanded = expanded;
-  },
-}));
-vi.mock("@/stores/status", () => ({
-  useStatusStore: () => ({ isPlayerExpanded: mocks.isPlayerExpanded }),
+vi.mock("@/stores/status", () => ({ useStatusStore: () => mocks }));
+vi.mock("@/stores/settings", () => ({
+  useSettingsStore: () => ({ appearance: { seamlessTransition: false } }),
 }));
 vi.mock("@/settings/useSettingsDialog", () => ({
   useSettingsDialog: () => ({ show: vi.fn() }),
@@ -28,6 +24,7 @@ import { buildRegistry, dispatch } from "./registry";
 describe("hotkey action registry", () => {
   beforeEach(() => {
     mocks.isPlayerExpanded = false;
+    mocks.currentTrack = null;
     vi.clearAllMocks();
     buildRegistry();
   });
@@ -52,10 +49,23 @@ describe("hotkey action registry", () => {
     });
   });
 
-  it("toggles player expansion via view.togglePlayer", () => {
-    expect(dispatch("view.togglePlayer")).toBe(true);
-    expect(mocks.setPlayerExpanded).toHaveBeenLastCalledWith(true);
-    expect(dispatch("view.togglePlayer")).toBe(true);
-    expect(mocks.setPlayerExpanded).toHaveBeenLastCalledWith(false);
-  });
+  it.each(["view.openPlayer", "view.togglePlayer"] as const)(
+    "%s ignores an empty queue and opens a paused track",
+    (action) => {
+      expect(dispatch(action)).toBe(false);
+      expect(mocks.isPlayerExpanded).toBe(false);
+      mocks.currentTrack = { id: "paused-song" };
+      expect(dispatch(action)).toBe(true);
+      expect(mocks.isPlayerExpanded).toBe(true);
+    },
+  );
+
+  it.each(["view.closePlayer", "view.togglePlayer"] as const)(
+    "%s can still close Now Playing after the track disappears",
+    (action) => {
+      mocks.isPlayerExpanded = true;
+      expect(dispatch(action)).toBe(true);
+      expect(mocks.isPlayerExpanded).toBe(false);
+    },
+  );
 });

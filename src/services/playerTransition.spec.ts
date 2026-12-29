@@ -12,7 +12,7 @@ import {
 
 vi.mock("@/stores/status", () => ({ useStatusStore: () => status }));
 vi.mock("@/stores/settings", () => ({ useSettingsStore: () => settings }));
-const status = reactive({ isPlayerExpanded: false });
+const status = reactive({ isPlayerExpanded: false, currentTrack: null as { id: string } | null });
 const settings = reactive({
   appearance: { seamlessTransition: true },
   reducedMotion: false,
@@ -44,6 +44,7 @@ const updateSnapshot = async (index = 0): Promise<void> => {
 
 beforeEach(() => {
   status.isPlayerExpanded = false;
+  status.currentTrack = { id: "current" };
   settings.appearance.seamlessTransition = true;
   settings.reducedMotion = false;
   settings.player.coverLayout = "default";
@@ -152,8 +153,16 @@ describe("Now Playing cover transitions", () => {
     expect(playerTransition.value).toBeNull();
   });
 
+  it("ignores an empty queue even when the previous cover is still mounted", () => {
+    status.currentTrack = null;
+    expect(setPlayerExpanded(true)).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+    expect(status.isPlayerExpanded).toBe(false);
+  });
+
   it("cancels before the old callback can expand the player", async () => {
     setPlayerExpanded(true);
+    status.currentTrack = null;
     setPlayerExpanded(false);
     await updateSnapshot();
     expect(status.isPlayerExpanded).toBe(false);

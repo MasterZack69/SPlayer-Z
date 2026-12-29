@@ -20,6 +20,7 @@ import { useHistoryStore } from "@/stores/history";
 import { useLibraryStore } from "@/stores/library";
 import * as queue from "@/stores/queue";
 import * as playback from "@/services/playback";
+import { setPlayerExpanded } from "@/services/playerTransition";
 import * as lyricLoader from "@/services/lyric/loader";
 import * as abLoop from "@/services/abLoop";
 import * as autoClose from "@/services/autoClose";
@@ -632,6 +633,8 @@ export const stop = async (reason?: PlayerStopReason): Promise<void> => {
   if (reason === "clear-queue") {
     status.playIndex = -1;
     queue.clearQueue();
+    status.fullQueueOpen = false;
+    setPlayerExpanded(false);
     useMediaStore().clear();
     extractColorFromUrl(null);
     abLoop.reset();

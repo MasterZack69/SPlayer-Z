@@ -97,16 +97,19 @@ const findReadyCoverImage = (
 };
 
 /**
- * Animate a matching bar/player cover, falling back to the ordinary panel transition.
+ * Open Now Playing for the current queue entry or close it, optionally animating the cover.
  * @param expanded - Whether to expand Now Playing.
+ * @returns Whether the requested change was accepted.
  */
-export const setPlayerExpanded = (expanded: boolean): void => {
+export const setPlayerExpanded = (expanded: boolean): boolean => {
+  const status = useStatusStore();
+  if (expanded && !status.currentTrack) return false;
   cancelLayoutTransition();
   cancelPlayerTransition();
-  const status = useStatusStore();
-  if (status.isPlayerExpanded === expanded) return;
+  if (status.isPlayerExpanded === expanded) return false;
   const settings = useSettingsStore();
   if (
+    !status.currentTrack ||
     !settings.appearance.seamlessTransition ||
     settings.reducedMotion ||
     !document.startViewTransition ||
@@ -115,7 +118,7 @@ export const setPlayerExpanded = (expanded: boolean): void => {
     (expanded && settings.player.coverLayout === "lyrics")
   ) {
     status.isPlayerExpanded = expanded;
-    return;
+    return true;
   }
 
   const source = document.querySelector<HTMLElement>(
@@ -124,7 +127,7 @@ export const setPlayerExpanded = (expanded: boolean): void => {
   const image = source ? findReadyCoverImage(source, expanded) : undefined;
   if (!source || !image || !source.checkVisibility()) {
     status.isPlayerExpanded = expanded;
-    return;
+    return true;
   }
 
   const root = document.documentElement;
@@ -162,4 +165,5 @@ export const setPlayerExpanded = (expanded: boolean): void => {
       if (playerTransition.value === active) cancelPlayerTransition();
     })
     .catch(() => {});
+  return true;
 };
