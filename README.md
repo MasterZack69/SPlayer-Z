@@ -1,6 +1,12 @@
+<div align="center">
+
+<img alt="SPlayer-Z logo" width="120" height="120" src="public/icons/favicon.png" />
+
 # SPlayer-Z
 
 A fork of SPlayer-Next primarily focused on local music and user-owned media servers, with some extra additions such as Genre, Year, Audio analysis, Exclusive playback and Atmos support.
+
+</div>
 
 ## Supported music sources
 
