@@ -71,6 +71,8 @@ export interface PlayerSettings {
 export interface MediaSettings {
   /** 是否启用系统媒体控件（Linux MPRIS） */
   systemMediaControls: boolean;
+  /** Opt in to sharing playback through the local Discord desktop client. */
+  discordRichPresence: boolean;
 }
 
 /** 音乐库配置 */

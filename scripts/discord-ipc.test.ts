@@ -10,7 +10,7 @@ import test from "node:test";
 const source = (path: string): string =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("Discord RPC has no native worker, dependency, exports, or configuration", () => {
+test("Discord RPC uses local IPC and stays independent of native media controls", () => {
   assert.equal(existsSync(new URL("../native/media-ctrl/src/discord.rs", import.meta.url)), false);
   for (const path of [
     "native/media-ctrl/Cargo.toml",
@@ -18,14 +18,15 @@ test("Discord RPC has no native worker, dependency, exports, or configuration", 
     "native/media-ctrl/src/model.rs",
     "native/media-ctrl/index.d.ts",
     "electron/main/services/media.ts",
-    "electron/main/ipc/config.ts",
-    "shared/types/settings.ts",
-    "shared/defaults/settings.ts",
-    "src/settings/categories/services.ts",
-    "src/i18n/locales/en-US.json",
-    "src/i18n/locales/zh-CN.json",
   ])
     assert.doesNotMatch(source(path), /discord|rich.presence/i, path);
+  assert.match(source("electron/main/services/discord/ipc.ts"), /createConnection\(\{ path \}\)/);
+  for (const file of ["ipc", "presence"]) {
+    assert.doesNotMatch(
+      source(`electron/main/services/discord/${file}.ts`),
+      /node:(https?|tls|dns|dgram)|WebSocket|\bfetch\(|coverUrl|coverData|accessToken/,
+    );
+  }
   assert.doesNotMatch(source("Cargo.lock"), /name = "discord-rich-presence"/);
 });
 

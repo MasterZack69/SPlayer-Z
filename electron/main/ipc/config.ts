@@ -6,6 +6,7 @@ import type { ConfigPath } from "@main/store/types";
 import { t } from "@main/utils/i18n";
 import { systemLog } from "@main/utils/logger";
 import { enable as enableMedia, disable as disableMedia } from "@main/services/media";
+import { discordPresence } from "@main/services/discord/presence";
 import {
   setFadeDuration,
   setNormalizationEnabled,
@@ -41,6 +42,10 @@ const applyConfigChange = (
       break;
     case "media.systemMediaControls":
       value ? enableMedia() : disableMedia();
+      break;
+    case "media":
+    case "media.discordRichPresence":
+      discordPresence.configure(store.get("media"));
       break;
     case "player.fadeEnabled":
     case "player.fadeDuration": {
@@ -87,6 +92,9 @@ const applyConfigChange = (
 export const registerConfigIpc = (): void => {
   ipcMain.handle("config:get", (_event, keyPath: string) => store.get(keyPath as ConfigPath));
   ipcMain.handle("config:set", (_event, keyPath: string, value: unknown) => {
+    if (keyPath === "media.discordApplicationId") {
+      throw new Error("The Discord application ID is fixed by SPlayer-Z");
+    }
     const previousEqualizer =
       keyPath === "player.equalizer" ? store.get("player.equalizer") : undefined;
     store.setAndFlush(keyPath, value);
@@ -99,6 +107,7 @@ export const registerConfigIpc = (): void => {
   ipcMain.handle("config:getAll", () => store.store);
   ipcMain.handle("config:reset", () => {
     store.clear();
+    discordPresence.configure(store.get("media"));
     syncSpatialAudio();
     refreshPowerBlocker();
     pruneLocalLyricRepos();
@@ -108,6 +117,7 @@ export const registerConfigIpc = (): void => {
   /** 替换整盘配置 */
   ipcMain.handle("config:replaceAll", (_event, payload: unknown) => {
     store.replaceAll(payload);
+    discordPresence.configure(store.get("media"));
     syncSpatialAudio();
     refreshPowerBlocker();
     pruneLocalLyricRepos();

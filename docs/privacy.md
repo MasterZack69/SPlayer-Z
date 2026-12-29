@@ -38,6 +38,7 @@ The software processes this information to play and organize media, restore your
 3. **Releases:** The app does not check for updates or automatically contact a release feed. Opening a release or profile link in your browser contacts that website.
 4. **Lyrics:** Local files and embedded lyrics stay local; lyrics supplied by your media server are requested from that server, not from a public lyric-search provider.
 5. **Artist artwork:** Local artist views use artwork from your music files. Server artwork comes from the configured media server. Artist names are not sent to public artist-artwork services.
+6. **Discord Rich Presence:** Sharing is off by default. When enabled, SPlayer-Z sends the public application ID, process ID, song title, artists and playback timestamps to the local Discord desktop client over a Unix socket. SPlayer-Z makes no internet requests for this feature. Discord may publish the activity according to your Discord settings. You can disable sharing under **Settings → Services → Discord**.
 
 ## 5. Storage, retention, and protection
 

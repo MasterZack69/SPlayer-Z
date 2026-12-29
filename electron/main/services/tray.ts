@@ -120,9 +120,9 @@ export const refreshTray = (): void => {
   tray.setToolTip(songName || appName);
 };
 
-/** 初始化系统托盘 */
+/** Initialize the tray with the icon for the current display scale. */
 export const initTray = (): void => {
-  const icon = loadIcon("tray/tray@32.png", { width: 20, height: 20 });
+  const icon = loadIcon("tray/tray.png");
   tray = new Tray(icon);
   tray.setToolTip(appName);
   tray.setContextMenu(buildMenu());

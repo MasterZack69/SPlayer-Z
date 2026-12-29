@@ -16,6 +16,17 @@ const servicesCategory: SettingCategory = {
         },
       ],
     },
+    {
+      id: "discord",
+      items: [
+        {
+          key: "discordRichPresence",
+          type: "switch",
+          binding: { store: "settings", path: "system.media.discordRichPresence" },
+          defaultValue: false,
+        },
+      ],
+    },
   ],
 };
 

@@ -584,6 +584,7 @@
       "playerBar": "Player Bar",
       "nowPlaying": "Now Playing",
       "media": "Media Controls",
+      "discord": "Discord",
       "device": "Output Device",
       "hotkeys": "Hotkeys",
       "musicSpectrum": "Music Spectrum",
@@ -1237,6 +1238,10 @@
     "systemMediaControls": {
       "label": "System Media Controls",
       "description": "Show playback info in system media controls"
+    },
+    "discordRichPresence": {
+      "label": "Discord Rich Presence",
+      "description": "Share the song title, artists and playback time with the local Discord app while playing. Discord may show this activity to others."
     },
     "artistSeparators": {
       "label": "Artist separators",

@@ -12,6 +12,7 @@ import { readFileAutoEncoding } from "@main/utils/encoding";
 import { toCacheUrl } from "@main/utils/protocol";
 import { toMs } from "@main/utils/time";
 import * as mediaService from "@main/services/media";
+import { discordPresence } from "@main/services/discord/presence";
 import { playerControl } from "@main/services/playerControl";
 import * as nowPlaying from "@main/services/nowPlaying";
 import * as streamingPlayback from "@main/services/streaming/playback";
@@ -175,6 +176,7 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
       case "ended":
       case "sourceError": {
         const terminal = event.type !== "stateChanged";
+        let playing = false;
         const state =
           terminal || !hasCurrentTrack ? "stopped" : ((event.state ?? "idle") as PlayerState);
         if (terminal) {
@@ -182,7 +184,7 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         } else {
           // Native callbacks are queued; an old Playing event must not undo a later pause.
           const current = inst.getStatus();
-          const playing = current.state === "playing" && !current.isFinished;
+          playing = current.state === "playing" && !current.isFinished;
           updatePowerBlocker(playing);
         }
         setTrayPlayState(state === "playing" ? "playing" : "paused");
@@ -203,6 +205,8 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
             isFinished: false,
           },
         };
+        const { position, duration, speed } = statusEvent.data;
+        discordPresence.sync(hasCurrentTrack && playing, position, duration, speed);
         sendToMain("player:event", statusEvent);
         if (event.type === "sourceError") {
           const httpStatus = httpStatusFromError(event.reason);
@@ -228,14 +232,16 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
         if (!hasCurrentTrack) break;
         const posMs = toDisplayPositionMs(toMs(event.position ?? 0));
         const durMs = toDisplayDurationMs(toMs(event.duration ?? 0));
+        const speed = inst.getSpeed();
+        discordPresence.sync(undefined, posMs, durMs, speed);
         const endPosition = toDisplayPositionMs(
           getTransitionEndMs(
             activeCueRange ? activeCueRange.startMs + durMs : durMs,
             toMs(event.position ?? 0),
-            inst.getSpeed(),
+            speed,
           ),
         );
-        const readyId = takeTransitionReady(endPosition - posMs, inst.getSpeed());
+        const readyId = takeTransitionReady(endPosition - posMs, speed);
         if (readyId) {
           sendToMain("player:event", {
             type: "transitionReady",
@@ -303,6 +309,7 @@ let loadSeq = 0;
 let streamingServerId: string | undefined;
 onPlayerReset(() => {
   eventPlayer = null;
+  discordPresence.clear();
   releasePowerBlocker();
   loadSeq++;
   void streamingPlayback.stopStreamingPlayback();
@@ -315,6 +322,7 @@ onPlayerReset(() => {
  */
 export const stopStreamingPlayer = (serverId: string): Promise<void> => {
   if (streamingServerId === serverId) {
+    discordPresence.clear();
     loadSeq++;
     streamingServerId = undefined;
     cancelPreparedTrack();
@@ -330,7 +338,7 @@ export const stopStreamingPlayer = (serverId: string): Promise<void> => {
  * @param options - Library metadata and playback context.
  * @param meta - Decoded stream properties.
  * @param seq - Load sequence used to discard stale cover requests.
- * @returns Playback generation and track details for the renderer.
+ * @returns Confirmed playback clock, generation and track details for the renderer.
  */
 const completeTrackLoad = (
   source: string,
@@ -339,7 +347,9 @@ const completeTrackLoad = (
   seq: number,
 ) => {
   const authoritative = options.meta ?? null;
-  const autoPlay = options.autoPlay ?? true;
+  const inst = getPlayer();
+  const state = inst.getStatus().state as PlayerState;
+  const autoPlay = state === "playing";
   const isRemote = authoritative != null && authoritative.source !== "local";
   const remoteCover = isRemote ? (authoritative.coverOriginal ?? authoritative.cover) : undefined;
   const coverFetchUrl =
@@ -355,7 +365,7 @@ const completeTrackLoad = (
     : parseArtists(meta.artist ?? "", isRemote ? undefined : store.get("library.artistSeparators"));
   const displayArtists = authoritative ? (authoritative.artists ?? []) : artists;
   const displayAlbum = authoritative?.album?.name ?? parseAlbum(meta.album ?? "")?.name ?? "";
-  const localCover = isRemote ? null : (getPlayer().getCoverRaw() ?? null);
+  const localCover = isRemote ? null : (inst.getCoverRaw() ?? null);
   const artistText = formatArtists(displayArtists);
   const header = artistText ? `${displayTitle} - ${artistText}` : displayTitle || appName;
   hasCurrentTrack = true;
@@ -388,7 +398,7 @@ const completeTrackLoad = (
     !isRemote &&
     (meta.codec === "eac3" || meta.codec === "truehd") &&
     ((authoritative?.quality?.codec === meta.codec && authoritative.quality.dolbyAtmos) ||
-      getPlayer().getStreamInfo().spatialMode === "atmos");
+      inst.getStreamInfo().spatialMode === "atmos");
   const quality = {
     ...(dolbyAtmos && { dolbyAtmos: true }),
     sampleRate: meta.originalSampleRate,
@@ -397,10 +407,19 @@ const completeTrackLoad = (
     bitRate: meta.bitRate,
     codec: meta.codec,
   };
+  const playback = {
+    position: toDisplayPositionMs(toMs(inst.getPosition())),
+    state,
+    speed: inst.getSpeed(),
+    timestamp: Date.now(),
+  };
+  discordPresence.setTrack(authoritative?.title || meta.title || "", artistText);
+  discordPresence.sync(autoPlay, playback.position, durationMs, playback.speed);
   return {
     success: true as const,
     data: {
-      generation: getPlayer().getPlaybackGeneration(),
+      generation: inst.getPlaybackGeneration(),
+      playback,
       detail: {
         quality,
         embeddedLyric: meta.embeddedLyric,
@@ -422,6 +441,7 @@ const completeTrackLoad = (
 
 /** Register playback IPC and native state handling. */
 export const registerPlayerIpc = (): void => {
+  discordPresence.configure(store.get("media"));
   ipcMain.handle(
     "player:prepareNext",
     (
@@ -490,38 +510,20 @@ export const registerPlayerIpc = (): void => {
         void streamingPlayback.stopStreamingPlayback();
         const completedSeq = ++loadSeq;
         cancelPreparedTrack(id);
-        const inst = getPlayer();
-        const state = inst.getStatus().state as PlayerState;
-        const result = completeTrackLoad(
-          source,
-          { ...options, autoPlay: state === "playing" },
-          meta,
-          completedSeq,
-        );
+        const result = completeTrackLoad(source, options, meta, completedSeq);
+        const { playback } = result.data;
         streamingPlayback.startStreamingPlayback(
           options.meta,
           streamingSource,
           result.data.mediaInfo.duration,
-          state === "playing",
+          playback.state === "playing",
         );
-        const playback = {
-          position: toDisplayPositionMs(toMs(inst.getPosition())),
-          state,
-          speed: inst.getSpeed(),
-          timestamp: Date.now(),
-        };
         if (options.meta) nowPlaying.prepareTransition(options.meta.id, playback);
         mediaService.setTimeline({
           currentMs: playback.position,
           totalMs: result.data.mediaInfo.duration,
         });
-        return {
-          ...result,
-          data: {
-            ...result.data,
-            playback,
-          },
-        };
+        return result;
       } catch (error) {
         cancelPreparedTrack(id);
         if (seq !== loadSeq || current !== getPlayer()) return { success: false };
@@ -661,31 +663,14 @@ export const registerPlayerIpc = (): void => {
       });
       if (seq !== loadSeq || inst !== getPlayer()) return fail(ErrorCode.LOAD_SUPERSEDED);
       playerLog.debug(`加载成功: ${authoritative?.title ?? meta.title ?? source}`);
-      const state = inst.getStatus().state as PlayerState;
-      const result = completeTrackLoad(
-        source,
-        { ...options, autoPlay: state === "playing" },
-        meta,
-        seq,
-      );
+      const result = completeTrackLoad(source, options, meta, seq);
       streamingPlayback.startStreamingPlayback(
         options.meta,
         streamingSource,
         result.data.mediaInfo.duration,
-        state === "playing",
+        result.data.playback.state === "playing",
       );
-      return {
-        ...result,
-        data: {
-          ...result.data,
-          playback: {
-            position: toDisplayPositionMs(toMs(inst.getPosition())),
-            state,
-            speed: inst.getSpeed(),
-            timestamp: Date.now(),
-          },
-        },
-      };
+      return result;
     } catch (error) {
       if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
       activeCueRange = null;
@@ -720,6 +705,7 @@ export const registerPlayerIpc = (): void => {
   });
 
   ipcMain.handle("player:stop", (_event, reason?: PlayerStopReason) => {
+    discordPresence.clear();
     releasePowerBlocker();
     loadSeq++;
     void streamingPlayback.stopStreamingPlayback();
@@ -748,9 +734,11 @@ export const registerPlayerIpc = (): void => {
       await getPlayer().seek(positionSecs);
       if (seq !== loadSeq) return fail(ErrorCode.LOAD_SUPERSEDED);
       streamingPlayback.onStreamingSeek(positionMs);
+      const totalMs = toDisplayDurationMs(toMs(getPlayer().getDuration()));
+      discordPresence.sync(undefined, positionMs, totalMs, getPlayer().getSpeed(), true);
       mediaService.setTimeline({
         currentMs: positionMs,
-        totalMs: toDisplayDurationMs(toMs(getPlayer().getDuration())),
+        totalMs,
         seeked: true,
       });
       return { success: true };
@@ -1186,6 +1174,7 @@ export const registerPlayerIpc = (): void => {
   powerMonitor.on("resume", resumeHandler);
   // 退出前停止设备监听并释放休眠抑制
   app.on("before-quit", () => {
+    discordPresence.clear();
     desktopVolume?.stop();
     desktopVolume = undefined;
     eventPlayer = null;

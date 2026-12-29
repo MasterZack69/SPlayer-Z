@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   eqEnabled: vi.fn(),
   fadeDuration: vi.fn(),
   spatial: vi.fn(),
+  discord: vi.fn(),
 }));
 vi.mock("electron", () => ({
   app: { on: vi.fn() },
@@ -29,6 +30,9 @@ vi.mock("@main/utils/paths", () => ({ configDir: "config" }));
 vi.mock("@main/utils/powerBlocker", () => ({ refreshPowerBlocker: mocks.refresh }));
 vi.mock("@main/utils/logger", () => ({ systemLog: { error: vi.fn() } }));
 vi.mock("@main/services/media", () => ({}));
+vi.mock("@main/services/discord/presence", () => ({
+  discordPresence: { configure: mocks.discord },
+}));
 vi.mock("@main/services/engine", () => ({
   setFadeDuration: mocks.fadeDuration,
   syncSpatialAudio: mocks.spatial,
@@ -51,6 +55,29 @@ describe("screen-awake configuration side effects", () => {
     store.replaceAll({});
     mocks.write.mockClear();
     registerConfigIpc();
+  });
+
+  it("applies Discord opt-in, reset and restore without reviving the retired settings", () => {
+    const set = mocks.handlers.get("config:set")!;
+    expect(defaultSystemConfig.media.discordRichPresence).toBe(false);
+    expect(defaultSystemConfig.media).not.toHaveProperty("discordApplicationId");
+    expect(() => set(null, "media.discordApplicationId", "private-secret")).toThrow();
+    expect(() => set(null, "media.discordApplicationId", "1234567890123456789")).toThrow();
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.discord).not.toHaveBeenCalled();
+    set(null, "media.discordRichPresence", true);
+    const enabled = {
+      ...defaultSystemConfig.media,
+      discordRichPresence: true,
+    };
+    expect(mocks.discord).toHaveBeenLastCalledWith(enabled);
+    mocks.handlers.get("config:reset")!();
+    expect(mocks.discord).toHaveBeenLastCalledWith(defaultSystemConfig.media);
+    const restore = mocks.handlers.get("config:replaceAll")!;
+    restore(null, { media: { discord: { enabled: true } } });
+    expect(store.get("media.discordRichPresence")).toBe(false);
+    restore(null, { media: enabled });
+    expect(mocks.discord).toHaveBeenLastCalledWith(enabled);
   });
 
   it("restores headphone defaults and applies persisted changes to the player", () => {

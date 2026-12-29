@@ -584,6 +584,7 @@
       "playerBar": "播放栏",
       "nowPlaying": "播放页",
       "media": "媒体控制",
+      "discord": "Discord",
       "device": "输出设备",
       "hotkeys": "快捷键",
       "musicSpectrum": "音乐频谱",
@@ -1231,6 +1232,10 @@
     "systemMediaControls": {
       "label": "系统媒体控制",
       "description": "在系统媒体控制中显示当前播放信息"
+    },
+    "discordRichPresence": {
+      "label": "Discord 丰富状态",
+      "description": "播放时将歌名、歌手和播放进度分享给本机的 Discord 客户端。Discord 可能会向他人展示这些动态。"
     },
     "artistSeparators": {
       "label": "歌手分隔符",

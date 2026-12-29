@@ -38,6 +38,7 @@ export const defaultSystemConfig: SystemConfig = {
   },
   media: {
     systemMediaControls: true,
+    discordRichPresence: false,
   },
   library: {
     scanDirs: [],

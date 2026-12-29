@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   seek: vi.fn(),
   metadata: vi.fn(),
   playState: vi.fn(),
+  discord: { configure: vi.fn(), setTrack: vi.fn(), sync: vi.fn(), clear: vi.fn() },
   timeline: vi.fn(),
   fetchBytes: vi.fn(),
   prepareTransition: vi.fn(),
@@ -106,6 +107,7 @@ vi.mock("@main/services/media", () => ({
     mocks.mediaEvent = callback;
   },
 }));
+vi.mock("@main/services/discord/presence", () => ({ discordPresence: mocks.discord }));
 vi.mock("@main/services/nowPlaying", () => ({
   prepareTransition: mocks.prepareTransition,
   onPlayStateChange: vi.fn(),
@@ -201,6 +203,25 @@ describe("交接响应的主进程竞态保护", () => {
     stopDeviceMonitoring();
   });
 
+  it("shares only confirmed playback with Discord and discards stale loads", async () => {
+    const loading = Promise.withResolvers<typeof meta>();
+    mocks.load.mockReturnValueOnce(loading.promise);
+    const previous = invoke("player:load", "/private/first.flac", options);
+    expect(mocks.discord.setTrack).not.toHaveBeenCalled();
+    await invoke("player:load", "/private/new.flac", {
+      meta: { ...options.meta, title: "New", artists: [{ name: "A" }, { name: "B" }] },
+    });
+    loading.resolve(meta);
+    await previous;
+    expect(mocks.discord.setTrack).toHaveBeenCalledExactlyOnceWith("New", "A / B");
+    expect(mocks.discord.sync).toHaveBeenLastCalledWith(true, 5000, 10000, 1);
+    mocks.state = "paused";
+    mocks.nativeEvent({ type: "stateChanged", state: "playing" });
+    expect(mocks.discord.sync).toHaveBeenLastCalledWith(false, 5000, 10000, 1);
+    await invoke("player:stop", "clear-queue");
+    expect(mocks.discord.clear).toHaveBeenCalledOnce();
+  });
+
   it("keeps MPRIS stopped after clearing until the next track is published", async () => {
     await invoke("player:load", "first.flac", options);
     mocks.playState.mockClear();
@@ -253,6 +274,8 @@ describe("交接响应的主进程竞态保护", () => {
     cover.resolve(Buffer.from("image"));
     await cover.promise;
     expect(mocks.metadata).not.toHaveBeenCalled();
+    expect(mocks.discord.setTrack).toHaveBeenCalledExactlyOnceWith("Next", "");
+    expect(mocks.discord.clear).toHaveBeenCalledOnce();
   });
 
   it.each([true, false])("publishes the file advisory (%s) on local loads", async (explicit) => {
@@ -341,6 +364,7 @@ describe("交接响应的主进程竞态保护", () => {
     ).toMatchObject({ success: true, data: { playback: { state: "playing" } } });
     expect(mocks.metadata).toHaveBeenCalledOnce();
     expect(mocks.prepareTransition).toHaveBeenCalledOnce();
+    expect(mocks.discord.setTrack).toHaveBeenCalledExactlyOnceWith("Next", "");
   });
 
   it("Gapless preserves actual EOF without passing metadata duration as decode end", async () => {

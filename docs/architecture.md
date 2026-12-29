@@ -62,6 +62,8 @@ English is the default renderer and main-process locale. A saved language choice
 
 Linux MPRIS system media controls and optional Last.fm remain supported integrations. Only x86_64 and ARM64 Linux are supported. The Windows/macOS backends, taskbar integrations, and retired external lyric windows are removed. Linux uses CPAL output, PipeWire device monitoring, and MPRIS media controls.
 
+Optional Discord Rich Presence runs in `electron/main/services/discord/`. The main process publishes confirmed track changes and playback timing to a same-user Unix socket. It retains only the latest activity, coalesces rapid updates and stops discovery when playback or sharing stops. It has no native worker or network transport.
+
 ### Calendar years
 
 The scanner interprets FFmpeg date/year tags as calendar years, without timezone conversion.
