@@ -6,7 +6,7 @@ Now Playing uses **AMLL** for lyric playback. There is no second engine or engin
 
 When lyrics have no timing, Now Playing opens at the first line. Scroll at your own pace. Playback, pausing, and seeking leave your reading position alone. This also applies when every line has a zero timestamp.
 
-Lyrics come from local sidecar files, the optional local lyric library, embedded audio metadata, or the configured media server. The client does not search public music platforms or an online TTML database for a match. A media server can supply its own lyrics; that is distinct from public lyric lookup.
+Lyrics come from local sidecar files, the optional local lyric library, embedded audio metadata, or the configured media server.
 
 ## Player bar and estimated timing
 
@@ -25,7 +25,7 @@ Keep a sidecar lyric file with its matching audio file, using the same base file
 If you maintain separate lyric files across folders, enable **Settings → Lyrics → Lyric Extensions → Local Lyric Library** (Beta) and add one or more folders:
 
 - Configured directories are scanned recursively for `.ttml`, `.lrc`, `.lys`, `.ass`, and `.srt` files and watched for changes.
-- Tracks match by `<amll:meta>` metadata (`musicName`, `artists`, platform IDs), LRC/LyS `[ti:]` / `[ar:]` headers, numeric song ID filenames (`songID.ext` or `prefix.songID.ext`), or `Title` / `Artist - Title` filenames for untagged files.
+- Tracks match by `<amll:meta>` metadata (`musicName`, `artists`, track IDs embedded in local files), LRC/LyS `[ti:]` / `[ar:]` headers, numeric song ID filenames (`songID.ext` or `prefix.songID.ext`), or `Title` / `Artist - Title` filenames for untagged files.
 - Ties follow artist match quality first, then **Lyric Format Priority**, then folder order from top to bottom. Matched library files take priority over sidecars, embedded lyrics, and media-server lyrics.
 
 Supported format identifiers and their default priority are defined in `shared/types/lyrics.ts`: TTML, LYS, QRC, KRC, YRC, LRC, ASS, and SRT. Actual display depends on valid timing and the supplied file contents.

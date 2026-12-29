@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Track } from "@shared/types/player";
-import type { ContentScope } from "@/types/collection";
 import { usePlaylistStore } from "@/stores/playlist";
 import { toast } from "@/composables/useToast";
 import PlaylistCreateDialog from "./PlaylistCreateDialog.vue";
@@ -8,8 +7,6 @@ import IconLucidePlus from "~icons/lucide/plus";
 
 const props = defineProps<{
   open: boolean;
-  /** 本地 / 在线 */
-  mode: ContentScope;
   /** 要加入的曲目 */
   tracks: Track[];
 }>();
@@ -26,7 +23,7 @@ interface PickerEntry {
   trackCount: number;
 }
 
-/** 当前 mode 下的歌单 */
+/** Available local playlists. */
 const entries = computed<PickerEntry[]>(() => {
   return playlistStore.localPlaylists.map((pl) => ({
     id: pl.id,
@@ -107,5 +104,5 @@ const handlePick = async (playlistId: string): Promise<void> => {
       <SButton variant="tertiary" @click="close">{{ t("common.cancel") }}</SButton>
     </template>
   </SDialog>
-  <PlaylistCreateDialog v-model:open="createDialogOpen" :mode="mode" />
+  <PlaylistCreateDialog v-model:open="createDialogOpen" />
 </template>

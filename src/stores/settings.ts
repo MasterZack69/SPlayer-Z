@@ -13,14 +13,11 @@ import type {
 } from "@/types/settings";
 import {
   DEFAULT_LYRIC_FORMAT_ORDER,
-  DEFAULT_LYRIC_SOURCE_ORDER,
   DEFAULT_SIDEBAR_NAV_GROUPS,
   SIDEBAR_NAV_PLACEMENT_FIXES,
   SIDEBAR_GROUP_MY_PLAYLISTS,
-  SIDEBAR_GROUP_SUBSCRIBED,
 } from "@/types/settings";
 import type { SystemConfig, LocaleCode } from "@shared/types/settings";
-import { ALL_PLATFORMS } from "@shared/types/platform";
 import { defaultSystemConfig } from "@shared/defaults/settings";
 import { setByPath } from "@shared/utils/path";
 import { DEFAULT_SKIP_TRACK_KEYWORDS } from "@/utils/preset/skipKeywords";
@@ -28,12 +25,10 @@ import { toast } from "@/composables/useToast";
 import i18n from "@/i18n";
 
 /**
- * 对账有序集合：保留存档中仍有效的项（顺序不变），
- * 末尾补上完整集合里缺失的新项，剔除已失效的项
- * 用于平台/格式偏好——新增平台或格式时无需用户手动重置即可生效
- * @param stored - 存档顺序
- * @param all - 当前完整集合
- * @returns 对账后的顺序
+ * Retain saved preferences for supported formats and append new ones.
+ * @param stored - Previously saved order.
+ * @param all - Supported entries in default order.
+ * @returns Valid entries in preferred order.
  */
 const reconcileOrder = <T>(stored: T[], all: readonly T[]): T[] => {
   const known = stored.filter((item) => all.includes(item));
@@ -128,24 +123,23 @@ const reconcileHiddenKeys = (stored: string[]): string[] => {
   const valid = new Set([
     ...DEFAULT_SIDEBAR_NAV_GROUPS.flatMap((group) => group.keys),
     SIDEBAR_GROUP_MY_PLAYLISTS,
-    SIDEBAR_GROUP_SUBSCRIBED,
   ]);
   return stored.filter((key) => key !== "/" && (valid.has(key) || key.startsWith("/collection/")));
 };
 
 /**
- * 对账侧边栏歌单顺序：剔除非法存档，保证各字段均为字符串数组
- * @param stored - 存档顺序
- * @returns 对账后的顺序
+ * Restore the saved order of local playlists.
+ * @param stored - Playlist preferences from the previous session.
+ * @returns Only valid local playlist route keys.
  */
 const reconcilePlaylistOrder = (stored: unknown): SidebarPlaylistOrder => {
-  const record = (stored ?? {}) as Partial<Record<keyof SidebarPlaylistOrder, unknown>>;
-  const orderOf = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((key) => typeof key === "string") : [];
+  const order = (stored as Partial<SidebarPlaylistOrder> | null)?.myLocal;
   return {
-    myLocal: orderOf(record.myLocal),
-    myOnline: orderOf(record.myOnline),
-    subscribed: orderOf(record.subscribed),
+    myLocal: Array.isArray(order)
+      ? order.filter(
+          (key) => typeof key === "string" && key.startsWith("/collection/local/playlist/"),
+        )
+      : [],
   };
 };
 
@@ -174,7 +168,7 @@ export const useSettingsStore = defineStore(
       sidebarNavPlacementFixes: [],
       sidebarKeepEmptyDivider: false,
       sidebarNameWithDivider: false,
-      sidebarPlaylistOrder: { myLocal: [], myOnline: [], subscribed: [] },
+      sidebarPlaylistOrder: { myLocal: [] },
       closeAction: "hide",
       rememberCloseChoice: false,
       fontFamily: "",
@@ -216,8 +210,6 @@ export const useSettingsStore = defineStore(
       enableSpectrum: false,
       spectrumBarWidth: 4,
       reverseSpectrum: false,
-      songLevel: "hq",
-      allowTrialPlay: false,
       timeFormat: "current-total",
       showProgressTooltip: true,
       showProgressLyric: false,
@@ -243,11 +235,7 @@ export const useSettingsStore = defineStore(
 
     /** 歌词 */
     const lyric = reactive<LyricSettings>({
-      lyricSourcePreference: "auto",
-      lyricSourceOrder: [...DEFAULT_LYRIC_SOURCE_ORDER],
       lyricFormatOrder: [...DEFAULT_LYRIC_FORMAT_ORDER],
-      smartPreferOnline: false,
-      preferPluginLyric: false,
       detectBackgroundLyrics: true,
       autoGenerateWordByWord: false,
       cjkTransform: "none",
@@ -460,14 +448,19 @@ export const useSettingsStore = defineStore(
         ) {
           player.transitionPreference = "standard";
         }
-        // Discard retired display options so saved values cannot restore their behavior.
-        delete (player as unknown as Record<string, unknown>).playerBgBeat;
+        // Exclude retired controls from the next settings snapshot.
+        for (const key of ["playerBgBeat", "songLevel", "allowTrialPlay"]) {
+          delete (player as unknown as Record<string, unknown>)[key];
+        }
         if (!["mesh", "isolation", "titanium"].includes(player.playerBgRenderer)) {
           player.playerBgRenderer = "mesh";
         }
         delete (preset as unknown as Record<string, unknown>).hideVipTag;
-        // Remove persisted controls belonging to the retired lyric renderer.
         for (const key of [
+          "lyricSourcePreference",
+          "lyricSourceOrder",
+          "smartPreferOnline",
+          "preferPluginLyric",
           "lyricBlendMode",
           "engine",
           "alignment",
@@ -490,7 +483,6 @@ export const useSettingsStore = defineStore(
         if (!Array.isArray(preset.skipTrackKeywords)) {
           preset.skipTrackKeywords = [...DEFAULT_SKIP_TRACK_KEYWORDS];
         }
-        lyric.lyricSourceOrder = reconcileOrder(lyric.lyricSourceOrder, ALL_PLATFORMS);
         lyric.lyricFormatOrder = reconcileOrder(lyric.lyricFormatOrder, DEFAULT_LYRIC_FORMAT_ORDER);
         appearance.songListColumnOrder = normalizeSongListColumnOrder(
           appearance.songListColumnOrder,

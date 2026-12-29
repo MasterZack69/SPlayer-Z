@@ -41,13 +41,13 @@ You must not use the software to violate applicable law, infringe third-party ri
 
 ## 5. Media servers and third-party content
 
-You must be authorized to access each configured server and its content. You are responsible for server availability, legality, and security. Last.fm is independently operated; its terms and privacy policy apply when the optional integration is enabled.
+You must be authorized to access each configured server and its content. You are responsible for server availability, legality, and security.
 
 The developers claim no ownership over media, metadata, lyrics, covers, or other third-party content. Your access, storage, use, and distribution must comply with applicable law, authorization from rights holders, and service terms. Technical capability does not grant rights to third-party content.
 
 ## 6. Accounts and credentials
 
-Credentials are used only for requested features and remain on your device. Media-server passwords require operating-system `safeStorage` with a real desktop keyring; the app does not save them using a plaintext or Base64 fallback. Last.fm session keys use `safeStorage` when available and otherwise fall back to Base64 with a logged warning. Base64 is not encryption. The developers do not upload these credentials to a server they control.
+Credentials are used only for requested features and remain on your device. Media-server passwords require operating-system `safeStorage` with a real desktop keyring; the app does not save them using a plaintext or Base64 fallback. The developers do not upload these credentials to a server they control.
 
 You are responsible for protecting accounts, devices, and credentials.
 

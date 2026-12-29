@@ -44,10 +44,16 @@ describe("离线与自托管音源", () => {
     expect(await resolveTrackSource(local)).toEqual({
       source: local.path,
       provider: "local",
-      fromCache: false,
     });
     expect(mocks.lookup).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.online).not.toHaveBeenCalled();
+  });
+  it("rejects URL-shaped paths in restored local entries", async () => {
+    for (const field of ["path", "cueAudioPath"]) {
+      const track = { ...local, [field]: "https://example.invalid/track" };
+      expect(await resolveTrackSource(track, { silent: true })).toBeNull();
+    }
     expect(mocks.online).not.toHaveBeenCalled();
   });
   it("CUE 分轨使用实际音频路径", async () => {
@@ -69,7 +75,9 @@ describe("离线与自托管音源", () => {
       mocks.settings.system.cache.songCache.enabled = true;
       mocks.download.mockResolvedValue("/downloads/old.flac");
       mocks.lookup.mockResolvedValue("/cache/old.flac");
-      expect(await resolveTrackSource({ ...local, source }, { silent: true })).toBeNull();
+      expect(
+        await resolveTrackSource({ ...local, source } as unknown as Track, { silent: true }),
+      ).toBeNull();
       expect(mocks.download).not.toHaveBeenCalled();
       expect(mocks.lookup).not.toHaveBeenCalled();
       expect(mocks.online).not.toHaveBeenCalled();
@@ -79,7 +87,6 @@ describe("离线与自托管音源", () => {
     expect(await resolveTrackSource(server)).toEqual({
       source: "streaming://server/remote?revision=3",
       provider: "streaming",
-      fromCache: false,
     });
     expect(mocks.download).not.toHaveBeenCalled();
   });

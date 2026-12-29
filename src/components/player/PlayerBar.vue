@@ -39,12 +39,7 @@ const onSeekDragEnd = (value: number): void => {
 };
 
 /** 添加到歌单 */
-const {
-  open: pickerOpen,
-  tracks: pickerTracks,
-  mode: pickerMode,
-  openPicker,
-} = usePlaylistPicker();
+const { open: pickerOpen, tracks: pickerTracks, openPicker } = usePlaylistPicker();
 
 /** Tag editor dialog state */
 const tagEditorOpen = ref(false);
@@ -228,6 +223,6 @@ const { items: menuItems, handleSelect: onMenuSelect } = useTrackMenu(toRef(medi
       </div>
     </div>
   </div>
-  <PlaylistPickerDialog v-model:open="pickerOpen" :mode="pickerMode" :tracks="pickerTracks" />
+  <PlaylistPickerDialog v-model:open="pickerOpen" :tracks="pickerTracks" />
   <TagEditorDialog v-model:open="tagEditorOpen" :track="tagEditorTrack" />
 </template>

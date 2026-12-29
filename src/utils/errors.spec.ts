@@ -6,10 +6,10 @@ vi.mock("@/i18n", () => ({ default: {} }));
 import { isSkippableError } from "./errors";
 
 describe("播放失败跳曲范围", () => {
-  it("网络故障停留当前歌曲，单曲损坏和无版权允许跳过", () => {
+  it("keeps network failures on the current track and skips unusable files or sources", () => {
     expect(isSkippableError(ErrorCode.NETWORK_ERROR)).toBe(false);
     expect(isSkippableError(ErrorCode.NETWORK_TIMEOUT)).toBe(false);
     expect(isSkippableError(ErrorCode.FILE_DECODE_ERROR)).toBe(true);
-    expect(isSkippableError(ErrorCode.NETEASE_UNAVAILABLE)).toBe(true);
+    expect(isSkippableError(ErrorCode.URL_RESOLVE_FAILED)).toBe(true);
   });
 });

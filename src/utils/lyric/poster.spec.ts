@@ -33,7 +33,7 @@ const setupCanvas = () => {
   return { load, measured, drawn };
 };
 
-const track = { title: "歌名", artists: [{ name: "歌手" }], source: "netease" } as Track;
+const track = { title: "歌名", artists: [{ name: "歌手" }], source: "streaming" } as Track;
 
 afterEach(() => {
   vi.restoreAllMocks();

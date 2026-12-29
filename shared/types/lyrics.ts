@@ -1,4 +1,3 @@
-import type { Platform } from "./platform";
 import type { Track } from "./player";
 import type {
   LyricFormat,
@@ -33,37 +32,13 @@ export const DEFAULT_LYRIC_FORMAT_ORDER: readonly LyricFormat[] = [
 ];
 
 /** 歌词来源 */
-export type LyricSource = "external" | "embedded" | "online";
+export type LyricSource = "external" | "embedded";
 
 /** 歌词数据 */
 export type LyricData = {
   source: LyricSource;
   format: LyricFormat;
-  /** 在线歌词所属平台，仅 source=online 时有值 */
-  platform?: Platform;
 } | null;
-
-/** 平台额外字段 */
-export interface LyricMatchExtra {
-  /** QM 的 mid */
-  mid?: string;
-}
-
-/** 歌词匹配结果 */
-export interface LyricMatchResult extends LyricInput {
-  platform: Platform;
-  /** 主歌词格式 */
-  format: LyricFormat;
-  /** 平台额外字段，netease/kugou 暂未使用 */
-  extra?: LyricMatchExtra;
-}
-
-/** 歌词匹配 IPC 响应 */
-export type LyricMatchResponse =
-  { ok: true; data: LyricMatchResult | null } | { ok: false; error: string };
-
-/** TTML 抓取 IPC 响应 */
-export type LyricTTMLResponse = { ok: true; data: string | null } | { ok: false; error: string };
 
 /** Local lyric repository IPC response. */
 export type LyricTextResponse = { ok: true; data: string | null } | { ok: false; error: string };

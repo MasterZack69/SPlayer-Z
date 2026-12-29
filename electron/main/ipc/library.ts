@@ -21,7 +21,6 @@ import {
 } from "@main/database";
 import { startScan, cancelScan, isScanning, scannedToUpsert } from "@main/services/scanner";
 import { getEngine } from "@main/services/engine";
-import { fetchBytes } from "@main/utils/fetchBytes";
 import { getCoverCacheDir } from "@main/utils/config";
 import { t } from "@main/utils/i18n";
 import { libraryLog } from "@main/utils/logger";
@@ -249,14 +248,8 @@ export const registerLibraryIpc = (): void => {
       // 实际带封面写入的路径集合
       const replacedCovers = new Set<string>();
       for (const edit of edits) {
-        const { coverPath, coverUrl, ...fields } = edit;
-        let cover: Buffer | undefined;
-        if (coverPath) {
-          cover = await fs.readFile(coverPath);
-        } else if (coverUrl) {
-          cover = (await fetchBytes(coverUrl, { requireImage: true })) ?? undefined;
-          if (!cover) libraryLog.warn(`封面下载失败，跳过封面只写文本: ${coverUrl}`);
-        }
+        const { coverPath, ...fields } = edit;
+        const cover = coverPath ? await fs.readFile(coverPath) : undefined;
         if (cover) replacedCovers.add(edit.path);
         requests.push({ ...fields, cover });
       }

@@ -1,5 +1,4 @@
 import type { LyricFormat } from "./lyrics";
-import type { Platform } from "./platform";
 
 /** 播放器状态 */
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "stopped";
@@ -13,12 +12,11 @@ export type RepeatMode = "list" | "one";
 /** 随机模式 */
 export type ShuffleMode = "off" | "on";
 
-/** 歌曲来源：本地 / 流媒体 / 在线平台 */
-export type TrackSource = "local" | "streaming" | Platform;
+/** Sources supported by the player and library. */
+export type TrackSource = "local" | "streaming";
 
 /** 播放来源类型 */
-export type PlaybackOriginType =
-  "track" | "playlist" | "album" | "artist" | "genre" | "radio" | "page";
+export type PlaybackOriginType = "track" | "playlist" | "album" | "artist" | "genre" | "page";
 
 /** 本次播放的来源上下文 */
 export interface PlaybackContext {
@@ -80,27 +78,14 @@ export interface AudioQuality {
   codec: string;
 }
 
-/**
- * 付费标记，遵循网易云 fee 规范
- * - 0: 免费
- * - 1: VIP
- * - 4: 需购买（数字专辑等）
- * - 8: 受限音质
- */
-export type TrackFee = 0 | 1 | 4 | 8;
-
 /** 歌曲信息 */
 export interface Track {
   /** Calendar year from the file or media-server date tags. */
   year?: number;
   /** 服务端权威收藏状态；缺失表示尚未读取 */
   favorite?: boolean;
-  /** 平台 id */
+  /** Local library ID or server-scoped ID. */
   id: string;
-  /** 平台二级 id */
-  extId?: string;
-  /** 平台媒体文件 id */
-  mediaId?: string;
   /** 歌曲来源 */
   source: TrackSource;
   /** 本地路径 */
@@ -149,12 +134,8 @@ export interface Track {
   ctime?: number;
   /** 音质信息 */
   quality?: AudioQuality;
-  /** 付费标记 */
-  fee?: TrackFee;
   /** Whether the track contains explicit content (advisory tag) */
   explicit?: boolean;
-  /** 云盘歌曲 */
-  cloud?: boolean;
 }
 
 /** 播放队列项，将曲目元数据与本次播放上下文分离 */
@@ -212,10 +193,7 @@ export interface LoadOptions {
   startPosition?: number;
   /** Keep the active playback round/intent when reloading after a source failure. */
   preservePlayback?: boolean;
-  /**
-   * 渲染层下发的权威 Track 元数据，用于 SMTC/托盘/窗口标题
-   * streaming/online 源应当下发；本地源缺省时主进程回退到引擎解析的 tag
-   */
+  /** Track identity for MPRIS, tray and title updates. Local files may use decoded tags. */
   meta?: Track;
   /** 本次播放的来源上下文 */
   context?: PlaybackContext;
@@ -366,7 +344,7 @@ export interface PlayerApi {
     options: LoadOptions,
     mode?: PlaybackTransitionMode,
   ): Promise<IpcResponse<LoadResult>>;
-  /** 加载音频（本地路径或网络地址）；可选下发权威 meta 用于 SMTC/托盘 */
+  /** Load a local file or a credential-free media server identifier. */
   load: (source: string, options?: LoadOptions) => Promise<IpcResponse<LoadResult>>;
   /** 恢复播放 */
   play: () => Promise<IpcResponse>;

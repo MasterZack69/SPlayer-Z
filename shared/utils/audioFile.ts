@@ -1,3 +1,11 @@
+/**
+ * Distinguish filesystem paths from URL sources before native decoding.
+ * @param source - Local path or source supplied by the renderer.
+ * @returns Whether this is a nonempty path without a URL scheme.
+ */
+export const isLocalAudioPath = (source: string): boolean =>
+  typeof source === "string" && source.trim().length > 0 && !/^\s*[a-z][a-z\d+.-]*:/i.test(source);
+
 /** 本地播放支持的音频文件后缀（含点，小写） */
 export const SUPPORTED_AUDIO_EXTENSIONS = new Set([
   ".mp3",

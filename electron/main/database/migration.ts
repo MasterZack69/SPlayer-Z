@@ -105,12 +105,6 @@ export const migrate = (d: Database.Database): void => {
     v = 11;
   }
 
-  // 版本无关部分
-  // 补 lyric_match_cache.extra 列
-  if (!hasColumn(d, "lyric_match_cache", "extra")) {
-    d.exec("ALTER TABLE lyric_match_cache ADD COLUMN extra TEXT");
-  }
-
   if (v < SCHEMA_VERSION) v = SCHEMA_VERSION;
   if (v !== version) {
     d.pragma(`user_version = ${v}`);

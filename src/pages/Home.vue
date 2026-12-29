@@ -6,7 +6,7 @@ import { useSettingsStore } from "@/stores/settings";
 import HomeStats from "@/components/stats/HomeStats.vue";
 
 import { useHomeHeader } from "@/composables/home/useHomeHeader";
-import { useDailyRecommend } from "@/composables/home/useDailyRecommend";
+import { useRandomLibraryTracks } from "@/composables/home/useRandomLibraryTracks";
 import { useFloatingPlayerBar } from "@/composables/useFloatingPlayerBar";
 
 const { t } = useI18n();
@@ -22,7 +22,7 @@ const {
   playAll: playHero,
   addToQueue: addHeroToQueue,
   load: loadHero,
-} = useDailyRecommend();
+} = useRandomLibraryTracks();
 const library = useLibraryStore();
 const settings = useSettingsStore();
 watch(

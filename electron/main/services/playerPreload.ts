@@ -1,3 +1,4 @@
+import { isLocalAudioPath } from "@shared/utils/audioFile";
 import { getPlayer, onPlayerReset } from "@main/services/engine";
 import { playerLog } from "@main/utils/logger";
 import type { PlaybackTransitionMode, TransitionPreference } from "@shared/types/player";
@@ -92,6 +93,7 @@ export const prepareNextTrack = async (
   options?: { mode?: PlaybackTransitionMode },
 ): Promise<boolean> => {
   cancelPreparedTrack();
+  if (!isLocalAudioPath(source)) return false;
   const player = getPlayer();
   const gapless = options?.mode === "gapless";
   prepared = { id, player, ready: false, preference, gapless };

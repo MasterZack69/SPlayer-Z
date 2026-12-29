@@ -127,14 +127,13 @@ const typeLabel = computed(() => {
     album: t("collection.album"),
     playlist: t("collection.playlist"),
     genre: t("collection.genre"),
-    radio: t("collection.radio"),
   };
   return map[type] ?? "";
 });
 
 /** 合集所属范围 */
 const scopeLabel = computed(() =>
-  t(source === "local" ? "collection.scope.local" : "collection.scope.online"),
+  t(source === "local" ? "collection.scope.local" : "collection.scope.server"),
 );
 
 /** 总时长 */
@@ -331,7 +330,7 @@ onBeforeUnmount(() => {
                 <STooltip :content="scopeLabel">
                   <span class="inline-flex size-6 cursor-default items-center justify-center">
                     <IconLucideHardDrive v-if="source === 'local'" class="size-4" />
-                    <IconLucideGlobe2 v-else class="size-4" />
+                    <IconLucideServer v-else class="size-4" />
                   </span>
                 </STooltip>
                 <SDivider vertical />
@@ -341,8 +340,7 @@ onBeforeUnmount(() => {
                   >
                     <IconLucideDisc3 v-if="type === 'album'" class="size-4" />
                     <IconLucideGuitar v-else-if="type === 'genre'" class="size-4" />
-                    <IconLucideListMusic v-else-if="type === 'playlist'" class="size-4" />
-                    <IconLucideRadio v-else class="size-4" />
+                    <IconLucideListMusic v-else class="size-4" />
                   </span>
                 </STooltip>
               </div>

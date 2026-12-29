@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
     preset: { skipKeywordsSongs: false, skipTrackKeywords: [] },
-    player: { songLevel: "hq", allowTrialPlay: false },
+    player: {},
     system: { cache: { songCache: { enabled: false } }, player: { rememberLastTrack: true } },
     lyric: { cjkTransform: "none" },
   }),

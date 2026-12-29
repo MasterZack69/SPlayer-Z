@@ -1,3 +1,4 @@
+import { isLocalAudioPath } from "@shared/utils/audioFile";
 import { createHash } from "node:crypto";
 import { opendir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { writeFile } from "atomically";
@@ -25,11 +26,17 @@ const extensionCodecs = new Map(
   }),
 );
 
+/**
+ * Decode only local files or media resolved by the configured server adapter.
+ * @param track - Selected track with its library or server identity.
+ * @returns Spectrum analysis for the track or CUE segment.
+ */
 async function measure(track: Track): Promise<AudioAnalysis> {
   try {
     let source: string;
     if (track.source === "local" && (track.cueAudioPath || track.path)) {
       source = (track.cueAudioPath ?? track.path)!;
+      if (!isLocalAudioPath(source)) throw new Error("Expected a local audio path");
     } else if (track.source === "streaming" && track.serverId && track.originalId) {
       const resolved = await resolveStreamingMediaSource(
         track.serverId,

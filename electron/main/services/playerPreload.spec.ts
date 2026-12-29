@@ -140,10 +140,14 @@ describe("后台曲尾交接通知", () => {
     expect(service.getTransitionEndMs(40000)).toBe(40000);
   });
 
-  it("关闭歌曲缓存也允许本地文件进入备用槽位", async () => {
+  it("only prepares local files in the standby slot", async () => {
     const service = await import("./playerPreload");
-    expect(await service.prepareNextTrack("local", "C:/music/album.flac", 120000)).toBe(true);
-    expect(mocks.prepare).toHaveBeenCalledWith("local", "C:/music/album.flac", 120);
+    expect(await service.prepareNextTrack("remote", "https://example.invalid/track", 0)).toBe(
+      false,
+    );
+    expect(mocks.prepare).not.toHaveBeenCalled();
+    expect(await service.prepareNextTrack("local", "/music/album.flac", 120000)).toBe(true);
+    expect(mocks.prepare).toHaveBeenCalledWith("local", "/music/album.flac", 120);
     expect(service.takeTransitionReady(5000)).toBe("local");
   });
 

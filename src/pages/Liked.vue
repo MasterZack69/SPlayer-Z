@@ -15,8 +15,8 @@ const library = useLibraryStore();
 
 const searchQuery = usePageSearch();
 
-/** 本地喜欢列表 */
-const localTracks = computed<Track[]>(() => {
+/** Resolve liked IDs in saved order against the local library. */
+const currentTracks = computed<Track[]>(() => {
   const byId = new Map<string, Track>(library.tracks.map((track) => [track.id, track]));
   const list: Track[] = [];
   for (const id of library.likedOrderedIds) {
@@ -26,8 +26,6 @@ const localTracks = computed<Track[]>(() => {
   return list;
 });
 
-/** 仅展示本地收藏 */
-const currentTracks = localTracks;
 const playbackContext = computed<PlaybackContext>(() => ({
   originId: "liked",
   originType: "page",
@@ -119,11 +117,10 @@ const handleMoreMenu = (key: string): void => {
     </div>
     <!-- 列表 -->
     <Transition name="fade" mode="out-in" :duration="150">
-      <!-- 本地 tab -->
-      <div v-if="localTracks.length > 0" key="local-list" class="flex-1 min-h-0">
+      <div v-if="currentTracks.length > 0" key="local-list" class="flex-1 min-h-0">
         <SongList
           ref="songListRef"
-          :items="localTracks"
+          :items="currentTracks"
           :search-query="searchQuery"
           source="local"
           enable-sort
@@ -133,7 +130,7 @@ const handleMoreMenu = (key: string): void => {
       <div v-else key="local-empty" class="flex-1 flex items-center justify-center">
         <div class="text-center text-on-surface-variant/50">
           <IconMaterialSymbolsFavoriteOutlineRounded class="size-12 mx-auto mb-3 opacity-30" />
-          <div class="text-sm">{{ t("liked.empty.local") }}</div>
+          <div class="text-sm">{{ t("liked.empty") }}</div>
         </div>
       </div>
     </Transition>

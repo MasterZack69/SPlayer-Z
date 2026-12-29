@@ -55,8 +55,16 @@ describe("主进程播放会话协调", () => {
       [second!.sessionId, "stop"],
     ]);
   });
-  it("缓存加载不连接服务器，实际播放后才上报", async () => {
-    const prepared = await prepareStreamingPlayback(track, "C:/cache/song.wav");
+  it.each([
+    "https://example.invalid/audio",
+    "streaming://other/song",
+    "streaming://server/song?token=secret",
+  ])("rejects a source that does not match the server track identity (%s)", async (address) => {
+    await expect(prepareStreamingPlayback(track, address)).rejects.toThrow();
+    expect(state.resolve).not.toHaveBeenCalled();
+  });
+  it("reports a downloaded track only when playback starts", async () => {
+    const prepared = await prepareStreamingPlayback(track, "/music/song.wav");
     expect(state.resolve).not.toHaveBeenCalled();
     startStreamingPlayback(track, prepared, 10000, false);
     expect(state.report).not.toHaveBeenCalled();
@@ -67,7 +75,7 @@ describe("主进程播放会话协调", () => {
   });
   it("账号变更后旧缓存曲目不能上报到新账号", async () => {
     state.revision = 1;
-    await expect(prepareStreamingPlayback(track, "C:/cache/song.wav")).rejects.toThrow(
+    await expect(prepareStreamingPlayback(track, "/music/song.wav")).rejects.toThrow(
       "重新选择歌曲",
     );
     expect(state.resolve).not.toHaveBeenCalled();

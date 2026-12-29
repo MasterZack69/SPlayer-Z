@@ -30,8 +30,6 @@ export interface TagEditRequest {
   lyrics?: string;
   /** 新封面图片文件路径，undefined = 保留现有封面 */
   coverPath?: string;
-  /** 新封面远程 URL（在线匹配回填），与 coverPath 互斥，下载失败时跳过封面只写文本 */
-  coverUrl?: string;
 }
 
 /** 单曲写入结果 */

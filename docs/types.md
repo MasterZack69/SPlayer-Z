@@ -1,6 +1,6 @@
 # Internal type reference
 
-This page describes types used inside SPlayer-Z. It is not a plugin SDK or a public HTTP, WebSocket, or MCP API. Use the actual TypeScript definitions as the source of truth; do not copy stale declarations into clients.
+This page describes types used inside SPlayer-Z. The TypeScript definitions in the repository are the source of truth.
 
 ## Shared definitions
 
@@ -13,7 +13,7 @@ This page describes types used inside SPlayer-Z. It is not a plugin SDK or a pub
 | `shared/types/stats.ts`     | Library totals, playback events, daily/hourly activity, and top tracks/albums/artists                      |
 | `shared/types/settings.ts`  | Cross-process application configuration                                                                    |
 
-Some unions and declarations still contain legacy platform or lyric-source values for compatibility. Their presence does not enable removed platform playback, online lyric matching, or a public endpoint. Follow the active resolver and registered IPC handlers.
+Tracks use `local` or `streaming` sources. The renderer identifies server tracks by server ID, original media ID and revision. The main process resolves playback and artwork through the configured server.
 
 ## Tracks and queue entries
 

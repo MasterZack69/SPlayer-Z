@@ -220,20 +220,11 @@ const api = {
       subscribe<{ category?: string; highlight?: string }>("system:openSettings", callback),
     // 获取系统已安装字体
     listFonts: () => ipcRenderer.invoke("system:listFonts"),
-    // 拉远端字节回渲染层
-    fetchRemoteBytes: (url: string) => ipcRenderer.invoke("system:fetchRemoteBytes", url),
     // Save a file to a user-selected destination.
     saveFile: (data: ArrayBuffer, defaultName: string, title?: string) =>
       ipcRenderer.invoke("system:saveFile", data, defaultName, title),
     // 重启应用
     relaunch: () => ipcRenderer.invoke("system:relaunch"),
-    // 测试当前网络代理
-    // 订阅主进程下发的 orpheus 唤起 URL
-    onProtocolUrl: (callback: (url: string) => void) =>
-      subscribe<string>("protocol:orpheus", callback),
-    // 拉取冷启动暂存的 orpheus 唤起 URL
-    consumePendingProtocolUrl: (): Promise<string | null> =>
-      ipcRenderer.invoke("system:consumePendingProtocolUrl"),
     // 订阅主进程下发的外部音频文件打开列表
     onOpenFiles: (callback: (files: string[]) => void) =>
       subscribe<string[]>("system:open-files", callback),

@@ -10,9 +10,7 @@ import { systemLog } from "@main/utils/logger";
 
 import { refreshTray } from "@main/services/tray";
 import { getMainWindow, focusMainWindow } from "@main/window";
-import { fetchBytes } from "@main/utils/fetchBytes";
 import { logsDir } from "@main/utils/paths";
-import { consumePendingOrpheusUrl } from "@main/services/orpheus";
 import { consumePendingAudioFiles } from "@main/services/externalFile";
 import { store } from "@main/store";
 
@@ -21,9 +19,6 @@ import { store } from "@main/store";
  */
 export const registerSystemIpc = (): void => {
   ipcMain.on("ping", () => systemLog.debug("pong"));
-
-  // 渲染层拉取冷启动暂存的 orpheus 唤起 URL
-  ipcMain.handle("system:consumePendingProtocolUrl", () => consumePendingOrpheusUrl());
 
   // 渲染层拉取冷启动暂存的外部音频文件列表
   ipcMain.handle("system:consumePendingAudioFiles", () => consumePendingAudioFiles());
@@ -98,16 +93,6 @@ export const registerSystemIpc = (): void => {
     store.flushImmediate();
     app.relaunch();
     app.exit(0);
-  });
-
-  // 把封面图 URL 拉成字节回渲染层
-  // 用于 canvas 取色等需要绕过跨域 tainted 的场景；限定 image/* 响应
-  ipcMain.handle("system:fetchRemoteBytes", async (_event, url: string) => {
-    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
-      return { success: false, error: "无效的 URL" };
-    }
-    const buf = await fetchBytes(url, { requireImage: true });
-    return { success: true, data: buf };
   });
 
   // Let the user choose the destination and confirm any overwrite in the native dialog.

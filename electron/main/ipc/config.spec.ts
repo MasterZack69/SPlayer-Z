@@ -42,7 +42,6 @@ vi.mock("@main/services/engine", () => ({
   setPreampGain: mocks.eqPreamp,
 }));
 vi.mock("@main/window", () => ({}));
-vi.mock("@main/services/orpheus", () => ({}));
 vi.mock("@main/services/localLyricRepo", () => ({
   pruneLocalLyricRepos: mocks.pruneLyrics,
 }));

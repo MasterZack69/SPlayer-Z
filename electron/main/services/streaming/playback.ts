@@ -1,3 +1,4 @@
+import { isLocalAudioPath } from "@shared/utils/audioFile";
 import type { Track, PlayerState } from "@shared/types/player";
 import { streamingLog } from "@main/utils/logger";
 import { withStreamingAdapter } from "./connection";
@@ -11,24 +12,23 @@ let active: { serverId: string; session: StreamingPlaybackSession } | undefined;
 let pendingStop: Promise<void> = Promise.resolve();
 
 /**
- * 获取本次播放的媒体源；缓存文件仍保留原服务器身份
- * @param track - 权威单曲元数据
- * @param source - renderer 解析的文件路径或流媒体占位符
- * @returns 媒体源与独立会话 ID
+ * Resolve the server identity for this playback session.
+ * @param track - Synchronized metadata with the server revision.
+ * @param source - Local file or credential-free server identifier.
+ * @returns Session details after validating the source and server.
  */
 export const prepareStreamingPlayback = async (
-  track: Track | undefined,
+  track: Track,
   source: string,
-): Promise<(StreamingPlaybackSource & { sessionId: string }) | undefined> => {
-  if (track?.source !== "streaming" || !track.serverId || !track.originalId) return undefined;
+): Promise<StreamingPlaybackSource & { sessionId: string }> => {
+  if (track.source !== "streaming" || !track.serverId || !track.originalId)
+    throw new Error("Missing media server track identity");
   const server = getStreamingConfig().servers.find((item) => item.id === track.serverId);
   if (!server || (server.mediaRevision ?? 0) !== (track.serverRevision ?? 0))
     throw new Error("流媒体账号或地址已更新，请重新选择歌曲");
   const sessionId = crypto.randomUUID();
-  const remote = /^https?:\/\/|^streaming:/i.test(source);
-  if (!remote) return { url: source, sessionId };
-  if (source.startsWith("streaming:") && source !== streamingSourceForTrack(track))
-    throw new Error("流媒体音源与歌曲身份不一致");
+  if (isLocalAudioPath(source)) return { url: source, sessionId };
+  if (source !== streamingSourceForTrack(track)) throw new Error("流媒体音源与歌曲身份不一致");
   const playback = await resolveStreamingMediaSource(
     track.serverId,
     track.originalId,

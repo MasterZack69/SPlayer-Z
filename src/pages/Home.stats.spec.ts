@@ -18,8 +18,8 @@ vi.mock("@/stores/library", () => ({ useLibraryStore: () => state.library }));
 vi.mock("@/composables/home/useHomeHeader", () => ({
   useHomeHeader: () => ({ greetingTitle: "Good morning", headerStats: [], load: vi.fn() }),
 }));
-vi.mock("@/composables/home/useDailyRecommend", () => ({
-  useDailyRecommend: () => ({
+vi.mock("@/composables/home/useRandomLibraryTracks", () => ({
+  useRandomLibraryTracks: () => ({
     hero: null,
     loading: false,
     previewTracks: [],

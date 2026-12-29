@@ -8,7 +8,7 @@ vi.mock("@/composables/useToast", () => ({ toast: { warning: vi.fn(), success: v
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({ t: (key: string, args?: { song?: string }) => args?.song ?? key }),
 }));
-import { useDailyRecommend } from "./useDailyRecommend";
+import { useRandomLibraryTracks } from "./useRandomLibraryTracks";
 
 const tracks: Track[] = Array.from({ length: 6 }, (_, index) => ({
   id: String(index),
@@ -28,7 +28,7 @@ beforeEach(() => {
 
 describe("Home featured queue order", () => {
   it("starts the displayed track at queue index zero and keeps the preview in the same order", async () => {
-    const home = useDailyRecommend();
+    const home = useRandomLibraryTracks();
     await home.load();
     expect(home.hero.value).toMatchObject({ title: "Song 3", cover: "cover-3" });
     expect(home.previewTracks.value.map((track) => track.id)).toEqual(["3", "4", "5", "0"]);
@@ -40,7 +40,7 @@ describe("Home featured queue order", () => {
     expect(tracks.map((track) => track.id)).toEqual(["0", "1", "2", "3", "4", "5"]);
   });
   it("adds the same featured-first order without replacing the existing queue", async () => {
-    const home = useDailyRecommend();
+    const home = useRandomLibraryTracks();
     await home.load();
     mocks.insert.mockReturnValue(6);
     home.addToQueue();
@@ -58,7 +58,7 @@ describe("Home featured queue order", () => {
     "handles empty and single-track libraries",
     async ({ items }) => {
       mocks.randomTracks.mockResolvedValueOnce({ success: true, data: items });
-      const home = useDailyRecommend();
+      const home = useRandomLibraryTracks();
       await home.load();
       await home.playAll();
       expect(home.previewTracks.value).toEqual(items);
@@ -80,7 +80,7 @@ describe("Home random selection refresh", () => {
     getRandomTracks.mockResolvedValueOnce({ success: true, data: tracks });
     Object.assign(window, { api: { library: { getRandomTracks } } });
     const scope = effectScope();
-    const hero = scope.run(useDailyRecommend)!;
+    const hero = scope.run(useRandomLibraryTracks)!;
     const old = hero.load();
     await hero.load();
     resolveOld({ success: true, data: [] });
@@ -97,7 +97,7 @@ describe("Home random selection refresh", () => {
       .mockResolvedValueOnce({ success: true, data: [] });
     Object.assign(window, { api: { library: { getRandomTracks } } });
     const scope = effectScope();
-    const hero = scope.run(useDailyRecommend)!;
+    const hero = scope.run(useRandomLibraryTracks)!;
     await hero.load();
     expect(hero.hero.value).not.toBeNull();
     await hero.load();

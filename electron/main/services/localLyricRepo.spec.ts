@@ -7,7 +7,6 @@ import type { Track } from "@shared/types/player";
 const state = vi.hoisted(() => ({
   dirs: [] as string[],
   enabled: true,
-  getMatchedId: vi.fn(),
 }));
 
 vi.mock("node:fs/promises", async (load) => {
@@ -21,16 +20,11 @@ vi.mock("@main/store", () => ({
   },
 }));
 
-vi.mock("@main/database/lyricMatchCache", () => ({
-  buildFingerprint: () => "track",
-  getMatchedId: state.getMatchedId,
-}));
-
 import { closeLocalLyricRepos, matchLocalLyric, pruneLocalLyricRepos } from "./localLyricRepo";
 
 const song: Track = {
   id: "123",
-  source: "netease",
+  source: "local",
   title: "夜曲",
   artists: [{ name: "周杰伦" }],
   duration: 0,
@@ -42,7 +36,6 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "splayer-lyrics-"));
   state.dirs = [root];
   state.enabled = true;
-  state.getMatchedId.mockReset();
 });
 
 afterEach(async () => {
@@ -80,8 +73,10 @@ describe("localLyricRepo", () => {
 
     expect(await matchLocalLyric({ ...song, title: "A & B!" })).toBe(text);
     for (const id of ["77", "78"]) expect(await matchLocalLyric({ ...song, id })).toBe(text);
-    expect(await matchLocalLyric({ ...song, source: "qqmusic", extId: "77" })).toBeNull();
-    expect(await matchLocalLyric({ ...song, source: "kugou", extId: "77" })).toBeNull();
+    for (const source of ["qqmusic", "kugou"]) {
+      const legacy = JSON.parse(JSON.stringify({ ...song, source, id: "77", title: "A & B!" }));
+      expect(await matchLocalLyric(legacy)).toBeNull();
+    }
   });
 
   it("matches local and streaming tracks by LRC, TTML, and filename title/artist fallbacks", async () => {
@@ -113,22 +108,16 @@ describe("localLyricRepo", () => {
     expect(await matchLocalLyric(streamingTrack, ["lrc", "srt"])).toContain("00:00:01,000");
   });
 
-  it("supports legacy numeric IDs and lyricMatchCache lookups without network access", async () => {
-    const qq: Track = { ...song, source: "qqmusic", id: "abcMID" };
-    await writeFile(join(root, "abcMID.lys"), "仅文件名");
-    await writeFile(join(root, "收藏.987.srt"), "数字 ID");
-
-    expect(await matchLocalLyric(qq)).toBeNull();
-    expect(await matchLocalLyric({ ...qq, extId: "987" })).toBe("数字 ID");
-
-    state.getMatchedId.mockImplementation((_key, platform) =>
-      platform === "qqmusic" ? { platformId: "987", extra: { mid: qq.id } } : null,
-    );
-    expect(await matchLocalLyric({ ...song, source: "local" })).toBe("数字 ID");
-
+  it("matches numeric filenames and declared TTML IDs without consulting other services", async () => {
+    const local = { ...song, id: "abcMID" };
+    await writeFile(join(root, "abcMID.lys"), "Filename only");
+    await writeFile(join(root, "prefix.987.srt"), "Numeric ID");
+    expect(await matchLocalLyric(local)).toBeNull();
+    expect(await matchLocalLyric({ ...song, id: "987" })).toBe("Numeric ID");
+    expect(await matchLocalLyric({ ...song, source: "streaming", originalId: "987" })).toBeNull();
     const meta = '<tt><amll:meta key="qqMusicId" value="abcMID"/></tt>';
-    await writeFile(join(root, "收藏.ttml"), meta);
-    await vi.waitFor(async () => expect(await matchLocalLyric(qq)).toBe(meta));
+    await writeFile(join(root, "lyrics.ttml"), meta);
+    await vi.waitFor(async () => expect(await matchLocalLyric(local)).toBe(meta));
   });
 
   it("disambiguates by artist and invalidates watched indexes on recursive create, edit, and delete", async () => {

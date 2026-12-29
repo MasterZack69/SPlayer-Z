@@ -18,7 +18,7 @@
           "desc": "Native audio engine with broad lossless format support"
         },
         "streaming": {
-          "title": "Streaming Servers",
+          "title": "Media Server",
           "desc": "Subsonic / Jellyfin / Emby and more"
         },
         "lyrics": {
@@ -39,9 +39,9 @@
       "subtitle": "Add folders to scan and SPlayer-Z will index them automatically. You can add more later."
     },
     "streaming": {
-      "title": "Streaming Servers",
+      "title": "Media Server",
       "subtitle": "Connect to Subsonic-compatible services, Jellyfin or Emby for seamless access to your home music server.",
-      "hint": "After finishing setup, head to Settings → Media Sources → Streaming to add a server and test the connection.",
+      "hint": "After setup, go to Settings → Media Server to add a server and test the connection.",
       "servers": {
         "subsonic": "Subsonic",
         "navidrome": "Navidrome",
@@ -181,7 +181,7 @@
     "library": "Songs",
     "liked": "Liked Songs",
     "history": "Play History",
-    "streaming": "Media Sources",
+    "streaming": "Media Server",
     "stats": "Stats",
     "reload": "Reload",
     "devtools": "Developer Tools",
@@ -242,20 +242,10 @@
       "addQueue": "Add to queue",
       "empty": "No playable tracks",
       "added": "Added {count} tracks to the queue",
-      "daily": {
-        "tag": "Daily Mix",
-        "title": "Start with “{song}”",
-        "subtitle": "Picked for your taste · {count} tracks"
-      },
       "local": {
         "tag": "Local",
         "title": "Randomly landed on “{song}”",
         "subtitle": "Random picks from your library · {count} tracks"
-      },
-      "liked": {
-        "tag": "Favorites",
-        "title": "Revisit your favorites~",
-        "subtitle": "All your liked music · {count} tracks"
       }
     }
   },
@@ -296,8 +286,8 @@
   },
   "streaming": {
     "favoritesOnly": "Favorites only",
-    "hint": "Connect to Media Source",
-    "hintDetail": "Add a personal streaming server with encrypted configuration",
+    "hint": "Connect to a media server",
+    "hintDetail": "Add your own media server. Your desktop keyring protects the password.",
     "errorCode": {
       "storage": "Credential storage error",
       "auth": "Authentication failed",
@@ -313,7 +303,7 @@
     },
     "empty": {
       "noFavorites": "No favorite songs on this server",
-      "noServer": "No streaming server configured",
+      "noServer": "No media server configured",
       "addHint": "Click the button at the top right to add one",
       "goToSettings": "Go to settings",
       "notConnected": "Not connected to any server",
@@ -330,7 +320,7 @@
       "test": "Test connection",
       "testOk": "Connection succeeded",
       "testFail": "Connection failed",
-      "add": "Add media source",
+      "add": "Add media server",
       "edit": "Edit server",
       "added": "Server added",
       "updated": "Server updated",
@@ -352,7 +342,7 @@
       }
     },
     "actions": {
-      "settings": "Streaming settings"
+      "settings": "Media Server settings"
     }
   },
   "player": {
@@ -508,14 +498,10 @@
   },
   "liked": {
     "title": "Liked Songs",
-    "empty": {
-      "local": "No liked local songs yet — click the heart next to a song to add it",
-      "online": "No liked online songs yet"
-    },
+    "empty": "No liked songs yet.",
     "toast": {
       "added": "Added to liked",
       "removed": "Removed from liked",
-      "needLogin": "Please log in first",
       "unsupported": "This source does not support liking",
       "failed": "Action failed, please try again"
     }
@@ -555,7 +541,7 @@
       "appearance": "Appearance",
       "hotkeys": "Hotkey Settings",
       "services": "Services",
-      "mediaSource": "Media Sources",
+      "mediaSource": "Media Server",
       "localCache": "Local & Cache",
       "other": "Other",
       "about": "About"
@@ -589,8 +575,8 @@
       "hotkeys": "Hotkeys",
       "musicSpectrum": "Music Spectrum",
       "systemConfig": "System",
-      "streaming": "Media Source Config",
-      "mediaServerManagement": "Media Source Management",
+      "streaming": "Media Server",
+      "mediaServerManagement": "Manage Servers",
       "localLibrary": "Local library",
       "cache": "Cache Management",
       "backupReset": "Backup & Reset",
@@ -1266,13 +1252,9 @@
       "label": "Performance Monitor",
       "description": "Floating widget showing FPS / frame time / memory. Click to switch"
     },
-    "orpheusProtocol": {
-      "label": "Wake this app via the Orpheus protocol",
-      "description": "This protocol is normally used by the web player to launch the official client; enabling it may prevent the official client from being launched"
-    },
     "streamingEnabled": {
       "label": "Enable streaming",
-      "description": "When disabled, the media sources entry is hidden from the sidebar"
+      "description": "Turn off to hide Media Server from the sidebar"
     },
     "closeAction": {
       "label": "Close Button Action",
@@ -1321,10 +1303,10 @@
     },
     "resetAll": {
       "label": "Clear All Data",
-      "description": "Wipe all playlists, sign-in state and caches, then reset settings",
+      "description": "Clear local playlists, liked songs, the queue and library data, then reset settings",
       "button": "Clear",
       "confirmTitle": "Clear all data and relaunch?",
-      "confirmDesc": "All playlists, sign-in state and caches will be wiped, settings will be reset, and the app will relaunch. This cannot be undone."
+      "confirmDesc": "Your local playlists, liked songs, queue and library data will be cleared. Settings will reset and the app will relaunch. This cannot be undone."
     },
     "fileCacheManager": {
       "label": "Cache Manager",
@@ -1373,7 +1355,7 @@
       "description": "Prevent the display from turning off while music is playing. Released when paused or stopped."
     },
     "streamingServerList": {
-      "label": "Media Source Management"
+      "label": "Manage Servers"
     },
     "reduceMotion": {
       "label": "Reduce Motion",
@@ -1395,13 +1377,11 @@
     "album": "Album",
     "playlist": "Playlist",
     "genre": "Genre",
-    "radio": "Radio",
     "scope": {
       "local": "Local",
-      "online": "Online"
+      "server": "Media Server"
     },
     "my": "My {type}s",
-    "localPlaylist": "Local Playlists",
     "playlistNamePlaceholder": "Enter a playlist name",
     "create": "New {type}",
     "name": "{type} Name",
@@ -1417,23 +1397,15 @@
       "more": "More",
       "album": {
         "copyTitle": "Copy Album Title",
-        "copyId": "Copy Album ID",
-        "copyUrl": "Share Album Link"
+        "copyId": "Copy Album ID"
       },
       "playlist": {
         "copyTitle": "Copy Playlist Title",
-        "copyId": "Copy Playlist ID",
-        "copyUrl": "Share Playlist Link"
+        "copyId": "Copy Playlist ID"
       },
       "genre": {
         "copyTitle": "Copy Genre Name",
-        "copyId": "Copy Genre ID",
-        "copyUrl": "Share Genre Link"
-      },
-      "radio": {
-        "copyTitle": "Copy Radio Title",
-        "copyId": "Copy Radio ID",
-        "copyUrl": "Share Radio Link"
+        "copyId": "Copy Genre ID"
       }
     }
   },
@@ -1486,7 +1458,6 @@
     "last90Days": "Last 90 days"
   },
   "errors": {
-    "PERMISSION_DENIED": "This account does not have permission to perform this action",
     "dialogTitle": "Something went wrong",
     "deviceHint": "Please connect/reconnect headphones or speakers and try again. If trying exclusive playback, then maybe close all other apps.",
     "DEVICE_NOT_FOUND": "No audio output device found.",
@@ -1495,15 +1466,10 @@
     "FILE_NO_AUDIO_STREAM": "No audio stream found in file",
     "FILE_DECODE_ERROR": "Audio decode failed",
     "FILE_NOT_SELECTED": "No file selected",
-    "NETWORK_ERROR": "Failed to reach audio source, check network or try another",
-    "NETWORK_TIMEOUT": "Audio source timed out, check network or try another",
+    "NETWORK_ERROR": "Couldn’t reach the media server. Check your connection and try again.",
+    "NETWORK_TIMEOUT": "The media server timed out. Check your connection and try again.",
     "PLAYBACK_FAILED": "Playback couldn't continue",
-    "URL_RESOLVE_FAILED": "Failed to get playback URL",
-    "NO_PLUGIN_AVAILABLE": "No plugin available for this platform",
-    "NETEASE_LOGIN_EXPIRED": "Login expired; switched to guest mode",
-    "NETEASE_VIP_REQUIRED": "This track requires a membership or separate purchase",
-    "NETEASE_TRIAL_DISABLED": "Only a trial is available; enable trial playback in settings",
-    "NETEASE_UNAVAILABLE": "No source is currently available for this track",
+    "URL_RESOLVE_FAILED": "Couldn’t open the audio source.",
     "SCAN_NO_DIRS": "No scan directories configured",
     "SCAN_DIR_EXISTS": "Directory already exists",
     "SCAN_DIR_NOT_FOUND": "Directory not found",
@@ -1516,9 +1482,6 @@
   "tagEditor": {
     "title": "Edit Metadata",
     "replaceCover": "Replace Cover",
-    "onlineMatch": "Auto Match Tags",
-    "matchHint": "Don't want to fill tags manually?",
-    "noMatches": "No matches found",
     "lyricsPlaceholder": "Plain text lyrics, written to the file tag as-is",
     "saveSuccess": "Metadata saved",
     "saveFailed": "Save failed",

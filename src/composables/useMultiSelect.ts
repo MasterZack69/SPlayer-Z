@@ -95,7 +95,7 @@ export const useMultiSelect = (items: Ref<Track[]>, options: MultiSelectOptions)
     const map: Record<string, string> = {
       playlist: t("collection.playlist"),
       album: t("collection.album"),
-      radio: t("collection.radio"),
+      genre: t("collection.genre"),
     };
     return options.collectionType.value ? (map[options.collectionType.value] ?? "") : "";
   });

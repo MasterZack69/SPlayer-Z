@@ -56,16 +56,13 @@ let currentLyricOffsetMs = 0;
 const emitter = new EventEmitter<NowPlayingEvents>();
 
 /**
- * 偏移存储 key：按（曲目, 歌词源）区分，各来源时间轴独立，在线歌词按平台再分
- * @param trackId - 曲目 ID
- * @param source - 歌词源，null（歌词未加载）时退化为裸 trackId
+ * Keep offsets for embedded and external lyrics independent.
+ * @param trackId - Library or server track identifier.
+ * @param source - Active lyrics, if loaded.
+ * @returns Storage key for the track and lyric source.
  */
-const offsetKey = (trackId: string, source: LyricData): string => {
-  if (!source) return trackId;
-  const src =
-    source.source === "online" && source.platform ? `online:${source.platform}` : source.source;
-  return `${trackId}|${src}`;
-};
+const offsetKey = (trackId: string, source: LyricData): string =>
+  source ? `${trackId}|${source.source}` : trackId;
 
 /**
  * 从存储中读取指定曲目当前歌词源的偏移

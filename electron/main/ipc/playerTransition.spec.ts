@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   playState: vi.fn(),
   discord: { configure: vi.fn(), setTrack: vi.fn(), sync: vi.fn(), clear: vi.fn() },
   timeline: vi.fn(),
-  fetchBytes: vi.fn(),
+  readServerArtwork: vi.fn(),
   prepareTransition: vi.fn(),
   cancel: vi.fn(),
   streamingPrepare: vi.fn(),
@@ -116,7 +116,7 @@ vi.mock("@main/utils/broadcast", () => ({ sendToMain: mocks.send }));
 vi.mock("@main/utils/encoding", () => ({}));
 vi.mock("@main/utils/protocol", () => ({ toCacheUrl: () => undefined }));
 vi.mock("@main/utils/config", () => ({ appName: "SPlayer-Z" }));
-vi.mock("@main/utils/fetchBytes", () => ({ fetchBytes: mocks.fetchBytes }));
+vi.mock("@main/services/streaming/artwork", () => ({ readServerArtwork: mocks.readServerArtwork }));
 vi.mock("@main/utils/powerBlocker", () => ({
   updatePowerBlocker: mocks.updatePower,
   releasePowerBlocker: mocks.releasePower,
@@ -262,13 +262,56 @@ describe("交接响应的主进程竞态保护", () => {
     expect(mocks.playState).toHaveBeenLastCalledWith({ status: "Playing" });
   });
 
+  it("rejects direct web playback and handoff before opening the engine", async () => {
+    const url = "https://example.invalid/song.flac";
+    expect(await invoke("player:load", url, {})).toEqual({
+      success: false,
+      error: "URL_RESOLVE_FAILED",
+    });
+    expect(
+      await invoke("player:transitionPrepared", "slot", url, 500, "standard", options),
+    ).toEqual({ success: false, error: "URL_RESOLVE_FAILED" });
+    expect(mocks.load).not.toHaveBeenCalled();
+    expect(mocks.transition).not.toHaveBeenCalled();
+    expect(mocks.streamingPrepare).not.toHaveBeenCalled();
+  });
+
+  it("does not fetch or publish public artwork URLs", async () => {
+    mocks.streamingPrepare.mockResolvedValueOnce({
+      url: "https://server/audio",
+      sessionId: "play",
+    });
+    await invoke("player:load", "streaming://server/song", {
+      meta: {
+        ...options.meta,
+        source: "streaming",
+        serverId: "server",
+        originalId: "song",
+        cover: "https://example.invalid/cover.jpg",
+      },
+    });
+    expect(mocks.readServerArtwork).not.toHaveBeenCalled();
+    expect(mocks.metadata).toHaveBeenCalled();
+    for (const [metadata] of mocks.metadata.mock.calls) expect(metadata.coverUrl).toBeUndefined();
+  });
+
   it("discards remote artwork that arrives after the queue is cleared", async () => {
     const cover = Promise.withResolvers<Buffer>();
-    mocks.fetchBytes.mockReturnValueOnce(cover.promise);
-    await invoke("player:load", "streaming://server/song", {
-      meta: { ...options.meta, source: "streaming", cover: "streaming-cover://server/cover" },
+    mocks.readServerArtwork.mockReturnValueOnce(cover.promise);
+    mocks.streamingPrepare.mockResolvedValueOnce({
+      url: "https://server/audio",
+      sessionId: "play",
     });
-    expect(mocks.fetchBytes).toHaveBeenCalledOnce();
+    await invoke("player:load", "streaming://server/song", {
+      meta: {
+        ...options.meta,
+        source: "streaming",
+        serverId: "server",
+        originalId: "song",
+        cover: "streaming-cover://server/cover",
+      },
+    });
+    expect(mocks.readServerArtwork).toHaveBeenCalledOnce();
     await invoke("player:stop", "clear-queue");
     mocks.metadata.mockClear();
     cover.resolve(Buffer.from("image"));
@@ -421,6 +464,30 @@ describe("交接响应的主进程竞态保护", () => {
     );
   });
 
+  it("refreshes an expired server session without exposing the playback URL in metadata", async () => {
+    const track = {
+      ...options.meta,
+      title: "",
+      source: "streaming",
+      serverId: "server",
+      originalId: "song",
+    };
+    const address = "streaming://server/song";
+    const refreshed = { url: "https://server/audio?token=new", sessionId: "new" };
+    mocks.streamingPrepare
+      .mockResolvedValueOnce({ url: "https://server/audio?token=old", sessionId: "old" })
+      .mockResolvedValueOnce(refreshed);
+    mocks.load.mockRejectedValueOnce(new Error("[HttpStatus:401]"));
+    expect(await invoke("player:load", address, { meta: track })).toMatchObject({ success: true });
+    expect(mocks.streamingPrepare.mock.calls).toEqual([
+      [track, address],
+      [track, address],
+    ]);
+    expect(mocks.load).toHaveBeenLastCalledWith(refreshed.url, true, undefined, undefined);
+    expect(mocks.metadata.mock.calls[0][0].title).toBe("song");
+    expect(JSON.stringify(mocks.metadata.mock.calls)).not.toContain("token=");
+  });
+
   it("流媒体加载由主进程解析地址，解码成功后才绑定播放会话", async () => {
     mocks.streamingPrepare.mockResolvedValueOnce({
       url: "https://server/audio",
@@ -492,7 +559,12 @@ describe("交接响应的主进程竞态保护", () => {
     ["unclassified remote error", "UNKNOWN"],
   ])("远程音源保留原生错误分类 %s", async (message, error) => {
     mocks.load.mockRejectedValueOnce(new Error(message));
-    expect(await invoke("player:load", "https://music/song.flac", {})).toMatchObject({
+    mocks.streamingPrepare.mockResolvedValueOnce({
+      url: "https://server/audio",
+      sessionId: "test",
+    });
+    const meta = { ...options.meta, source: "streaming", serverId: "server", originalId: "song" };
+    expect(await invoke("player:load", "streaming://server/song", { meta })).toMatchObject({
       success: false,
       error,
     });

@@ -69,17 +69,6 @@ interface ActiveTransition {
   ended?: Extract<PlayerEvent, { type: "ended" }>;
 }
 
-/** 单次音源兜底过程的重试状态 */
-interface SourceRetryState {
-  /** 已下载文件加载失败后不再重复命中 */
-  skipDownloaded: boolean;
-  skipCache: boolean;
-  /** 是否已放弃官方在线接口，后续仅尝试插件 */
-  skipOfficialOnline: boolean;
-  /** 已尝试且需跳过的插件 ID */
-  skippedPluginIds: Set<string>;
-}
-
 /**
  * Outcome of resolving and loading a track source; failed resolution may keep
  * existing playback while a failed engine load has already replaced the stream.
@@ -100,7 +89,6 @@ let playRequested: boolean | undefined;
 let stoppedByUser = false;
 /** Buffered native completion or failure received before `player:load` settles. */
 let pendingLoad: { failure?: PlaybackFailure; ended?: number } | undefined;
-let activeSourceProvider: ResolvedTrackSource["provider"] | undefined;
 let activeTransition: ActiveTransition | undefined;
 let lastLoggedTransitionId: string | null = null;
 /** Consecutive playback failure count, reset only once playback advances. */
@@ -228,7 +216,6 @@ export const load = async (
       status.duration = dur;
       status.state = result.data.playback?.state ?? (autoPlay ? "playing" : "paused");
       status.currentSource = source;
-      activeSourceProvider = options.resolved?.provider;
       playback.setDuration(dur);
       playback.setPlaying(status.state === "playing");
       if (result.data.playback) {
@@ -266,67 +253,16 @@ export const load = async (
 };
 
 /**
- * 记录可继续兜底的音源失败
- * @param resolved - 本次加载使用的音源
- * @param retry - 当前重试状态
- * @returns 是否还有可尝试的后续音源
+ * Load a local file or a media server track, renewing an expired session at most once.
+ * @param track - Track selected for playback.
+ * @param options - Prepared audio, playback position and session renewal state.
+ * @returns The result for this load generation.
  */
-const markRetryableSourceFailure = (
-  resolved: ResolvedTrackSource,
-  retry: SourceRetryState,
-): boolean => {
-  if (resolved.provider === "download" && !retry.skipDownloaded) {
-    retry.skipDownloaded = true;
-    return true;
-  }
-  if (resolved.provider === "cache" && !retry.skipCache) {
-    retry.skipCache = true;
-    return true;
-  }
-  if (resolved.provider === "official" && !retry.skipOfficialOnline) {
-    retry.skipOfficialOnline = true;
-    return true;
-  }
-  if (resolved.provider === "plugin" && resolved.pluginId) {
-    retry.skippedPluginIds.add(resolved.pluginId);
-    return true;
-  }
-  return false;
-};
-
-/**
- * Determine whether a failed track can refresh its session or URL; self-hosted streaming
- * refreshes only when the server rejects authentication with HTTP 401.
- * @param track - Active track being played.
- * @param failure - Playback error or HTTP status returned by the engine.
- * @returns Whether reloading/re-authenticating the current track is allowed.
- */
-const canRefreshUrl = (track: Track, failure: { httpStatus?: number }): boolean => {
-  if (track.source === "local") return false;
-  if (track.source === "streaming") return failure.httpStatus === 401;
-  return failure.httpStatus === 401 || failure.httpStatus === 403;
-};
-
-/**
- * Try resolving and loading available sources for the active playback operation.
- * @param track - Track to load.
- * @param options - Runtime options including context, start offset, and failed provider.
- * @returns Loaded source result, failure classification, or cancelled state.
- */
-const loadTrackSourceWithFallback = async (
+const loadTrackSource = async (
   track: Track,
-  options: LoadRuntimeOptions & {
-    failedProvider?: ResolvedTrackSource["provider"];
-    refreshing?: boolean;
-  } = {},
+  options: LoadRuntimeOptions & { refreshing?: boolean } = {},
 ): Promise<LoadSourceResult> => {
   const token = trackToken;
-  const retry: SourceRetryState = {
-    skipDownloaded: options.failedProvider === "download",
-    skipCache: options.failedProvider === "cache",
-    skipOfficialOnline: false,
-    skippedPluginIds: new Set(),
-  };
   let initial = options.resolved;
   let refreshed = options.refreshing ?? false;
   let startPosition = options.startPosition;
@@ -343,9 +279,6 @@ const loadTrackSourceWithFallback = async (
         onError: (error) => {
           resolutionError = error;
         },
-        skipDownloaded: retry.skipDownloaded,
-        skipOfficialOnline: retry.skipOfficialOnline,
-        skipPluginIds: [...retry.skippedPluginIds],
       }));
     initial = undefined;
     if (token !== trackToken) return { status: "cancelled" };
@@ -374,24 +307,17 @@ const loadTrackSourceWithFallback = async (
       return { status: "loaded", source: resolved };
     }
     lastFailure = { status: "failed", error: result.error };
-    // Streaming initial-load 401 retry is handled in main; here only recover mid-stream 401s.
+    // The main process handles 401 responses during initial load. Only a later decoder failure carries a position.
     if (
-      !refreshed &&
-      (track.source !== "streaming" || result.position !== undefined) &&
-      canRefreshUrl(track, result)
-    ) {
-      refreshed = true;
-      startPosition = result.position ?? startPosition;
-      sourceRecovery = { token, position: startPosition ?? 0, succeeded: true };
-      continue;
-    }
-    if (
-      !result.error ||
-      !isSkippableError(result.error) ||
-      !markRetryableSourceFailure(resolved, retry)
-    ) {
+      refreshed ||
+      track.source !== "streaming" ||
+      result.position === undefined ||
+      result.httpStatus !== 401
+    )
       return lastFailure;
-    }
+    refreshed = true;
+    startPosition = result.position;
+    sourceRecovery = { token, position: startPosition, succeeded: true };
   }
 };
 
@@ -422,7 +348,6 @@ const loadTrack = async (
   const { transitionResult, restart } = options;
   playRequested = autoPlay;
   stoppedByUser = false;
-  activeSourceProvider = undefined;
   lastFailureGeneration = undefined;
   // 消费预载结果
   const preloaded = transitionResult ? null : consumePreloadedTrack(track);
@@ -436,7 +361,7 @@ const loadTrack = async (
   if (!transitionResult && !preloaded?.preparedId) void window.api.player.stop();
   const status = useStatusStore();
   try {
-    const loaded = await loadTrackSourceWithFallback(track, {
+    const loaded = await loadTrackSource(track, {
       ...options,
       context,
       resolved: options.resolved ?? preloaded?.source ?? undefined,
@@ -468,28 +393,25 @@ const loadTrack = async (
  * Refresh the current remote source without losing playback position.
  * @param forcePlay - Override playback intent after reloading.
  * @param position - Target timeline position in milliseconds to resume from.
- * @param failedProvider - Failed disk provider to skip during recovery.
  * @param restart - Whether this reload starts a new repeat-one round.
  * @returns Whether loading succeeded or was superseded; false lets callers skip failed sources.
  */
 export const reloadCurrentTrack = async (
   forcePlay?: boolean,
   position = Math.round(playback.getCurrentTime()),
-  failedProvider?: ResolvedTrackSource["provider"],
   restart = false,
 ): Promise<boolean> => {
   const media = useMediaStore();
   const track = media.track;
-  if (!track || track.source === "local") return false;
+  if (track?.source !== "streaming") return false;
   const status = useStatusStore();
   playRequested = forcePlay ?? (status.trackLoading ? playRequested : status.isPlaying) ?? false;
   invalidatePlaybackOperation();
   invalidateNextTrackPreload();
   status.trackLoading = true;
-  const loaded = await loadTrackSourceWithFallback(track, {
+  const loaded = await loadTrackSource(track, {
     context: media.playbackContext,
     startPosition: position,
-    failedProvider,
     preservePlayback: !restart,
     refreshing: true,
   });
@@ -574,19 +496,14 @@ export const recoverFromSourceFailure = async (
     status.position = playback.setCurrentTime(failure.position, { force: true });
   }
   const error = failure.error;
-  const brokenDiskSource =
-    (activeSourceProvider === "cache" || activeSourceProvider === "download") &&
-    isSkippableError(error)
-      ? activeSourceProvider
-      : undefined;
-  const canReload = brokenDiskSource || canRefreshUrl(track, failure);
+  const canReload = track.source === "streaming" && failure.httpStatus === 401;
   const position = failure.position;
   const progressed =
     failure.generation !== undefined &&
     sourceRecovery?.succeeded &&
     position > sourceRecovery.position;
   if (canReload && (sourceRecovery?.token !== trackToken || progressed)) {
-    const pending = reloadCurrentTrack(wasPlaying, position, brokenDiskSource, restart);
+    const pending = reloadCurrentTrack(wasPlaying, position, restart);
     const recovery: NonNullable<typeof sourceRecovery> = { token: trackToken, position };
     sourceRecovery = recovery;
     recovery.succeeded = await pending;
@@ -708,7 +625,6 @@ export const invalidatePlaybackOperation = (): number => {
 export const stop = async (reason?: PlayerStopReason): Promise<void> => {
   playRequested = false;
   stoppedByUser = true;
-  activeSourceProvider = undefined;
   const token = invalidatePlaybackOperation();
   invalidateNextTrackPreload();
   const status = useStatusStore();
@@ -1670,7 +1586,7 @@ export const restoreLastTrack = async (): Promise<void> => {
   media.setPlaybackContext(status.currentPlaybackContext);
   lyricLoader.beginLoad();
   try {
-    const loaded = await loadTrackSourceWithFallback(lastTrack, {
+    const loaded = await loadTrackSource(lastTrack, {
       context: status.currentPlaybackContext,
       startPosition:
         settings.system.player.rememberLastTrack && lastPosition > 0 ? lastPosition : undefined,

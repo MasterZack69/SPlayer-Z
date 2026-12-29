@@ -2,11 +2,8 @@ import type { PaletteAlgorithm } from "@applemusic-like-lyrics/core";
 import type { SongListColumn } from "@/utils/songListColumns";
 import type { LyricFormat } from "@shared/types/lyrics";
 import { DEFAULT_LYRIC_FORMAT_ORDER as DEFAULT_LYRIC_FORMAT_ORDER_SHARED } from "@shared/types/lyrics";
-import type { Platform } from "@shared/types/platform";
 import type { TransitionPreference } from "@shared/types/player";
-import { ALL_PLATFORMS } from "@shared/types/platform";
 import type { CjkTransformMode } from "@shared/types/opencc";
-import type { QualityLevel } from "@/utils/quality";
 
 /** 播放器背景类型 */
 export type PlayerBgType = "blur" | "solid" | "animation";
@@ -29,14 +26,6 @@ export type TimeFormat = "current-total" | "remaining-total" | "current-remainin
  */
 export type SearchPlayBehavior = "current" | "all";
 
-/**
- * 歌词来源偏好
- * - auto：智能选择（按打分结果）
- * - Platform（netease / qqmusic / kugou…）：优先该平台
- * - self：跟随歌曲自身来源平台
- */
-export type LyricSourcePreference = Platform | "auto" | "self";
-
 /** 布局模式 */
 export type LayoutMode = "default" | "sidebar-full" | "floating";
 
@@ -46,23 +35,14 @@ export type SongListStyle = "comfortable" | "compact";
 /** 路由切换动效 */
 export type RouteTransition = "none" | "fade" | "slide" | "zoom";
 
-/** 音源排序：来源偏好为「智能选择」时，按此顺序依次尝试匹配 */
-export type LyricSourceOrder = Platform[];
-
-/** 歌词格式优先级：决定多种格式可用时的选择，以及 TTML 是否覆盖平台主格式 */
+/** File format preference for local lyric directories. */
 export type LyricFormatOrder = LyricFormat[];
-
-/** 默认音源顺序 */
-export const DEFAULT_LYRIC_SOURCE_ORDER: LyricSourceOrder = [...ALL_PLATFORMS];
 
 /** 默认格式优先级 */
 export const DEFAULT_LYRIC_FORMAT_ORDER: LyricFormatOrder = [...DEFAULT_LYRIC_FORMAT_ORDER_SHARED];
 
 /** 侧边栏「我的歌单」分组 key（仅显隐，不参与排序） */
 export const SIDEBAR_GROUP_MY_PLAYLISTS = "group-my-playlists";
-
-/** 侧边栏「收藏的歌单」分组 key（仅显隐，不参与排序） */
-export const SIDEBAR_GROUP_SUBSCRIBED = "group-subscribed";
 
 /** 侧边栏导航分组（匿名分组，可命名；组间以分隔线或分组名区分） */
 export interface SidebarNavGroup {
@@ -78,10 +58,6 @@ export interface SidebarNavGroup {
 export interface SidebarPlaylistOrder {
   /** 我的歌单 - 本地 */
   myLocal: string[];
-  /** 我的歌单 - 在线 */
-  myOnline: string[];
-  /** 收藏的歌单 */
-  subscribed: string[];
 }
 
 /** 导航项默认位置校正记录 */
@@ -125,16 +101,8 @@ export const DEFAULT_SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
 
 /** 歌词设置 */
 export interface LyricSettings {
-  /** 歌词来源偏好 */
-  lyricSourcePreference: LyricSourcePreference;
-  /** 音源顺序 */
-  lyricSourceOrder: LyricSourceOrder;
   /** 歌词格式优先级 */
   lyricFormatOrder: LyricFormatOrder;
-  /** 智能选择是否优先在线 */
-  smartPreferOnline: boolean;
-  /** 优先使用插件歌词（并发请求，更优格式自动热替换） */
-  preferPluginLyric: boolean;
   /** 自动识别背景歌词 */
   detectBackgroundLyrics: boolean;
   /** Estimate word timing for line-timed lyrics. */
@@ -262,10 +230,6 @@ export interface PlayerSettings {
   spectrumBarWidth: number;
   /** 是否反转频谱方向（启用后低频位于频谱两端） */
   reverseSpectrum: boolean;
-  /** 在线歌曲音质偏好；实际可用级别取决于账号权限 */
-  songLevel: QualityLevel;
-  /** 允许完整音源不可用时播放试听片段 */
-  allowTrialPlay: boolean;
   /** 时间显示格式 */
   timeFormat: TimeFormat;
   /** 显示进度条悬浮信息 */

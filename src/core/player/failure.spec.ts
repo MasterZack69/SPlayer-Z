@@ -87,7 +87,7 @@ vi.mock("@/services/nextTrackPreloader", () => ({
   scheduleNextTrackPreload: vi.fn(),
   beginPreparedTransition: () => ({
     preparedId: "next-slot",
-    source: { source: mocks.tracks[1]!.path, provider: "local", fromCache: false },
+    source: { source: mocks.tracks[1]!.path, provider: "local" },
   }),
   finishPreparedTransition: vi.fn(),
 }));
@@ -132,7 +132,6 @@ beforeEach(() => {
   mocks.resolve.mockImplementation(async (track: Track) => ({
     source: track.path,
     provider: "local",
-    fromCache: false,
   }));
   mocks.load.mockResolvedValue({
     success: true,
@@ -195,7 +194,7 @@ describe("单曲失败自动跳曲", () => {
     expect(mocks.play).toHaveBeenCalledOnce();
   });
 
-  it.each(["streaming://server/song", "C:/cache/song.flac"])(
+  it.each(["streaming://server/song", "streaming://server/song?revision=2"])(
     "流媒体单曲重播重新加载 %s，保留队列位置且不复用旧会话",
     async (source) => {
       const track: Track = {
@@ -207,7 +206,7 @@ describe("单曲失败自动跳曲", () => {
       mocks.media.track = track;
       mocks.status.repeatMode = "one";
       mocks.status.state = "stopped";
-      mocks.resolve.mockResolvedValue({ source, provider: "streaming", fromCache: false });
+      mocks.resolve.mockResolvedValue({ source, provider: "streaming" });
       const { handleEvent } = await import("./events");
       await handleEvent({ type: "ended" });
       expect(mocks.load).toHaveBeenCalledExactlyOnceWith(
@@ -247,7 +246,7 @@ describe("单曲失败自动跳曲", () => {
       else await player.nextTrack();
       mocks.load.mockClear();
       mocks.play.mockClear();
-      finish({ source: "streaming://server/song", provider: "streaming", fromCache: false });
+      finish({ source: "streaming://server/song", provider: "streaming" });
       await pending;
       expect(mocks.play).not.toHaveBeenCalled();
       expect(mocks.status.state).toBe(
@@ -283,7 +282,7 @@ describe("单曲失败自动跳曲", () => {
     expect(mocks.play).not.toHaveBeenCalled();
     expect(mocks.status.state).toBe("idle");
   });
-  it.each([ErrorCode.NETEASE_UNAVAILABLE, ErrorCode.NO_PLUGIN_AVAILABLE, ErrorCode.FILE_NOT_FOUND])(
+  it.each([ErrorCode.FILE_NO_AUDIO_STREAM, ErrorCode.FILE_DECODE_ERROR, ErrorCode.FILE_NOT_FOUND])(
     "%s 遇到迟到的停止通知仍自动播放下一首",
     async (error) => {
       mocks.resolve.mockImplementationOnce((_track, options) => {
@@ -335,27 +334,17 @@ describe("单曲失败自动跳曲", () => {
     expect(mocks.media.track?.id).toBe("third");
   });
 
-  it("官方音源解码失败时先尝试插件，成功则继续当前歌曲", async () => {
-    mocks.resolve.mockResolvedValueOnce({
-      source: "https://official/song",
-      provider: "official",
-      fromCache: false,
-    });
-    mocks.resolve.mockResolvedValueOnce({
-      source: "https://plugin/song",
-      provider: "plugin",
-      pluginId: "fallback",
-      fromCache: false,
-    });
+  it("skips a broken file without resolving a third-party replacement", async () => {
     mocks.load.mockResolvedValueOnce({ success: false, error: ErrorCode.FILE_DECODE_ERROR });
     const { nextTrack } = await import("./index");
     await nextTrack();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mocks.load).toHaveBeenLastCalledWith(
-      "https://plugin/song",
-      expect.objectContaining({ autoPlay: true }),
-    );
-    expect(mocks.media.track?.id).toBe("second");
+    expect(mocks.load.mock.calls.map(([source]) => source)).toEqual([
+      mocks.tracks[1]!.path,
+      mocks.tracks[2]!.path,
+    ]);
+    expect(mocks.resolve).toHaveBeenCalledTimes(2);
+    expect(mocks.media.track?.id).toBe("third");
     expect(mocks.status.state).toBe("playing");
     expect(mocks.toast).not.toHaveBeenCalled();
   });

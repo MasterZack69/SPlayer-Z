@@ -249,7 +249,7 @@ export const scheduleNextTrackPreload = (): void => {
         return;
       }
       let preparedId: string | undefined;
-      if (source.provider === "local" || source.provider === "download" || source.fromCache) {
+      if (source.provider === "local") {
         const ready = await window.api.player.prepareNext(
           id,
           source.source,

@@ -1,10 +1,7 @@
 import type { Track, Artist, TrackSource } from "@shared/types/player";
 
-/** 本地与在线内容范围 */
-export type ContentScope = "local" | "online";
-
 /** Collection types supported by local libraries and configured media servers. */
-export type CollectionType = "album" | "playlist" | "genre" | "radio";
+export type CollectionType = "album" | "playlist" | "genre";
 
 /** 合集信息 */
 export interface Collection {

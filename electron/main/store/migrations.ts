@@ -43,4 +43,10 @@ export const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 2,
+    migrate: (data) => {
+      if ("registerOrpheusProtocol" in data.system) delete data.system.registerOrpheusProtocol;
+    },
+  },
 ];

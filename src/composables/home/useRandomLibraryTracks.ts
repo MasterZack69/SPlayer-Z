@@ -2,12 +2,8 @@ import type { Track } from "@shared/types/player";
 import { toast } from "@/composables/useToast";
 import * as player from "@/core/player";
 
-/** hero 源类型 */
-type HeroKind = "local";
-
 /** hero 渲染内容 */
 export interface HeroContent {
-  kind: HeroKind;
   /** 角标文案 */
   tag: string;
   /** 主标题 */
@@ -20,7 +16,6 @@ export interface HeroContent {
 
 /** Selected source in featured-first playback order. */
 interface HeroSource {
-  kind: HeroKind;
   tracks: Track[];
 }
 
@@ -33,22 +28,22 @@ const HERO_PREVIEW_COUNT = 4;
 /** 随机下标 */
 const randomIndex = (length: number): number => Math.floor(Math.random() * length);
 
-/** Build one queue order shared by the card, preview, and playback.
- * @param kind - Library source kind.
+/**
+ * Build one queue order shared by the card, preview, and playback.
  * @param tracks - Random library selection, left unchanged.
  * @returns Selection rotated to put its featured track first, or null when empty.
  */
-const toSource = (kind: HeroKind, tracks: Track[]): HeroSource | null => {
+const toSource = (tracks: Track[]): HeroSource | null => {
   if (tracks.length === 0) return null;
   const start = randomIndex(tracks.length);
-  return { kind, tracks: [...tracks.slice(start), ...tracks.slice(0, start)] };
+  return { tracks: [...tracks.slice(start), ...tracks.slice(0, start)] };
 };
 
 /**
  * Build the Home playback card from the local library.
  * @returns Card state and featured-first queue actions.
  */
-export const useDailyRecommend = () => {
+export const useRandomLibraryTracks = () => {
   const { t } = useI18n();
 
   const slide = shallowRef<HeroSource | null>(null);
@@ -60,10 +55,9 @@ export const useDailyRecommend = () => {
     if (!current) return null;
     const featured = current.tracks[0];
     return {
-      kind: current.kind,
-      tag: t(`home.hero.${current.kind}.tag`),
-      title: t(`home.hero.${current.kind}.title`, { song: featured?.title ?? "" }),
-      subtitle: t(`home.hero.${current.kind}.subtitle`, { count: current.tracks.length }),
+      tag: t("home.hero.local.tag"),
+      title: t("home.hero.local.title", { song: featured?.title ?? "" }),
+      subtitle: t("home.hero.local.subtitle", { count: current.tracks.length }),
       cover: featured?.cover,
     };
   });
@@ -75,27 +69,22 @@ export const useDailyRecommend = () => {
     return current.tracks.slice(0, HERO_PREVIEW_COUNT);
   });
 
-  /** 构建单个来源，失败返回 null */
-  const tryBuild = async (kind: HeroKind): Promise<HeroSource | null> => {
-    try {
-      const res = await window.api.library.getRandomTracks(LOCAL_RANDOM_LIMIT);
-      return toSource("local", res.success ? (res.data ?? []) : []);
-    } catch (error) {
-      console.warn(`[home] hero source ${kind} failed:`, error);
-      return null;
-    }
-  };
-
   let loadGeneration = 0;
 
   /** Refresh the random local selection without allowing older requests to replace it. */
   const load = async (): Promise<void> => {
     loading.value = true;
     const generation = ++loadGeneration;
-    const built = await tryBuild("local");
-    if (generation !== loadGeneration) return;
-    slide.value = built;
-    loading.value = false;
+    try {
+      const result = await window.api.library.getRandomTracks(LOCAL_RANDOM_LIMIT);
+      if (generation === loadGeneration)
+        slide.value = toSource(result.success ? (result.data ?? []) : []);
+    } catch (error) {
+      if (generation === loadGeneration) slide.value = null;
+      console.warn("[home] Failed to load random library tracks", error);
+    } finally {
+      if (generation === loadGeneration) loading.value = false;
+    }
   };
 
   /** Start the featured track at the head of the replacement queue. */

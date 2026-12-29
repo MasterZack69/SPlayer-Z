@@ -60,7 +60,6 @@ export const defaultSystemConfig: SystemConfig = {
     uiZoom: 100,
     onboardingCompleted: false,
     agreedAgreementVersion: 1,
-    registerOrpheusProtocol: false,
   },
   windowStates: {
     main: {

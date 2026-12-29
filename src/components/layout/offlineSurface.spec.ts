@@ -10,6 +10,27 @@ import { DEFAULT_SIDEBAR_NAV_GROUPS } from "@/types/settings";
  */
 const source = (path: string): string => readFileSync(path, "utf8");
 describe("离线应用功能边界", () => {
+  it.each([
+    ["en-US", "Media Server"],
+    ["zh-CN", "媒体服务器"],
+  ])("uses the configured media server label in %s", (locale, label) => {
+    const messages = JSON.parse(source(`src/i18n/locales/${locale}.json`));
+    expect(messages.collection.scope.server).toBe(label);
+    expect(messages.nav.streaming).toBe(label);
+    expect(messages.collection.scope).not.toHaveProperty("online");
+    expect(messages.liked.empty).toBeTypeOf("string");
+    expect(messages.home.hero).not.toHaveProperty("daily");
+    expect(messages.tagEditor).not.toHaveProperty("onlineMatch");
+    expect(messages.errors).not.toHaveProperty("NETEASE_LOGIN_EXPIRED");
+  });
+  it("keeps URL fetches and retired protocol handling out of app entry points", () => {
+    for (const file of ["electron/preload/index.ts", "electron/main/ipc/system.ts"]) {
+      expect(source(file)).not.toContain("fetchRemoteBytes");
+    }
+    for (const file of ["electron/main/core/index.ts", "electron-builder.config.ts", "flake.nix"]) {
+      expect(source(file)).not.toMatch(/orpheus/i);
+    }
+  });
   it.each(["/history", "/favorites", "/cloud", "/download", "/stats"])(
     "侧边栏及新用户默认配置不包含 %s",
     (path) => {

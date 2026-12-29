@@ -53,7 +53,7 @@ beforeEach(() => {
           },
           { key: "playerBgTitaniumMetalness", type: "custom" },
           { key: "streamingServerList", type: "custom" },
-          { key: "orpheusProtocol", type: "switch" },
+          { key: "discordRichPresence", type: "switch" },
         ],
       },
     ],
@@ -133,11 +133,11 @@ describe("translated settings search", () => {
 
   it("does not display or match missing translation keys", async () => {
     fixtures.schema[0].sections![0].items.push(
-      { key: "missingTitle", type: "custom", keywords: ["settings.orpheusProtocol.label"] },
+      { key: "missingTitle", type: "custom", keywords: ["settings.discordRichPresence.label"] },
       { key: "language", type: "select", keywords: ["settings.missingKeyword"] },
     );
     mountSearch();
-    await search("Orpheus");
+    await search("Discord");
     expect(wrapper.findAll(".font-medium")).toHaveLength(1);
     await search("settings");
     expect(wrapper.findAll(".font-medium")).toHaveLength(0);
@@ -153,12 +153,12 @@ describe("translated settings search", () => {
 
   it("updates existing results when the language changes", async () => {
     const i18n = mountSearch();
-    await search("Orpheus");
-    expect(wrapper.text()).toContain(enUS.settings.orpheusProtocol.label);
+    await search("Discord");
+    expect(wrapper.text()).toContain(enUS.settings.discordRichPresence.label);
     i18n.global.locale.value = "zh-CN";
     await nextTick();
-    expect(wrapper.text()).toContain(zhCN.settings.orpheusProtocol.label);
-    expect(wrapper.text()).not.toContain(enUS.settings.orpheusProtocol.label);
+    expect(wrapper.text()).toContain(zhCN.settings.discordRichPresence.label);
+    expect(wrapper.text()).not.toContain(enUS.settings.discordRichPresence.label);
   });
 
   it("searches multiple nesting levels under non-searchable parents and returns the ancestor path", async () => {
@@ -173,16 +173,16 @@ describe("translated settings search", () => {
             key: "fadeEnabled",
             type: "switch",
             searchable: false,
-            children: [{ key: "orpheusProtocol", type: "switch" }],
+            children: [{ key: "discordRichPresence", type: "switch" }],
           },
         ],
       },
     ];
     mountSearch();
-    await search("Orpheus");
+    await search("Discord");
     await wrapper.get(".top-full .cursor-pointer").trigger("click");
     expect(wrapper.emitted("select")).toEqual([
-      ["general", "orpheusProtocol", ["appearanceStyle", "fadeEnabled"]],
+      ["general", "discordRichPresence", ["appearanceStyle", "fadeEnabled"]],
     ]);
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
     expect(wrapper.find(".top-full").exists()).toBe(false);
@@ -194,16 +194,16 @@ describe("translated settings search", () => {
         key: "fadeEnabled",
         type: "switch",
         visible: () => false,
-        children: [{ key: "orpheusProtocol", type: "switch" }],
+        children: [{ key: "discordRichPresence", type: "switch" }],
       },
     ];
     fixtures.schema[0].sections!.push({
       id: "playbackTransition",
       visible: () => false,
-      items: [{ key: "orpheusProtocol", type: "switch" }],
+      items: [{ key: "discordRichPresence", type: "switch" }],
     });
     mountSearch();
-    await search("Orpheus");
+    await search("Discord");
     expect(wrapper.findAll(".font-medium")).toHaveLength(0);
   });
 
@@ -217,19 +217,19 @@ describe("translated settings search", () => {
   it("dismisses results with Escape without changing the query", async () => {
     vi.useFakeTimers();
     mountSearch();
-    await search("Orpheus");
+    await search("Discord");
     (wrapper.get("input").element as HTMLInputElement).focus();
     expect(wrapper.find(".top-full").exists()).toBe(true);
     await wrapper.get("input").trigger("keydown", { key: "Escape" });
     await vi.advanceTimersByTimeAsync(150);
-    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("Orpheus");
+    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("Discord");
     expect(wrapper.find(".top-full").exists()).toBe(false);
     expect(wrapper.emitted("active-change")?.at(-1)).toEqual([false]);
   });
 
   it("clears results with the pointer clear action", async () => {
     mountSearch();
-    await search("Orpheus");
+    await search("Discord");
     await wrapper.get("icon-lucide-x-stub").trigger("mousedown");
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
     expect(wrapper.find(".top-full").exists()).toBe(false);

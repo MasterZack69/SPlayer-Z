@@ -21,7 +21,6 @@ const buildTrackKey = (track: Track): string =>
     track.serverId ?? "",
     track.originalId ?? "",
     track.id,
-    track.extId ?? "",
     track.title,
     track.artists.map((artist) => artist.name),
   ]);

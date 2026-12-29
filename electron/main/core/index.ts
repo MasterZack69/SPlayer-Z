@@ -10,11 +10,6 @@ import { initGlobalHotkey } from "@main/services/globalHotkey";
 import { initDatabase, closeDatabase } from "@main/database";
 import { registerCacheScheme, handleCacheProtocol } from "@main/utils/protocol";
 import { coreLog, initLogger } from "@main/utils/logger";
-import {
-  initOrpheusRegistration,
-  extractOrpheusUrl,
-  captureOrpheusUrl,
-} from "@main/services/orpheus";
 import { extractAudioFiles, captureAudioFiles } from "@main/services/externalFile";
 import { closeLocalLyricRepos } from "@main/services/localLyricRepo";
 
@@ -67,8 +62,6 @@ export const initApp = (): void => {
   }
   app.on("second-instance", (_event, commandLine) => {
     focusMainWindow();
-    const url = extractOrpheusUrl(commandLine);
-    if (url) captureOrpheusUrl(url);
     const files = extractAudioFiles(commandLine);
     if (files.length > 0) captureAudioFiles(files);
   });
@@ -91,10 +84,6 @@ export const initApp = (): void => {
     mainWindow.once("show", () => {
       initMedia();
     });
-    // Register the orpheus protocol and handle cold-start requests.
-    initOrpheusRegistration();
-    const coldOrpheusUrl = extractOrpheusUrl(process.argv);
-    if (coldOrpheusUrl) captureOrpheusUrl(coldOrpheusUrl);
     const coldAudioFiles = extractAudioFiles(process.argv);
     if (coldAudioFiles.length > 0) captureAudioFiles(coldAudioFiles);
     // Register global shortcuts.

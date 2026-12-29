@@ -521,12 +521,7 @@ const trackRowClass = (item: Track): string[] => {
 };
 
 /** 添加到歌单相关 */
-const {
-  open: pickerOpen,
-  tracks: pickerTracks,
-  mode: pickerMode,
-  openPicker,
-} = usePlaylistPicker();
+const { open: pickerOpen, tracks: pickerTracks, openPicker } = usePlaylistPicker();
 
 /** 标签编辑弹窗 */
 const tagEditorOpen = ref(false);
@@ -1325,7 +1320,7 @@ defineExpose({
       </template>
     </SDialog>
     <!-- 添加到歌单 -->
-    <PlaylistPickerDialog v-model:open="pickerOpen" :mode="pickerMode" :tracks="pickerTracks" />
+    <PlaylistPickerDialog v-model:open="pickerOpen" :tracks="pickerTracks" />
     <!-- 编辑元数据 -->
     <TagEditorDialog v-model:open="tagEditorOpen" :track="tagEditorTrack" />
   </div>

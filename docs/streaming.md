@@ -1,6 +1,6 @@
 # Media servers
 
-SPlayer-Z can play your local library without network access and can optionally connect to servers you own or are authorized to access. Configure them in **Settings → Media Sources**.
+SPlayer-Z can play your local library without network access and can optionally connect to servers you own or are authorized to access. Configure them in **Settings → Media Server**.
 
 ## Supported server families
 
@@ -10,11 +10,11 @@ SPlayer-Z can play your local library without network access and can optionally 
 | Jellyfin                                                | Jellyfin            |
 | Emby                                                    | Emby                |
 
-Compatibility depends on the server version, enabled APIs, and account permissions. These are personal media-server connections, not public KG/QM music-platform logins.
+Compatibility depends on the server version, enabled APIs, and account permissions.
 
 ## Connect and synchronize
 
-1. Enable media sources if disabled.
+1. Turn on **Enable streaming** under **Settings → Media Server**.
 2. Add the server type, address, and account credentials.
 3. Test the connection, then connect and choose the active server.
 4. Let synchronization finish before expecting the full library in browse pages and global search.
@@ -41,6 +41,6 @@ Prefer HTTPS, particularly outside a trusted local network. Media-server passwor
 
 If credential storage fails, unlock the keyring and restart SPlayer-Z in the same desktop session. A running keyring daemon alone does not guarantee that Electron can access it; check the desktop session’s Secret Service/keyring integration if Electron still selects `basic_text`. A successful connection test with a newly entered password does not guarantee that the keyring can save it.
 
-Older unprefixed Linux keyring ciphertext (`v11`) is decrypted and rewritten as `safe:v1:` on successful access. Old Base64 plaintext fallback, unsupported formats and damaged records require re-entering the password under **Settings → Media Sources**. They are never sent to the server as guessed passwords. Failed decryption or saving leaves the stored credentials intact. A failed format rewrite does not block playback with successfully decrypted credentials. Credential-storage errors are distinct from server authentication failures.
+Older unprefixed Linux keyring ciphertext (`v11`) is decrypted and rewritten as `safe:v1:` on successful access. Old Base64 plaintext fallback, unsupported formats and damaged records require re-entering the password under **Settings → Media Server**. They are never sent to the server as guessed passwords. Failed decryption or saving leaves the stored credentials intact. A failed format rewrite does not block playback with successfully decrypted credentials. Credential-storage errors are distinct from server authentication failures.
 
 For failures, check the URL, certificate, credentials, server permissions, synchronization state, and active server. Share redacted logs and server versions, never passwords or access tokens.

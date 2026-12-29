@@ -232,12 +232,7 @@ const onSeekDragEnd = (value: number): void => {
   player.seek(snapToNearestLyric(value));
 };
 
-const {
-  open: pickerOpen,
-  tracks: pickerTracks,
-  mode: pickerMode,
-  openPicker,
-} = usePlaylistPicker();
+const { open: pickerOpen, tracks: pickerTracks, openPicker } = usePlaylistPicker();
 
 const lyricToggleDisabled = computed(
   () => !hasLyric.value || fullscreenCover.value || fullscreenLyrics.value,
@@ -720,7 +715,7 @@ const toggleLyric = (): void => {
         </div>
       </div>
     </Transition>
-    <PlaylistPickerDialog v-model:open="pickerOpen" :mode="pickerMode" :tracks="pickerTracks" />
+    <PlaylistPickerDialog v-model:open="pickerOpen" :tracks="pickerTracks" />
   </Teleport>
 </template>
 

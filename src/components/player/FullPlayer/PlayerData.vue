@@ -82,14 +82,10 @@ const goToResource = (target: ResourceNavigationTarget | null): void => {
   if (target && navigateToResource(target)) setPlayerExpanded(false);
 };
 
-/** 来源标签 */
-const sourceLabel = computed(() => {
-  const source = displayTrack.value?.source;
-  if (!source) return "LOCAL";
-  if (source === "local") return "LOCAL";
-  if (source === "streaming") return "STREAMING";
-  return source.toUpperCase();
-});
+/** Display the configured source for the current track. */
+const sourceLabel = computed(() =>
+  displayTrack.value?.source === "streaming" ? t("collection.scope.server") : "LOCAL",
+);
 
 /** 音质等级标签 */
 const quality = computed(() => media.detail?.quality ?? displayTrack.value?.quality);

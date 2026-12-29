@@ -39,7 +39,7 @@ const track = (id: string): Track => ({
 });
 
 const context: PlaybackContext = {
-  provider: "netease",
+  provider: "local",
   originId: "456",
   originType: "playlist",
   originName: "测试歌单",
@@ -135,7 +135,7 @@ describe("queue", () => {
   it("队列中已有曲目时可替换播放上下文", () => {
     setQueue([track("a")], context);
     const nextContext: PlaybackContext = {
-      provider: "qqmusic",
+      provider: "streaming",
       originId: "789",
       originType: "album",
     };

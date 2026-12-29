@@ -20,6 +20,14 @@ const runMigrations = (raw: Record<string, unknown>): SystemConfig => {
 };
 
 describe("store migrations", () => {
+  it("discards the retired protocol preference without resetting other settings", () => {
+    const config = structuredClone(defaultSystemConfig);
+    Object.assign(config.system, { registerOrpheusProtocol: true, uiZoom: 110 });
+    for (const migration of migrations) migration.migrate(config);
+    expect(config.system).not.toHaveProperty("registerOrpheusProtocol");
+    expect(config.system.uiZoom).toBe(110);
+  });
+
   it("migrates legacy repoDir and enableLocalTTMLOverride to localLyric v1 fields", () => {
     const migrated = runMigrations({
       repoDir: "/music/ttml",

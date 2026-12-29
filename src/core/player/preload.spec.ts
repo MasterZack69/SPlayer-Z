@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaybackContext, Track } from "@shared/types/player";
 
 const mocks = vi.hoisted(() => {
-  const track = { id: "next", source: "netease", title: "Next", artists: [], duration: 1000 };
+  const track = { id: "next", source: "streaming", title: "Next", artists: [], duration: 1000 };
   const media = {
     track: { ...track, id: "old" },
     setPlaybackContext: vi.fn(),
@@ -195,51 +195,31 @@ describe("切歌消费真实预载", () => {
     },
   );
 
-  it.each([false, true])("下载文件失效后只换源一次，预载=%s", async (preloaded) => {
-    mocks.status.currentTrack = mocks.track;
-    const downloaded = {
-      source: "C:/downloads/next.flac",
-      fromCache: false,
-      provider: "download",
-    };
-    mocks.consume.mockReturnValue(
-      preloaded
-        ? {
-            trackId: "next",
-            preparedId: "next-slot",
-            source: downloaded,
-          }
-        : null,
-    );
-    mocks.resolve.mockReset();
-    if (!preloaded) mocks.resolve.mockResolvedValueOnce(downloaded);
-    mocks.resolve.mockResolvedValueOnce({
-      source: "https://music/next",
-      fromCache: false,
-      provider: "official",
-    });
-    mocks.load.mockResolvedValueOnce({ success: false, error: "FILE_NOT_FOUND" });
-    const { playFrom } = await import("./index");
-    await playFrom([mocks.track as Track]);
-    expect(mocks.resolve).toHaveBeenLastCalledWith(
-      mocks.track,
-      expect.objectContaining({
-        skipDownloaded: true,
-        skipOfficialOnline: false,
-      }),
-    );
-    expect(mocks.load).toHaveBeenCalledTimes(2);
-    expect(mocks.load.mock.calls[1]?.[0]).toBe("https://music/next");
-    expect(mocks.media.track.source).toBe("netease");
-    expect(mocks.media.track.id).toBe("next");
-  });
+  it.each([false, true])(
+    "does not replace unavailable server tracks with other providers, preloaded=%s",
+    async (preloaded) => {
+      mocks.status.currentTrack = mocks.track;
+      const source = { source: "streaming://server/next", provider: "streaming" };
+      mocks.consume.mockReturnValue(preloaded ? { trackId: "next", source } : null);
+      mocks.resolve.mockResolvedValue(source);
+      mocks.load.mockResolvedValueOnce({ success: false, error: "NETWORK_ERROR" });
+      const { playFrom } = await import("./index");
+      await playFrom([mocks.track as Track]);
+      expect(mocks.resolve).toHaveBeenCalledTimes(preloaded ? 0 : 1);
+      expect(mocks.load).toHaveBeenCalledExactlyOnceWith(
+        source.source,
+        expect.objectContaining({ autoPlay: true }),
+      );
+      expect(mocks.media.track.source).toBe("streaming");
+      expect(mocks.media.track.id).toBe("next");
+    },
+  );
 
   it.each(["NETWORK_ERROR", "NETWORK_TIMEOUT"])("%s 保留真实错误并停止自动跳曲", async (error) => {
     mocks.consume.mockReturnValue(null);
     mocks.resolve.mockResolvedValue({
-      source: "https://music/next",
-      fromCache: false,
-      provider: "official",
+      source: "streaming://server/next",
+      provider: "streaming",
     });
     mocks.load.mockResolvedValueOnce({ success: false, error });
     const timer = vi.spyOn(globalThis, "setTimeout");
@@ -267,22 +247,17 @@ describe("切歌消费真实预载", () => {
     expect(timer.mock.calls.some((call) => call[1] === 1000)).toBe(false);
   });
 
-  it("换源耗尽时保留原加载错误，不替换为缺少插件", async () => {
+  it("reports the original decoder error without attempting other providers", async () => {
     mocks.resolve.mockResolvedValueOnce({
-      source: "https://music/next",
-      fromCache: false,
-      provider: "official",
-    });
-    mocks.resolve.mockImplementationOnce((_track, options) => {
-      options.onError("NO_PLUGIN_AVAILABLE");
-      return null;
+      source: "streaming://server/next",
+      provider: "streaming",
     });
     mocks.load.mockResolvedValueOnce({ success: false, error: "FILE_DECODE_ERROR" });
     const { reloadCurrentTrack } = await import("./index");
     const { handleError } = await import("@/utils/errors");
     expect(await reloadCurrentTrack(false)).toBe(false);
     expect(handleError).toHaveBeenCalledExactlyOnceWith("FILE_DECODE_ERROR");
-    expect(mocks.resolve).toHaveBeenCalledTimes(2);
+    expect(mocks.resolve).toHaveBeenCalledOnce();
   });
 
   it("主动停止在等待主进程响应前就作废预载", async () => {
@@ -303,13 +278,13 @@ describe("切歌消费真实预载", () => {
   it("准备完成的槽位直接交给 load，不能先 stop 清除它", async () => {
     mocks.consume.mockReturnValue({
       preparedId: "prepared",
-      source: { source: "C:/cache/next.bin", fromCache: true, provider: "cache" },
+      source: { source: "/music/next.flac", provider: "local" },
     });
     const { playFrom } = await import("./index");
     await playFrom([mocks.track as Track]);
     expect(mocks.stop).not.toHaveBeenCalled();
     expect(mocks.load).toHaveBeenCalledWith(
-      "C:/cache/next.bin",
+      "/music/next.flac",
       expect.objectContaining({ preparedId: "prepared" }),
     );
     expect(mocks.resolve).not.toHaveBeenCalled();
@@ -319,9 +294,8 @@ describe("切歌消费真实预载", () => {
   it("重载当前音源后作废旧槽位并重新准备下一首", async () => {
     mocks.status.position = 0;
     mocks.resolve.mockResolvedValue({
-      source: "https://music/current",
-      fromCache: false,
-      provider: "official",
+      source: "streaming://server/current",
+      provider: "streaming",
     });
     const { reloadCurrentTrack } = await import("./index");
     const preloader = await import("@/services/nextTrackPreloader");
@@ -337,12 +311,12 @@ describe("切歌消费真实预载", () => {
       mocks.status.currentTrack = mocks.track;
       mocks.consume.mockReturnValue({
         preparedId: "prepared",
-        source: { source: "C:/cache/next.bin", fromCache: true, provider: "cache" },
+        source: { source: "/music/next.flac", provider: "local" },
       });
       const player = await import("./index");
       await (method === "nextTrack" ? player.nextTrack() : player.playAtIndex(1));
       expect(mocks.load).toHaveBeenCalledWith(
-        "C:/cache/next.bin",
+        "/music/next.flac",
         expect.objectContaining({ preparedId: "prepared" }),
       );
       expect(mocks.transition).not.toHaveBeenCalled();
@@ -352,35 +326,32 @@ describe("切歌消费真实预载", () => {
   it("没有就绪槽位时保留正常停止、解析和加载流程", async () => {
     mocks.consume.mockReturnValue(null);
     mocks.resolve.mockResolvedValue({
-      source: "https://music/next",
-      fromCache: false,
-      provider: "official",
+      source: "streaming://server/next",
+      provider: "streaming",
     });
     const { playFrom } = await import("./index");
     await playFrom([mocks.track as Track]);
     expect(mocks.stop).toHaveBeenCalledOnce();
     expect(mocks.load).toHaveBeenCalledWith(
-      "https://music/next",
+      "streaming://server/next",
       expect.objectContaining({ preparedId: undefined }),
     );
   });
 
-  it("缓存音源失效后重新解析，并且不能把旧槽位代次带到重试中", async () => {
-    mocks.consume.mockReturnValue({
+  it("does not reuse a failed prepared slot for a later load", async () => {
+    mocks.consume.mockReturnValueOnce({
       preparedId: "stale",
-      source: { source: "C:/cache/next.bin", fromCache: true, provider: "cache" },
+      source: { source: "/music/next.flac", provider: "local" },
     });
-    mocks.load.mockResolvedValueOnce({ success: false, error: "FILE_DECODE_ERROR" });
-    mocks.resolve.mockResolvedValue({
-      source: "https://music/retry",
-      fromCache: false,
-      provider: "official",
-    });
+    mocks.load.mockResolvedValueOnce({ success: false, error: "NETWORK_ERROR" });
+    mocks.resolve.mockResolvedValue({ source: "streaming://server/next", provider: "streaming" });
     const { playFrom } = await import("./index");
+    await playFrom([{ ...mocks.track, source: "local", path: "/music/next.flac" }]);
+    expect(mocks.load).toHaveBeenCalledOnce();
     await playFrom([mocks.track as Track]);
     expect(mocks.load).toHaveBeenCalledTimes(2);
     expect(mocks.load.mock.calls[1]).toEqual([
-      "https://music/retry",
+      "streaming://server/next",
       expect.objectContaining({ preparedId: undefined }),
     ]);
   });
@@ -412,7 +383,7 @@ describe("交叉过渡的队列交接", () => {
     mocks.transitionMode = "crossfade";
     mocks.peek.mockReturnValue({
       preparedId: "next-slot",
-      source: { source: "C:/cache/next.bin", fromCache: true, provider: "cache" },
+      source: { source: "/music/next.flac", provider: "local" },
     });
     mocks.consume.mockReturnValueOnce({ preparedId: "next-slot" }).mockReturnValue(null);
     mocks.transition.mockResolvedValue({
@@ -438,7 +409,7 @@ describe("交叉过渡的队列交接", () => {
     await trySmartTransition(5000);
     expect(mocks.transition).toHaveBeenCalledWith(
       "next-slot",
-      "C:/cache/next.bin",
+      "/music/next.flac",
       5000,
       "standard",
       expect.objectContaining({ meta: mocks.track }),
@@ -463,7 +434,7 @@ describe("交叉过渡的队列交接", () => {
       await trySmartTransition(position);
       expect(mocks.transition).toHaveBeenCalledWith(
         "next-slot",
-        "C:/cache/next.bin",
+        "/music/next.flac",
         duration - position,
         "standard",
         expect.objectContaining({ meta: mocks.track }),
@@ -628,7 +599,7 @@ describe("交叉过渡的队列交接", () => {
     await trySmartTransition(20000, "next-slot", 25250);
     expect(mocks.transition).toHaveBeenCalledWith(
       "next-slot",
-      "C:/cache/next.bin",
+      "/music/next.flac",
       5250,
       "standard",
       expect.any(Object),
@@ -645,7 +616,7 @@ describe("交叉过渡的队列交接", () => {
     await trySmartTransition(23000, "next-slot");
     expect(mocks.transition).toHaveBeenCalledWith(
       "next-slot",
-      "C:/cache/next.bin",
+      "/music/next.flac",
       8500,
       "eager",
       expect.any(Object),
@@ -664,7 +635,7 @@ describe("交叉过渡的队列交接", () => {
     await trySmartTransition(5000);
     expect(mocks.transition).toHaveBeenCalledWith(
       "next-slot",
-      "C:/cache/next.bin",
+      "/music/next.flac",
       5000,
       preference,
       expect.objectContaining({ meta: mocks.track }),
@@ -681,7 +652,6 @@ describe("交叉过渡的队列交接", () => {
     );
     mocks.resolve.mockResolvedValue({
       source: "C:/music/chosen.wav",
-      fromCache: false,
       provider: "local",
     });
     mocks.load.mockResolvedValue({
@@ -832,9 +802,8 @@ describe("列表播放起点", () => {
     mocks.media.track = { ...mocks.track, id: "old" };
     mocks.consume.mockReturnValue(null);
     mocks.resolve.mockResolvedValue({
-      source: "https://music/selected",
-      fromCache: false,
-      provider: "official",
+      source: "streaming://server/selected",
+      provider: "streaming",
     });
     mocks.load.mockResolvedValue({
       success: true,

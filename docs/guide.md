@@ -21,7 +21,7 @@ The **Stats** section below the selection contains:
 
 Hide this section with **Settings → Other → Miscellaneous → Hide Home Stats**. It is off by default; hiding the section does not stop listening-history recording.
 
-These are local library and playback statistics, not online recommendations. Empty charts can mean that no qualifying listening events have been recorded yet. There is no separate Stats destination; older `/stats` links open Home.
+Charts use your local listening history and can be empty until you play some tracks. Older `/stats` links open Home.
 
 ## Organize and find music
 
@@ -30,7 +30,7 @@ Press **Alt+Left** to go back or **Alt+Right** to go forward through your page h
 - **Songs** shows indexed local songs.
 - **Artists**, **Albums**, **Genres**, and **Folders** offer different views of that library.
 - **Liked Songs** holds locally liked tracks; personal playlists remain available.
-- **Media Sources** manages your own servers.
+- **Media Server** manages your own servers.
 
 Song tables share the same layout, including Genre where applicable. See [Library and metadata](library.md), [Search](search.md), and [Media servers](streaming.md).
 
@@ -69,7 +69,9 @@ Open **Song Information → Audio Processing** and check **Spatial Audio**. **Do
 
 ## Settings
 
-Use Settings for appearance, playback, lyrics, shortcuts, services, media sources, local caches, and application information. Settings search includes section headings, nested controls, and translated descriptions. Selecting a heading scrolls to and highlights that section; selecting a control highlights it, or its nearest visible parent if collapsed. Optional Last.fm integration remains under **Services**. Media-server credentials are separate from those integrations.
+Use Settings for appearance, playback, lyrics, shortcuts, services, media servers, local caches, and application information. Settings search includes section headings, nested controls, and translated descriptions. Selecting a heading scrolls to and highlights that section; selecting a control highlights it, or its nearest visible parent if collapsed.
+
+**Media Server** identifies albums and playlists from a server you configured. **Liked Songs** contains local tracks. Server favorites stay with their server.
 
 **Discord Rich Presence** is off by default. To share what you’re playing, open the Discord desktop app and turn on **Discord Rich Presence** under **Settings → Services → Discord**. SPlayer-Z uses its own application ID and sends the title, artists and playback time to Discord over a local Unix socket. Discord needs internet access to show this activity to others. Pausing, stopping, disabling sharing or exiting clears the activity. System Media Controls work independently.
 

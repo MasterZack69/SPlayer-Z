@@ -190,7 +190,7 @@ describe("本地及自托管歌词加载", () => {
   it.each(["netease", "qqmusic", "kugou"] as const)(
     "旧 %s 曲目不会获取在线歌词",
     async (source) => {
-      mocks.media.track = { ...local, source };
+      mocks.media.track = { ...local, source } as unknown as Track;
       await loadForTrack(detail);
       expect(mocks.media.setLyric).toHaveBeenLastCalledWith(null, null);
       expect(mocks.online).not.toHaveBeenCalled();

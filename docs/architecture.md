@@ -48,7 +48,7 @@ Settings are declared in `src/settings/schema.ts`, with category implementations
 `electron/main/utils/paths.ts` defines `{userData}/app-data/`:
 
 ```text
-config/             settings.json, streaming.json, lastfm.json
+config/             settings.json, streaming.json
 database/           library.db
 cache/              covers, backgrounds, analysis reports
 logs/               application and native diagnostics
@@ -60,7 +60,7 @@ Renderer IndexedDB stores include `splayer-z/library` and `splayer-z/queue`. Sto
 
 English is the default renderer and main-process locale. A saved language choice takes precedence. The first setup page chooses language before the remaining steps.
 
-Linux MPRIS system media controls and optional Last.fm remain supported integrations. Only x86_64 and ARM64 Linux are supported. The Windows/macOS backends, taskbar integrations, and retired external lyric windows are removed. Linux uses CPAL output, PipeWire device monitoring, and MPRIS media controls.
+Only x86_64 and ARM64 Linux are supported. The Windows/macOS backends, taskbar integrations, and retired external lyric windows are removed. Linux uses CPAL output, PipeWire device monitoring, and MPRIS media controls.
 
 Optional Discord Rich Presence runs in `electron/main/services/discord/`. The main process publishes confirmed track changes and playback timing to a same-user Unix socket. It retains only the latest activity, coalesces rapid updates and stops discovery when playback or sharing stops. It has no native worker or network transport.
 

@@ -73,7 +73,6 @@ vi.mock("@/composables/usePlaylistPicker", () => ({
   usePlaylistPicker: () => ({
     open: ref(false),
     tracks: ref([]),
-    mode: ref("local"),
     openPicker: vi.fn(),
   }),
 }));

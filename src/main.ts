@@ -11,7 +11,6 @@ import { useSettingsStore } from "./stores/settings";
 import { useLibraryStore } from "./stores/library";
 import { useHotkeyStore } from "./stores/hotkey";
 import { initPlayer, playFiles, restoreLastTrack } from "./core/player";
-import { handleOrpheus } from "./services/orpheus";
 import { installHotkeyManager } from "./core/hotkey/manager";
 import { vRipple } from "./directives/ripple";
 
@@ -37,17 +36,12 @@ watch(
   { immediate: true },
 );
 
-/**
- * 启动播放服务并分发冷启动任务
- */
+/** Play files supplied at launch or restore the last track. */
 const bootstrapPlayback = async (): Promise<void> => {
   const pendingAudioFiles = await window.api.system.consumePendingAudioFiles();
-  const pendingOrpheusUrl = await window.api.system.consumePendingProtocolUrl();
 
   if (pendingAudioFiles && pendingAudioFiles.length > 0) {
     await playFiles(pendingAudioFiles);
-  } else if (pendingOrpheusUrl) {
-    await handleOrpheus(pendingOrpheusUrl);
   } else {
     await restoreLastTrack();
   }

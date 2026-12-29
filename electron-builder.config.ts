@@ -101,7 +101,6 @@ const config: Configuration = {
     category: "Audio;Music;AudioVideo;",
     target: ["AppImage", "deb", "rpm", "tar.gz", "pacman"],
     syncDesktopName: true,
-    desktop: { entry: { MimeType: "x-scheme-handler/orpheus;" } },
   },
   appImage: {
     compression: "zstd",

@@ -21,7 +21,7 @@ interface RankItem {
   plays: number;
   /** 代表曲目 */
   track: Track;
-  /** 在线平台歌手 ID */
+  /** Artist identifier from the media server. */
   artistId?: string;
 }
 

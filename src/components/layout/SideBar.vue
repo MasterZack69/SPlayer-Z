@@ -188,9 +188,8 @@ const onSelect = (key: string) => {
 };
 
 /**
- * 歌单存档收敛：删除歌单或在线列表刷新后，剔除不再存在的歌单键，
- * 防止隐藏/顺序存档随时间无限累积残留
- * @param existing - 当前存在的歌单路由键集合
+ * Discard hidden and ordered entries for deleted local playlists.
+ * @param existing - Current playlist route keys.
  */
 const prunePlaylistArchive = (existing: ReadonlySet<string>): void => {
   const isStale = (key: string): boolean => key.startsWith("/collection/") && !existing.has(key);
@@ -198,20 +197,10 @@ const prunePlaylistArchive = (existing: ReadonlySet<string>): void => {
   if (hiddenKeysNext.length !== appearance.sidebarHiddenKeys.length)
     appearance.sidebarHiddenKeys = hiddenKeysNext;
   const order = appearance.sidebarPlaylistOrder;
-  const prune = (list: string[]): string[] => list.filter((key) => !isStale(key));
-  const myLocal = prune(order.myLocal);
-  const myOnline = prune(order.myOnline);
-  const subscribed = prune(order.subscribed);
-  if (
-    myLocal.length !== order.myLocal.length ||
-    myOnline.length !== order.myOnline.length ||
-    subscribed.length !== order.subscribed.length
-  ) {
-    appearance.sidebarPlaylistOrder = { myLocal, myOnline, subscribed };
-  }
+  const myLocal = order.myLocal.filter((key) => !isStale(key));
+  if (myLocal.length !== order.myLocal.length) appearance.sidebarPlaylistOrder = { myLocal };
 };
 
-// 本地歌单加载完成后清理旧在线歌单的侧边栏存档
 watch(
   () => playlistStore.playlists,
   (lists) => {
@@ -246,10 +235,6 @@ onMounted(() => {
       </div>
     </SContextMenu>
     <!-- 新建歌单 -->
-    <PlaylistCreateDialog
-      v-model:open="createDialogOpen"
-      mode="local"
-      @created="handleCreated"
-    />
+    <PlaylistCreateDialog v-model:open="createDialogOpen" @created="handleCreated" />
   </div>
 </template>

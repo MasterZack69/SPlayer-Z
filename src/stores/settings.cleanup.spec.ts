@@ -24,6 +24,38 @@ const mountStore = () => {
 afterEach(() => localStorage.clear());
 
 describe("retired display preferences", () => {
+  it("discards old provider preferences while preserving local playlist order", async () => {
+    const myLocal = ["/collection/local/playlist/abc"];
+    localStorage.setItem(
+      "settings",
+      JSON.stringify({
+        appearance: { sidebarPlaylistOrder: { myLocal, myOnline: ["old"], subscribed: ["old"] } },
+        player: { songLevel: "hq", allowTrialPlay: true },
+        lyric: {
+          lyricSourcePreference: "auto",
+          lyricSourceOrder: ["old"],
+          smartPreferOnline: true,
+          preferPluginLyric: true,
+        },
+      }),
+    );
+    const store = mountStore();
+    expect(store.appearance.sidebarPlaylistOrder).toEqual({ myLocal });
+    store.lyric.fontSize = 42;
+    await nextTick();
+    const saved = JSON.parse(localStorage.getItem("settings")!);
+    expect(saved.appearance.sidebarPlaylistOrder).toEqual({ myLocal });
+    for (const key of ["songLevel", "allowTrialPlay"]) expect(saved.player).not.toHaveProperty(key);
+    for (const key of [
+      "lyricSourcePreference",
+      "lyricSourceOrder",
+      "smartPreferOnline",
+      "preferPluginLyric",
+    ]) {
+      expect(saved.lyric).not.toHaveProperty(key);
+    }
+  });
+
   it("does not expose beat, VIP or blend mode controls in settings search", () => {
     const schema = JSON.stringify([appearanceCategory, lyricCategory, otherCategory]);
     for (const key of ["playerBgBeat", "hideVipTag", "lyricBlendMode"])

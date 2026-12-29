@@ -26,7 +26,6 @@ vi.mock("@main/services/scanner", () => ({}));
 vi.mock("@main/services/engine", () => ({}));
 vi.mock("@main/utils/protocol", () => ({}));
 vi.mock("@main/utils/config", () => ({}));
-vi.mock("@main/utils/fetchBytes", () => ({}));
 vi.mock("@main/utils/logger", () => ({ libraryLog: { info: vi.fn() } }));
 import { registerLibraryIpc } from "./library";
 

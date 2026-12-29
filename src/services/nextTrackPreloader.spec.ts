@@ -7,8 +7,6 @@ const mocks = vi.hoisted(() => ({
   settings: {
     player: {
       preloadNextTrack: true,
-      songLevel: "hq",
-      allowTrialPlay: false,
       transitionMode: "crossfade",
       transitionPreference: "standard",
     },
@@ -72,7 +70,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValueOnce({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();
@@ -93,7 +90,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValueOnce({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();
@@ -122,7 +118,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValueOnce(null).mockResolvedValueOnce({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();
@@ -141,7 +136,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.installNextTrackPreloadWatchers();
@@ -166,7 +160,7 @@ describe("下一曲真实预载", () => {
     preloader.scheduleNextTrackPreload();
     mocks.status.state = "stopped";
     await flushPromises();
-    finish({ source: "/music/next.flac", provider: "local", fromCache: false });
+    finish({ source: "/music/next.flac", provider: "local" });
     await flushPromises();
     expect(mocks.prepare).not.toHaveBeenCalled();
     expect(preloader.consumePreloadedTrack(mocks.candidate.track as Track)).toBeNull();
@@ -187,7 +181,7 @@ describe("下一曲真实预载", () => {
     await flushPromises();
     expect(mocks.resolve).toHaveBeenCalledOnce();
     expect(mocks.cancel).not.toHaveBeenCalled();
-    finish({ source: "/music/next.flac", provider: "local", fromCache: false });
+    finish({ source: "/music/next.flac", provider: "local" });
     await flushPromises();
     expect(
       preloader.consumePreloadedTrack(mocks.candidate.track as Track)?.preparedId,
@@ -208,7 +202,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValueOnce({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     preloader.scheduleNextTrackPreload();
     await flushPromises();
@@ -224,7 +217,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
 
@@ -246,7 +238,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();
@@ -270,7 +261,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/album.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();
@@ -289,7 +279,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     mocks.prepare.mockImplementation(
       () =>
@@ -311,7 +300,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.installNextTrackPreloadWatchers();
@@ -337,7 +325,6 @@ describe("下一曲真实预载", () => {
     mocks.resolve.mockResolvedValue({
       source: "/music/next.flac",
       provider: "local",
-      fromCache: false,
     });
     const preloader = await import("./nextTrackPreloader");
     preloader.scheduleNextTrackPreload();

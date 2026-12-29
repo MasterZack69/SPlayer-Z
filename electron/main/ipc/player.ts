@@ -1,3 +1,4 @@
+import { isLocalAudioPath } from "@shared/utils/audioFile";
 import {
   prepareNextTrack,
   cancelPreparedTrack,
@@ -17,7 +18,7 @@ import { playerControl } from "@main/services/playerControl";
 import * as nowPlaying from "@main/services/nowPlaying";
 import * as streamingPlayback from "@main/services/streaming/playback";
 import { invalidateStreamingSession } from "@main/services/streaming/adapters/resolve";
-import { fetchBytes } from "@main/utils/fetchBytes";
+import { readServerArtwork } from "@main/services/streaming/artwork";
 import { getPlayer, resetPlayer, onPlayerCreated, onPlayerReset } from "@main/services/engine";
 import {
   cancelPendingReinit,
@@ -334,7 +335,7 @@ export const stopStreamingPlayer = (serverId: string): Promise<void> => {
 
 /**
  * Publish metadata after a normal load or a prepared transition.
- * @param source - Audio source opened by the engine.
+ * @param source - Local file path or credential-free media server identifier.
  * @param options - Library metadata and playback context.
  * @param meta - Decoded stream properties.
  * @param seq - Load sequence used to discard stale cover requests.
@@ -350,11 +351,8 @@ const completeTrackLoad = (
   const inst = getPlayer();
   const state = inst.getStatus().state as PlayerState;
   const autoPlay = state === "playing";
-  const isRemote = authoritative != null && authoritative.source !== "local";
+  const isRemote = authoritative?.source === "streaming";
   const remoteCover = isRemote ? (authoritative.coverOriginal ?? authoritative.cover) : undefined;
-  const coverFetchUrl =
-    remoteCover && /^(https?|streaming-cover):\/\//i.test(remoteCover) ? remoteCover : undefined;
-  const coverUrl = coverFetchUrl && /^https?:\/\//i.test(coverFetchUrl) ? coverFetchUrl : undefined;
   const durationMs = toDisplayDurationMs(toMs(meta.duration));
   const startMs = activeCueRange?.startMs ?? 0;
   setCurrentTransitionRange(startMs, startMs + durationMs);
@@ -374,22 +372,20 @@ const completeTrackLoad = (
     artists: artistNames(displayArtists),
     album: displayAlbum,
     coverData: localCover ?? undefined,
-    coverUrl,
     durationMs,
   });
   mediaService.setPlayState({ status: autoPlay ? "Playing" : "Paused" });
   getMainWindow()?.setTitle(header);
   setTraySongName(header);
   setTrayPlayState(autoPlay ? "playing" : "paused");
-  if (coverFetchUrl) {
-    void fetchBytes(coverFetchUrl).then((buf) => {
+  if (remoteCover?.startsWith("streaming-cover://")) {
+    void readServerArtwork(remoteCover).then((buf) => {
       if (!buf || seq !== loadSeq) return;
       mediaService.setMetadata({
         title: displayTitle,
         artists: artistNames(displayArtists),
         album: displayAlbum,
         coverData: buf,
-        coverUrl,
         durationMs,
       });
     });
@@ -465,6 +461,7 @@ export const registerPlayerIpc = (): void => {
       options: LoadOptions = {},
       mode: PlaybackTransitionMode = "crossfade",
     ) => {
+      if (!isLocalAudioPath(source)) return fail(ErrorCode.URL_RESOLVE_FAILED);
       const seq = loadSeq;
       const current = getPlayer();
       try {
@@ -546,6 +543,13 @@ export const registerPlayerIpc = (): void => {
   });
   // 加载音频文件
   ipcMain.handle("player:load", async (_event, source: string, options: LoadOptions = {}) => {
+    const serverTrack = options.meta?.source === "streaming";
+    if (
+      !isLocalAudioPath(source) &&
+      !(serverTrack && typeof source === "string" && source.startsWith("streaming://"))
+    ) {
+      return fail(ErrorCode.URL_RESOLVE_FAILED);
+    }
     cancelPendingReinit();
     releasePowerBlocker();
     const autoPlay = options.autoPlay ?? true;
@@ -569,7 +573,6 @@ export const registerPlayerIpc = (): void => {
           ? await streamingPlayback.prepareStreamingPlayback(options.meta, source)
           : undefined;
       if (seq !== loadSeq || inst !== getPlayer()) return fail(ErrorCode.LOAD_SUPERSEDED);
-      source = streamingSource?.url ?? source;
       const loadingEvent = {
         type: "status",
         data: {
@@ -582,17 +585,6 @@ export const registerPlayerIpc = (): void => {
         },
       };
       sendToMain("player:event", loadingEvent);
-      // 在线封面原图 URL
-      const remoteCover =
-        authoritative && authoritative.source !== "local"
-          ? (authoritative.coverOriginal ?? authoritative.cover)
-          : undefined;
-      const coverFetchUrl =
-        remoteCover && /^(https?|streaming-cover):\/\//i.test(remoteCover)
-          ? remoteCover
-          : undefined;
-      const coverUrl =
-        coverFetchUrl && /^https?:\/\//i.test(coverFetchUrl) ? coverFetchUrl : undefined;
       /**
        * Publish the pending track while its decoder opens.
        * @param title - Display title.
@@ -616,7 +608,6 @@ export const registerPlayerIpc = (): void => {
           artists: artistNames(artists),
           album,
           coverData,
-          coverUrl,
           durationMs,
         });
         mediaService.setPlayState({ status: autoPlay ? "Playing" : "Paused" });
@@ -642,7 +633,12 @@ export const registerPlayerIpc = (): void => {
             ? toEnginePositionMs(options.startPosition ?? 0) / 1000
             : undefined;
         try {
-          return await inst.load(source, autoPlay, options.preparedId, start);
+          return await inst.load(
+            streamingSource?.url ?? source,
+            autoPlay,
+            options.preparedId,
+            start,
+          );
         } catch (error) {
           if (
             !streamingSource ||
@@ -655,8 +651,7 @@ export const registerPlayerIpc = (): void => {
           invalidateStreamingSession(authoritative.serverId);
           streamingSource = await streamingPlayback.prepareStreamingPlayback(authoritative, source);
           if (seq !== loadSeq) throw new Error("[Cancelled]");
-          source = streamingSource!.url;
-          return inst.load(source, autoPlay, undefined, start);
+          return inst.load(streamingSource.url, autoPlay, undefined, start);
         }
       })().finally(() => {
         if (options.preparedId) cancelPreparedTrack(options.preparedId);

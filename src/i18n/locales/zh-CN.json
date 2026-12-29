@@ -18,7 +18,7 @@
           "desc": "原生音频引擎，支持多种无损格式"
         },
         "streaming": {
-          "title": "流媒体服务器",
+          "title": "媒体服务器",
           "desc": "Subsonic / Jellyfin / Emby 等"
         },
         "lyrics": {
@@ -39,9 +39,9 @@
       "subtitle": "添加要扫描的音乐文件夹，SPlayer-Z 会自动建立曲库索引。可以添加多个目录，也可以之后再添加"
     },
     "streaming": {
-      "title": "流媒体服务器",
+      "title": "媒体服务器",
       "subtitle": "SPlayer-Z 支持连接 Subsonic 兼容服务和 Jellyfin / Emby，让你的家庭音乐服务器与播放器无缝集成",
-      "hint": "完成引导后，前往「设置 → 媒体源配置 → 流媒体管理」即可添加服务器并测试连接",
+      "hint": "完成引导后，前往「设置 → 媒体服务器」即可添加服务器并测试连接",
       "servers": {
         "subsonic": "Subsonic 兼容",
         "navidrome": "Navidrome",
@@ -181,7 +181,7 @@
     "library": "歌曲",
     "liked": "我喜欢的音乐",
     "history": "播放历史",
-    "streaming": "媒体源",
+    "streaming": "媒体服务器",
     "stats": "统计",
     "reload": "热重载",
     "devtools": "开发者工具",
@@ -242,20 +242,10 @@
       "addQueue": "添加到队列",
       "empty": "暂无可播放的曲目",
       "added": "已添加 {count} 首到播放队列",
-      "daily": {
-        "tag": "每日推荐",
-        "title": "从「{song}」听起",
-        "subtitle": "根据你的口味精选 · {count} 首"
-      },
       "local": {
         "tag": "本地曲库",
         "title": "随机翻到了「{song}」",
         "subtitle": "从本地曲库随机精选 · {count} 首"
-      },
-      "liked": {
-        "tag": "我的最爱",
-        "title": "听听你喜欢的音乐吧~",
-        "subtitle": "你收藏的全部音乐 · {count} 首"
       }
     }
   },
@@ -296,8 +286,8 @@
   },
   "streaming": {
     "favoritesOnly": "仅看收藏",
-    "hint": "连接到媒体源",
-    "hintDetail": "添加个人流媒体服务器，配置内容全程加密",
+    "hint": "连接到媒体服务器",
+    "hintDetail": "添加自己的媒体服务器。密码由桌面密钥环保护。",
     "errorCode": {
       "storage": "凭据存储错误",
       "auth": "鉴权失败",
@@ -313,7 +303,7 @@
     },
     "empty": {
       "noFavorites": "当前服务器暂无收藏歌曲",
-      "noServer": "尚未配置流媒体服务器",
+      "noServer": "尚未配置媒体服务器",
       "addHint": "点击右上角添加一个开始使用",
       "goToSettings": "前往设置添加",
       "notConnected": "未连接到服务器",
@@ -330,7 +320,7 @@
       "test": "测试连接",
       "testOk": "连接成功",
       "testFail": "连接失败",
-      "add": "添加媒体源",
+      "add": "添加媒体服务器",
       "edit": "编辑服务器",
       "added": "服务器已添加",
       "updated": "服务器已更新",
@@ -352,7 +342,7 @@
       }
     },
     "actions": {
-      "settings": "流媒体配置"
+      "settings": "媒体服务器"
     }
   },
   "player": {
@@ -508,14 +498,10 @@
   },
   "liked": {
     "title": "我喜欢的音乐",
-    "empty": {
-      "local": "还没有收藏的本地歌曲，点击歌曲右侧的红心试试",
-      "online": "还没有喜欢的在线音乐"
-    },
+    "empty": "还没有喜欢的歌曲。",
     "toast": {
       "added": "已添加到喜欢",
       "removed": "已从喜欢中移除",
-      "needLogin": "请先登录账号",
       "unsupported": "该来源暂不支持喜欢",
       "failed": "操作失败，请稍后重试"
     }
@@ -555,7 +541,7 @@
       "appearance": "外观设置",
       "hotkeys": "快捷键配置",
       "services": "网络与服务",
-      "mediaSource": "媒体源配置",
+      "mediaSource": "媒体服务器",
       "localCache": "本地与缓存",
       "other": "其他设置",
       "about": "关于软件"
@@ -589,8 +575,8 @@
       "hotkeys": "快捷键",
       "musicSpectrum": "音乐频谱",
       "systemConfig": "系统配置",
-      "streaming": "媒体源配置",
-      "mediaServerManagement": "媒体源管理",
+      "streaming": "媒体服务器",
+      "mediaServerManagement": "管理服务器",
       "localLibrary": "本地曲库",
       "cache": "缓存管理",
       "backupReset": "备份与重置",
@@ -1260,13 +1246,9 @@
       "label": "性能监视器",
       "description": "悬浮显示 FPS / 帧时间 / 内存占用，点击切换指标"
     },
-    "orpheusProtocol": {
-      "label": "通过 Orpheus 协议唤起本应用",
-      "description": "该协议通常用于官方网页端唤起官方客户端，启用后可能导致官方客户端无法被唤起"
-    },
     "streamingEnabled": {
       "label": "启用流媒体",
-      "description": "关闭后将隐藏侧边栏的媒体源入口"
+      "description": "关闭后将隐藏侧边栏的媒体服务器入口"
     },
     "closeAction": {
       "label": "关闭按钮行为",
@@ -1315,10 +1297,10 @@
     },
     "resetAll": {
       "label": "清除全部数据",
-      "description": "清空全部歌单、登录状态、缓存并重置设置",
+      "description": "清空本地歌单、喜欢的歌曲、播放队列和曲库数据，并重置设置",
       "button": "清除",
       "confirmTitle": "清除全部数据并重启？",
-      "confirmDesc": "将清空全部歌单、登录状态、缓存并重置设置，应用将重启，操作不可恢复"
+      "confirmDesc": "将清空本地歌单、喜欢的歌曲、播放队列和曲库数据，重置设置并重启应用。此操作无法撤销。"
     },
     "fileCacheManager": {
       "label": "缓存管理",
@@ -1367,7 +1349,7 @@
       "description": "仅在音乐播放时防止屏幕自动关闭，暂停或停止后释放。"
     },
     "streamingServerList": {
-      "label": "媒体源管理"
+      "label": "管理服务器"
     },
     "reduceMotion": {
       "label": "减弱动画",
@@ -1395,13 +1377,11 @@
     "album": "专辑",
     "playlist": "歌单",
     "genre": "流派",
-    "radio": "电台",
     "scope": {
       "local": "本地",
-      "online": "在线"
+      "server": "媒体服务器"
     },
     "my": "我的{type}",
-    "localPlaylist": "本地歌单",
     "playlistNamePlaceholder": "输入歌单名称",
     "create": "新建{type}",
     "name": "{type}名称",
@@ -1417,23 +1397,15 @@
       "more": "更多操作",
       "album": {
         "copyTitle": "复制专辑名称",
-        "copyId": "复制专辑 ID",
-        "copyUrl": "分享专辑链接"
+        "copyId": "复制专辑 ID"
       },
       "playlist": {
         "copyTitle": "复制歌单名称",
-        "copyId": "复制歌单 ID",
-        "copyUrl": "分享歌单链接"
+        "copyId": "复制歌单 ID"
       },
       "genre": {
         "copyTitle": "复制流派名称",
-        "copyId": "复制流派 ID",
-        "copyUrl": "分享流派链接"
-      },
-      "radio": {
-        "copyTitle": "复制电台名称",
-        "copyId": "复制电台 ID",
-        "copyUrl": "分享电台链接"
+        "copyId": "复制流派 ID"
       }
     }
   },
@@ -1486,7 +1458,6 @@
     "last90Days": "近 90 天"
   },
   "errors": {
-    "PERMISSION_DENIED": "当前账号没有执行此操作的权限",
     "dialogTitle": "出错了",
     "deviceHint": "请连接或重新连接耳机或音箱，然后重试。如果使用独占播放，请尝试关闭所有其他应用。",
     "DEVICE_NOT_FOUND": "未找到音频输出设备。",
@@ -1495,15 +1466,10 @@
     "FILE_NO_AUDIO_STREAM": "文件中未找到音频流",
     "FILE_DECODE_ERROR": "音频解码失败",
     "FILE_NOT_SELECTED": "未选择文件",
-    "NETWORK_ERROR": "音源连接失败，请检查网络或更换音源",
-    "NETWORK_TIMEOUT": "音源响应超时，请检查网络或更换音源",
+    "NETWORK_ERROR": "无法连接到媒体服务器，请检查网络后重试。",
+    "NETWORK_TIMEOUT": "媒体服务器响应超时，请检查网络后重试。",
     "PLAYBACK_FAILED": "暂时无法继续播放",
-    "URL_RESOLVE_FAILED": "无法获取播放地址",
-    "NO_PLUGIN_AVAILABLE": "未找到支持该平台的插件",
-    "NETEASE_LOGIN_EXPIRED": "登录已失效，已切换为游客模式",
-    "NETEASE_VIP_REQUIRED": "该歌曲需要会员或单独购买",
-    "NETEASE_TRIAL_DISABLED": "该歌曲仅提供试听，请在设置中允许试听播放",
-    "NETEASE_UNAVAILABLE": "该歌曲暂无可用音源",
+    "URL_RESOLVE_FAILED": "无法打开音源。",
     "SCAN_NO_DIRS": "未配置扫描目录",
     "SCAN_DIR_EXISTS": "该目录已存在",
     "SCAN_DIR_NOT_FOUND": "目录不存在",
@@ -1516,9 +1482,6 @@
   "tagEditor": {
     "title": "编辑元数据",
     "replaceCover": "替换封面",
-    "onlineMatch": "自动匹配标签",
-    "matchHint": "不想手动填写标签？",
-    "noMatches": "未找到匹配结果",
     "lyricsPlaceholder": "纯文本歌词，原样写入文件标签",
     "saveSuccess": "元数据已保存",
     "saveFailed": "保存失败",

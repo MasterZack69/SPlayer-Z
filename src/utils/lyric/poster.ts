@@ -55,32 +55,18 @@ const WATERMARK_H = 16;
 /** 内容区宽度 */
 const CONTENT_WIDTH = WIDTH - PAD_X * 2;
 
-/** Blob 转 dataURL */
-const blobToDataUrl = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-
-/** 把当前曲目封面解析为 dataURL */
-const resolveCoverDataUrl = async (track: Track): Promise<string | null> => {
-  // 本地：主进程返回解码后的原图 dataURL
+/**
+ * Select embedded artwork or the configured server’s authenticated image for export.
+ * @param track - Track displayed on the poster.
+ * @returns A local image or internal server cover address, if available.
+ */
+const resolvePosterCover = async (track: Track): Promise<string | null> => {
   if (track.source === "local") {
     const res = await window.api.player.getCoverRaw();
     return res.success && res.data ? res.data : null;
   }
-  // 远程：主进程拉字节回渲染层
-  const url = track.coverOriginal || track.cover;
-  if (!url || !/^https?:\/\//i.test(url)) return null;
-  try {
-    const res = await window.api.system.fetchRemoteBytes(url);
-    if (!res.success || !res.data) return null;
-    return await blobToDataUrl(new Blob([new Uint8Array(res.data)]));
-  } catch {
-    return null;
-  }
+  const url = track.coverOriginal ?? track.cover;
+  return url?.startsWith("streaming-cover://") ? url : null;
 };
 
 /** 按宽度折行，英文按词、CJK 按字回退 */
@@ -112,10 +98,15 @@ const wrapText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 };
 
-/** 加载图片，失败回 null */
+/**
+ * Decode a cover for canvas export without tainting the canvas.
+ * @param src - Validated cover address.
+ * @returns Decoded image or null on failure.
+ */
 const loadImage = (src: string): Promise<HTMLImageElement | null> =>
   new Promise((resolve) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -200,8 +191,8 @@ export const createLyricPoster = async (options: LyricPosterOptions): Promise<Bl
   };
   const title = track.title;
   const artist = track.artists.map((item) => item.name).join(" / ");
-  const coverDataUrl = await resolveCoverDataUrl(track);
-  const coverImg = coverDataUrl ? await loadImage(coverDataUrl) : null;
+  const coverSource = await resolvePosterCover(track);
+  const coverImg = coverSource ? await loadImage(coverSource) : null;
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");

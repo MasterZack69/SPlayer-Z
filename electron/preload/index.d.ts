@@ -6,7 +6,6 @@ import { NowPlayingApi } from "@shared/types/nowPlaying";
 import { WindowApi } from "@shared/types/window";
 import { HotkeyApi } from "@shared/types/hotkey";
 import { StreamingApi } from "@shared/types/streaming";
-import { IpcResponse } from "@shared/types/player";
 import { StatsApi } from "@shared/types/stats";
 import { PlaylistApi } from "@shared/types/playlist";
 import { OpenccApi } from "@shared/types/opencc";
@@ -39,15 +38,12 @@ declare global {
           callback: (payload: { category?: string; highlight?: string }) => void,
         ) => () => void;
         listFonts: () => Promise<string[]>;
-        fetchRemoteBytes: (url: string) => Promise<IpcResponse<Buffer | null>>;
         saveFile: (
           data: ArrayBuffer,
           fileName: string,
           title?: string,
         ) => Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean }>;
         relaunch: () => Promise<void>;
-        onProtocolUrl: (callback: (url: string) => void) => () => void;
-        consumePendingProtocolUrl: () => Promise<string | null>;
         onOpenFiles: (callback: (files: string[]) => void) => () => void;
         consumePendingAudioFiles: () => Promise<string[]>;
         getPathForFile: (file: File) => string;

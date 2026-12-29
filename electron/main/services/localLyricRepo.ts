@@ -1,8 +1,6 @@
 import { watch, type FSWatcher } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { normalize } from "@main/apis/common/lyric/utils";
-import { buildFingerprint, getMatchedId } from "@main/database/lyricMatchCache";
 import { store } from "@main/store";
 import { readFileAutoEncoding } from "@main/utils/encoding";
 import { DEFAULT_LYRIC_FORMAT_ORDER, type LyricFormat } from "@shared/types/lyrics";
@@ -14,6 +12,16 @@ const SUPPORTED_FORMATS: Record<string, LyricFormat> = {
   ".lys": "lys",
   ".ass": "ass",
   ".srt": "srt",
+};
+
+/**
+ * Normalize titles and artist names for local file matching.
+ * @param text - Metadata or a filename component.
+ * @returns Lowercase text with punctuation and spacing removed.
+ */
+const normalize = (text: string | undefined | null): string => {
+  if (!text) return "";
+  return text.toLowerCase().replace(/[、&;，,/|()·・\s\-_'"`~!?？！.。]+/g, "");
 };
 
 const HEAD_SCAN_LENGTH = 4096;
@@ -30,8 +38,7 @@ type RepoIndex = Map<string, Candidate[]>;
 interface TTMLMeta {
   name?: string;
   artist?: string;
-  ncmIds: string[];
-  qqIds: string[];
+  ids: string[];
 }
 
 const repositories = new Map<string, { watcher?: FSWatcher; index: Promise<RepoIndex> }>();
@@ -64,12 +71,12 @@ const decodeXmlEntities = (value: string): string =>
 /**
  * Extract AMLL metadata entries from the head section of a TTML file.
  * @param text - Raw TTML document content.
- * @returns Parsed title, artist, and any embedded platform IDs.
+ * @returns Parsed title, artist, and any track IDs written in the file.
  */
 const extractTtmlMeta = (text: string): TTMLMeta => {
   const bodyAt = text.indexOf("<body");
   const head = bodyAt > 0 ? text.slice(0, bodyAt) : text.slice(0, 8000);
-  const meta: TTMLMeta = { ncmIds: [], qqIds: [] };
+  const meta: TTMLMeta = { ids: [] };
   for (const tag of head.matchAll(/<amll:meta\b[^>]*>/gi)) {
     const keyMatch = tag[0].match(/\bkey=(?:"([^"]*)"|'([^']*)')/);
     const valMatch = tag[0].match(/\bvalue=(?:"([^"]*)"|'([^']*)')/);
@@ -79,8 +86,7 @@ const extractTtmlMeta = (text: string): TTMLMeta => {
     const value = decodeXmlEntities(rawValue);
     if (key === "musicName" && !meta.name) meta.name = value;
     else if (key === "artists" && !meta.artist) meta.artist = value;
-    else if (key === "ncmMusicId") meta.ncmIds.push(value);
-    else if (key === "qqMusicId") meta.qqIds.push(value);
+    else if (key === "ncmMusicId" || key === "qqMusicId") meta.ids.push(value);
   }
   return meta;
 };
@@ -148,10 +154,7 @@ const buildIndex = async (root: string): Promise<RepoIndex> => {
         const text = await readFileAutoEncoding(file).catch(() => "");
         if (format === "ttml") {
           const meta = extractTtmlMeta(text);
-          keys.push(
-            ...meta.ncmIds.map((id) => `netease:${id}`),
-            ...meta.qqIds.map((id) => `qqmusic:${id}`),
-          );
+          for (const id of meta.ids) keys.push("id:" + id);
           title = meta.name;
           artist = meta.artist;
         } else {
@@ -163,7 +166,7 @@ const buildIndex = async (root: string): Promise<RepoIndex> => {
         }
       }
 
-      // Skip numeric filename IDs when platform IDs are already declared inside the TTML header.
+      // Skip numeric filename IDs when track IDs are already declared inside the TTML header.
       const fileId = entry.name.match(/(?:^|\.)(\d+)\.[^.]+$/)?.[1];
       if (fileId && keys.length === 0) keys.push(`file:${fileId}`);
       const titleKey = normalize(title);
@@ -274,7 +277,7 @@ const computeArtistRank = (candidateArtist: string, trackArtists: string[]): num
 };
 
 /**
- * Match a track against configured local lyric directories by ID, title/artist, or local cache.
+ * Match a track against configured local lyric directories by track ID, title and artist.
  * @param track - Track metadata to match.
  * @param order - Preferred lyric format order.
  * @returns Raw content of the best readable lyric file, or null if none matched.
@@ -283,6 +286,7 @@ export const matchLocalLyric = async (
   track: Track,
   order: readonly LyricFormat[] = DEFAULT_LYRIC_FORMAT_ORDER,
 ): Promise<string | null> => {
+  if (track.source !== "local" && track.source !== "streaming") return null;
   const dirs = store.get("localLyric.repoDirs") ?? [];
   if (!store.get("localLyric.enableLocalLyricOverride") || dirs.length === 0) return null;
 
@@ -319,35 +323,12 @@ export const matchLocalLyric = async (
     return null;
   };
 
-  const readById = (platform: "netease" | "qqmusic", id: string, extraId?: string) => {
-    const keys = [`${platform}:${id}`];
-    if (extraId) keys.push(`${platform}:${extraId}`);
-    const numericId = platform === "qqmusic" && extraId && /^\d+$/.test(extraId) ? extraId : id;
-    if (/^\d+$/.test(numericId)) keys.push(`file:${numericId}`);
-    return readMatch(keys);
-  };
-
-  if (track.source === "netease" || track.source === "qqmusic") {
-    const hit = await readById(
-      track.source,
-      track.id,
-      track.source === "qqmusic" ? track.extId : undefined,
-    );
+  if (track.source === "local") {
+    const keys = ["id:" + track.id];
+    if (/^\d+$/.test(track.id)) keys.push("file:" + track.id);
+    const hit = await readMatch(keys, trackArtists);
     if (hit) return hit;
   }
-
   const titleKey = normalize(track.title);
-  if (titleKey) {
-    const titleHit = await readMatch([`title:${titleKey}`], trackArtists);
-    if (titleHit) return titleHit;
-  }
-
-  const fingerprint = buildFingerprint(track);
-  for (const platform of ["netease", "qqmusic"] as const) {
-    const match = getMatchedId(fingerprint, platform);
-    if (!match) continue;
-    const hit = await readById(platform, match.platformId, match.extra?.mid);
-    if (hit) return hit;
-  }
-  return null;
+  return titleKey ? readMatch(["title:" + titleKey], trackArtists) : null;
 };

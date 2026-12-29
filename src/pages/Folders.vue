@@ -302,7 +302,6 @@ onMounted(async () => {
     </div>
     <PlaylistCreateDialog
       v-model:open="createOpen"
-      mode="local"
       :initial-name="selectedFolder?.name"
       @created="handleCreated"
     />

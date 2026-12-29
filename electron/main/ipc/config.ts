@@ -18,7 +18,6 @@ import {
 import type { EqualizerSettings } from "@shared/types/settings";
 import { applyMainWindowZoom } from "@main/window";
 
-import { setOrpheusProtocolRegistered } from "@main/services/orpheus";
 import { pruneLocalLyricRepos } from "@main/services/localLyricRepo";
 
 /**
@@ -73,9 +72,6 @@ const applyConfigChange = (
       break;
     case "player.equalizer.preamp":
       setPreampGain(value as number);
-      break;
-    case "system.registerOrpheusProtocol":
-      setOrpheusProtocolRegistered(value as boolean);
       break;
     case "system.uiZoom":
       applyMainWindowZoom();

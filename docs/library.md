@@ -4,7 +4,7 @@
 
 Add music directories during setup or through the library's folder-management controls. Indexing starts automatically when a directory is added, including during setup. It continues in the background after setup; Home's random selection and statistics update when the scan finishes, without opening Songs. Setup and Home display scan progress while indexing. Existing directories receive an incremental scan at application startup. Use the refresh controls on Songs after changing tags or files outside the application. **Full Scan** is also available from the quick settings menu when at least one music directory is configured; it is disabled while a scan is running.
 
-These pages describe the same indexed music; they are not separate online catalogs. Liked Songs and local playlists organize that music without a platform login.
+These pages show different views of the same local library. Use Liked Songs and playlists to organize your music.
 
 ## Shared song tables
 

@@ -51,7 +51,7 @@ const error = ref("");
 let loadAbort: AbortController | null = null;
 let needsReload = false;
 
-/** 在线头像未到位时，用任一曲目的封面顶替 */
+/** Use a track cover when no artist artwork is available. */
 const fallbackTrackCover = computed(() => artist.value?.tracks.find((t) => t.cover)?.cover);
 const preview = getCoverPreview(route.fullPath);
 const artistName = computed(() => artist.value?.name ?? preview?.title);

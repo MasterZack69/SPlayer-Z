@@ -2,8 +2,6 @@
 import type { Component } from "vue";
 import { createSettingsDragSort } from "@/composables/useSettingsDragSort";
 import type { SidebarPlaylistOrder } from "@/types/settings";
-import type { ContentScope } from "@/types/collection";
-import type { SSelectOption } from "@/components/ui/SSelect.vue";
 import { DEFAULT_SIDEBAR_NAV_GROUPS, SIDEBAR_GROUP_MY_PLAYLISTS } from "@/types/settings";
 import { SIDEBAR_NAV_META, applySavedOrder } from "@/components/layout/sidebarNav";
 import { useSettingsStore } from "@/stores/settings";
@@ -30,11 +28,9 @@ const groups = ref<EditorGroup[]>([]);
 const hidden = ref<string[]>([]);
 const keepEmptyDivider = ref(false);
 const nameWithDivider = ref(false);
-const playlistOrder = ref<SidebarPlaylistOrder>({ myLocal: [], myOnline: [], subscribed: [] });
+const playlistOrder = ref<SidebarPlaylistOrder>({ myLocal: [] });
 /** 歌单分组卡片展开状态（默认收起） */
 const expandedMy = ref(false);
-/** 「我的歌单」卡片内的来源切换 */
-const mySource = ref<ContentScope>("local");
 
 const groupsEl = ref<HTMLElement | null>(null);
 const navListEls = ref<HTMLElement[]>([]);
@@ -53,11 +49,8 @@ watch(open, (val) => {
   nameWithDivider.value = settings.appearance.sidebarNameWithDivider;
   playlistOrder.value = {
     myLocal: [...settings.appearance.sidebarPlaylistOrder.myLocal],
-    myOnline: [...settings.appearance.sidebarPlaylistOrder.myOnline],
-    subscribed: [...settings.appearance.sidebarPlaylistOrder.subscribed],
   };
   expandedMy.value = false;
-  mySource.value = "local";
   if (!playlistStore.initialized) playlistStore.load();
 });
 
@@ -67,32 +60,6 @@ let sortables: ReturnType<typeof createSettingsDragSort>[] = [];
 const destroySortables = (): void => {
   for (const instance of sortables) instance.destroy();
   sortables = [];
-};
-
-/** Attach playlist ordering to the dialog draft.
- * @param el - Playlist list element.
- * @param rowsOf - Rows in their current displayed order.
- * @param targetOf - Playlist order field to update.
- */
-const attachPlaylistSortable = (
-  el: HTMLElement,
-  rowsOf: () => { key: string }[],
-  targetOf: () => keyof SidebarPlaylistOrder,
-): void => {
-  sortables.push(
-    createSettingsDragSort(el, {
-      handle: ".item-handle",
-      draggable: "[data-playlist-key]",
-      onEnd: (evt) => {
-        const { oldDraggableIndex: oldIndex, newDraggableIndex: newIndex } = evt;
-        if (oldIndex == null || newIndex == null || oldIndex === newIndex) return;
-        const keys = rowsOf().map((row) => row.key);
-        const [moved] = keys.splice(oldIndex, 1);
-        keys.splice(newIndex, 0, moved);
-        playlistOrder.value[targetOf()] = keys;
-      },
-    }),
-  );
 };
 
 /** Attach queue-style dragging to groups, navigation rows and expanded playlists. */
@@ -131,10 +98,19 @@ const initSortables = (): void => {
     );
   }
   if (myListEl.value) {
-    attachPlaylistSortable(
-      myListEl.value,
-      () => myRows.value,
-      () => myOrderKey.value,
+    sortables.push(
+      createSettingsDragSort(myListEl.value, {
+        handle: ".item-handle",
+        draggable: "[data-playlist-key]",
+        onEnd: (evt) => {
+          const { oldDraggableIndex: oldIndex, newDraggableIndex: newIndex } = evt;
+          if (oldIndex == null || newIndex == null || oldIndex === newIndex) return;
+          const keys = myRows.value.map((row) => row.key);
+          const [moved] = keys.splice(oldIndex, 1);
+          keys.splice(newIndex, 0, moved);
+          playlistOrder.value.myLocal = keys;
+        },
+      }),
     );
   }
 };
@@ -184,15 +160,16 @@ const moveByKeyboard = async <T,>(
   handle.focus();
 };
 
-/** Reorder the displayed playlists using the same keyboard controls as navigation.
+/**
+ * Reorder the displayed playlists using the same keyboard controls as navigation.
  * @param event - Keyboard input from a playlist drag handle.
  * @param key - Stable playlist key.
  */
 const movePlaylistByKeyboard = (event: KeyboardEvent, key: string): void => {
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   const keys = myRows.value.map((row) => row.key);
-  playlistOrder.value[myOrderKey.value] = keys;
-  void moveByKeyboard(event, playlistOrder.value[myOrderKey.value], keys.indexOf(key));
+  playlistOrder.value.myLocal = keys;
+  void moveByKeyboard(event, playlistOrder.value.myLocal, keys.indexOf(key));
 };
 
 interface EditorRow {
@@ -223,25 +200,13 @@ const editorGroups = computed(() =>
   })),
 );
 
-const sourceOptions = computed<SSelectOption[]>(() => [
-  { value: "local", label: t("collection.localPlaylist") },
-]);
-
-const onMySourceChange = (value: unknown): void => {
-  mySource.value = value as ContentScope;
-};
-
-const myOrderKey = computed<"myLocal" | "myOnline">(() =>
-  mySource.value === "local" ? "myLocal" : "myOnline",
-);
-
-/** 「我的歌单」当前来源的歌单行（应用工作副本顺序） */
+/** Local playlists in the order shown in the draft. */
 const myRows = computed(() => {
   const rows = playlistStore.playlists.map((pl) => ({
     key: `/collection/local/playlist/${pl.id}`,
     title: pl.title,
   }));
-  return applySavedOrder(rows, playlistOrder.value[myOrderKey.value]);
+  return applySavedOrder(rows, playlistOrder.value.myLocal);
 });
 
 const isHidden = (key: string): boolean => hidden.value.includes(key);
@@ -286,8 +251,6 @@ const handleConfirm = (): void => {
   settings.appearance.sidebarNameWithDivider = nameWithDivider.value;
   settings.appearance.sidebarPlaylistOrder = {
     myLocal: [...playlistOrder.value.myLocal],
-    myOnline: [...playlistOrder.value.myOnline],
-    subscribed: [...playlistOrder.value.subscribed],
   };
   open.value = false;
 };
@@ -310,7 +273,7 @@ const handleReset = async (): Promise<void> => {
   hidden.value = [];
   keepEmptyDivider.value = false;
   nameWithDivider.value = false;
-  playlistOrder.value = { myLocal: [], myOnline: [], subscribed: [] };
+  playlistOrder.value = { myLocal: [] };
 };
 </script>
 
@@ -485,24 +448,6 @@ const handleReset = async (): Promise<void> => {
             </SButton>
           </div>
           <template v-if="expandedMy">
-            <div class="flex items-center px-1 py-0.5">
-              <SPopselect
-                :model-value="mySource"
-                :options="sourceOptions"
-                side="bottom"
-                align="start"
-                @update:model-value="onMySourceChange"
-              >
-                <template #trigger>
-                  <span
-                    class="inline-flex items-center gap-1 text-xs text-on-surface-variant/70 hover:text-on-surface cursor-pointer leading-none transition-colors duration-200"
-                  >
-                    {{ t("collection.localPlaylist") }}
-                    <IconLucideChevronDown class="size-3" />
-                  </span>
-                </template>
-              </SPopselect>
-            </div>
             <div ref="myListEl" class="flex flex-col gap-1.5">
               <div
                 v-for="row in myRows"

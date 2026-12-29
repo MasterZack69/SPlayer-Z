@@ -12,9 +12,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/stores/settings", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("./request", () => ({ requestStreamingLyric: mocks.server }));
 import {
-  resolveOnlineByPreference,
-  resolveTTMLOverlay,
-  resolvePluginLyric,
   resolveStreamingByPreference,
   resolveLocalRepoLyric,
   resolveLyricForPreload,
@@ -45,23 +42,14 @@ beforeEach(() => {
   });
 });
 describe("不再获取在线歌词", () => {
-  it.each(["netease", "qqmusic", "kugou", "local", "streaming"] as const)(
-    "旧 %s 来源偏好不能发起网络匹配",
+  it.each(["netease", "qqmusic", "kugou"])(
+    "rejects old %s tracks before any lyric lookup",
     async (source) => {
-      expect(
-        await resolveOnlineByPreference(
-          { ...track, source },
-          { hasLocal: false, localFormat: null },
-        ),
-      ).toBeNull();
-      expect(await resolvePluginLyric(track)).toBeNull();
-      expect(
-        await resolveTTMLOverlay(track, {
-          source: { source: "online", format: "lrc", platform: "netease" },
-          input: { content: "旧歌词" },
-        }),
-      ).toBeNull();
+      const restored = { ...track, source } as Track;
+      expect(await resolveLyricForPreload(restored, () => true)).toBeNull();
       expect(mocks.online).not.toHaveBeenCalled();
+      expect(mocks.repo).not.toHaveBeenCalled();
+      expect(mocks.server).not.toHaveBeenCalled();
     },
   );
   it("只读取当前媒体服务器的歌词", async () => {
@@ -109,7 +97,9 @@ describe("不再获取在线歌词", () => {
   });
   it("does not preload removed platform tracks even when local lyric library is enabled", async () => {
     mocks.settings.system.localLyric.enableLocalLyricOverride = true;
-    expect(await resolveLyricForPreload({ ...track, source: "kugou" }, () => true)).toBeNull();
+    expect(
+      await resolveLyricForPreload({ ...track, source: "kugou" } as unknown as Track, () => true),
+    ).toBeNull();
     expect(mocks.repo).not.toHaveBeenCalled();
     expect(mocks.server).not.toHaveBeenCalled();
   });

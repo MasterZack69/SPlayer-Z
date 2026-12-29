@@ -233,7 +233,7 @@ export const getPlayHistoryHourly = (): HourlyPlayStats[] => {
 };
 
 /**
- * 取本地与在线来源中最常播放的专辑
+ * Find the most played albums across local and media server tracks.
  * @param limit - 取前 N 条
  * @returns 专辑播放排行
  */
@@ -268,7 +268,7 @@ export const getTopAlbums = (limit: number): TopAlbum[] => {
 };
 
 /**
- * 取本地与在线来源中最常播放的歌手
+ * Find the most played artists across local and media server tracks.
  * @param limit - 取前 N 条
  * @returns 歌手播放排行
  */
