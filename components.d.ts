@@ -105,7 +105,6 @@ declare module 'vue' {
     IconLucideHourglass: typeof import('~icons/lucide/hourglass')['default']
     IconLucideLanguages: typeof import('~icons/lucide/languages')['default']
     IconLucideLayoutTemplate: typeof import('~icons/lucide/layout-template')['default']
-    IconLucideLink2: typeof import('~icons/lucide/link2')['default']
     IconLucideListMusic: typeof import('~icons/lucide/list-music')['default']
     IconLucideListPlus: typeof import('~icons/lucide/list-plus')['default']
     IconLucideLocate: typeof import('~icons/lucide/locate')['default']

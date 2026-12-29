@@ -198,7 +198,7 @@ export const useSettingsStore = defineStore(
       coverLayout: "default",
       coverLyricRatio: 0.45,
       autoCenterCover: true,
-      showPlaybackSource: false,
+      showGenre: true,
       followCoverColor: true,
       autoImmersive: true,
       outputDevice: null,
@@ -449,7 +449,7 @@ export const useSettingsStore = defineStore(
           player.transitionPreference = "standard";
         }
         // Exclude retired controls from the next settings snapshot.
-        for (const key of ["playerBgBeat", "songLevel", "allowTrialPlay"]) {
+        for (const key of ["playerBgBeat", "songLevel", "allowTrialPlay", "showPlaybackSource"]) {
           delete (player as unknown as Record<string, unknown>)[key];
         }
         if (!["mesh", "isolation", "titanium"].includes(player.playerBgRenderer)) {

@@ -4,42 +4,21 @@ import router from "@/router";
 /** 支持应用内详情页跳转的平台资源类型 */
 export type NavigableResourceType = Exclude<PlaybackOriginType, "track" | "page">;
 
-/** 可作为播放来源的应用页面 */
-export type PlaybackSourcePage = "library" | "liked" | "history" | "analysis";
-
-/** 应用内资源跳转目标 */
-export type ResourceNavigationTarget =
-  | {
-      type: NavigableResourceType;
-      source?: TrackSource;
-      serverId?: string;
-      id?: string;
-      name?: string;
-    }
-  | {
-      type: "page";
-      id?: string;
-      name?: string;
-    };
-
-const playbackSourcePages = new Set<PlaybackSourcePage>([
-  "library",
-  "liked",
-  "history",
-  "analysis",
-]);
+/** Library or media server resource that can be opened in the app. */
+export interface ResourceNavigationTarget {
+  type: NavigableResourceType;
+  source?: TrackSource;
+  serverId?: string;
+  id?: string;
+  name?: string;
+}
 
 /**
- * 解析资源详情页使用的 ID
- * 本地专辑和歌手以名称作为聚合键，其余资源必须提供真实 ID
- * @param target - 资源跳转目标
- * @returns 可用的路由 ID，不可跳转时返回 null
+ * Resolve the name or ID used by a resource's detail route.
+ * @param target - Library resource to open.
+ * @returns The route key, or null when the resource lacks one.
  */
 const resolveResourceId = (target: ResourceNavigationTarget): string | null => {
-  if (target.type === "page") {
-    const id = target.id?.trim() as PlaybackSourcePage | undefined;
-    return id && playbackSourcePages.has(id) ? id : null;
-  }
   const source = target.source ?? "local";
   const candidate =
     source === "local" &&
@@ -58,17 +37,13 @@ export const canNavigateToResource = (target: ResourceNavigationTarget): boolean
   resolveResourceId(target) !== null;
 
 /**
- * 跳转到资源详情页
- * @param target - 资源跳转目标
- * @returns 是否发起跳转
+ * Open an artist or collection while preserving its media server identity.
+ * @param target - Library resource to open.
+ * @returns Whether navigation started.
  */
 export const navigateToResource = (target: ResourceNavigationTarget): boolean => {
   const id = resolveResourceId(target);
   if (!id) return false;
-  if (target.type === "page") {
-    router.push({ name: id });
-    return true;
-  }
   const source = target.source ?? "local";
   const name = target.name?.trim();
   const query = {

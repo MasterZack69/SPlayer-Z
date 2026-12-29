@@ -96,6 +96,33 @@ describe("retired display preferences", () => {
   );
 });
 
+describe("Now Playing genre visibility", () => {
+  it("replaces the playback source switch with a default-on genre setting", () => {
+    const controls = appearanceCategory.sections?.flatMap((section) => section.items) ?? [];
+    expect(controls.some((item) => item.key === "showPlaybackSource")).toBe(false);
+    expect(controls.find((item) => item.key === "showGenre")).toMatchObject({
+      type: "switch",
+      defaultValue: true,
+      binding: { store: "settings", path: "player.showGenre" },
+    });
+    expect(mountStore().player.showGenre).toBe(true);
+  });
+
+  it("starts enabled on upgrade, remembers hiding genres and resets to enabled", async () => {
+    localStorage.setItem("settings", JSON.stringify({ player: { showPlaybackSource: false } }));
+    const store = mountStore();
+    expect(store.player).not.toHaveProperty("showPlaybackSource");
+    expect(store.player.showGenre).toBe(true);
+    store.player.showGenre = false;
+    await nextTick();
+    const restored = mountStore();
+    expect(restored.player.showGenre).toBe(false);
+    expect(restored.preset.ignoreMusicGenre).toBe(true);
+    restored.$reset();
+    expect(restored.player.showGenre).toBe(true);
+  });
+});
+
 describe("Miscellaneous genre preference", () => {
   it("starts enabled and is discoverable as a default-on settings switch", () => {
     const store = mountStore();

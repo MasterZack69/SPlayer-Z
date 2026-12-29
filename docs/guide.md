@@ -48,6 +48,8 @@ With only one song in the queue, **Previous** returns to the beginning without c
 
 Open **Now Playing** for the full player. Use the layout button in its top bar, or **Settings → Appearance → Cover Layout**, to choose the default, fullscreen cover, fullscreen lyrics, or AM-style layout. Lyrics use AMLL; there is no engine selector. Local sidecar files, embedded lyrics, and lyrics supplied by your configured server are supported. See [Lyrics](lyrics.md).
 
+**Settings → Appearance → Show Genre** is on by default. Turn it off to hide the genre row in Now Playing. Genre columns and library browsing stay unchanged.
+
 The **Fluid** background starts initializing during player entry rather than first showing a blurred-cover background. Initial rendering still depends on cover decoding and GPU availability.
 
 Open **Queue** from the player controls to inspect or rearrange upcoming tracks. The compact popover and full Now Playing queue share the same order. See [Queue](queue.md).

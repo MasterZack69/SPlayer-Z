@@ -16,6 +16,8 @@ const span = computed(() =>
   counts.value.length ? counts.value[counts.value.length - 1].year - counts.value[0].year : 0,
 );
 const width = computed(() => Math.max(viewportWidth.value, (span.value + 1) * 64, 128));
+// At fractional display scales, scrollLeft can differ from the rounded layout widths.
+const EDGE_TOLERANCE_PX = 2;
 let previousEnd = 0;
 
 /** Start at the latest years and follow that edge until the user browses earlier history. */
@@ -23,7 +25,7 @@ const alignLatest = (): void => {
   const element = viewport.value;
   if (!element || !viewportWidth.value || !counts.value.length) return;
   const end = Math.max(0, width.value - viewportWidth.value);
-  if (element.scrollLeft >= previousEnd - 2) element.scrollLeft = end;
+  if (element.scrollLeft >= previousEnd - EDGE_TOLERANCE_PX) element.scrollLeft = end;
   previousEnd = end;
 };
 watch([width, viewportWidth, () => counts.value.length], alignLatest, { flush: "post" });
@@ -54,21 +56,28 @@ const line = computed(() =>
     })
     .join(" "),
 );
+
+const WHEEL_IDLE_MS = 140;
+let pageScrollUntil = 0;
+
 /**
- * Let ordinary mouse wheels move a wide year timeline without trapping page scroll at its ends.
- * @param event - Native wheel input; trackpad horizontal scrolling and zoom remain native.
+ * Keep a vertical gesture on the page once it scrolls past either end of the chart.
+ * @param event - Wheel input over the timeline.
  */
 const handleWheel = (event: WheelEvent): void => {
   const element = viewport.value;
   if (!element || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  const remaining =
+    event.deltaY > 0
+      ? element.scrollWidth - element.clientWidth - element.scrollLeft
+      : element.scrollLeft;
+  if (!event.cancelable || event.timeStamp < pageScrollUntil || remaining <= EDGE_TOLERANCE_PX) {
+    pageScrollUntil = event.timeStamp + WHEEL_IDLE_MS;
+    return;
+  }
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1;
-  const next = Math.max(
-    0,
-    Math.min(element.scrollWidth - element.clientWidth, element.scrollLeft + event.deltaY * unit),
-  );
-  if (next === element.scrollLeft) return;
   event.preventDefault();
-  element.scrollLeft = next;
+  element.scrollLeft += event.deltaY * unit;
 };
 </script>
 

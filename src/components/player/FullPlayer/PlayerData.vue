@@ -118,29 +118,6 @@ const genreTarget = (genre: string): ResourceNavigationTarget => ({
 /** 流派是否可跳转 */
 const isGenreLinkable = (genre: string): boolean => canNavigateToResource(genreTarget(genre));
 
-/** 当前实际加载歌曲的播放来源 */
-const playbackSource = computed(() => media.playbackContext);
-const playbackSourceTarget = computed<ResourceNavigationTarget | null>(() => {
-  const context = playbackSource.value;
-  const name = context?.originName?.trim();
-  if (!context || !name || context.originType === "track") return null;
-  if (context.originType === "page") {
-    return { type: "page", id: context.originId, name };
-  }
-  if (!context.provider) return null;
-  return {
-    type: context.originType,
-    source: context.provider,
-    serverId: displayTrack.value?.serverId,
-    id: context.originId,
-    name,
-  };
-});
-const playbackSourceText = computed(() => playbackSourceTarget.value?.name ?? "");
-const isPlaybackSourceLinkable = computed(() =>
-  playbackSourceTarget.value ? canNavigateToResource(playbackSourceTarget.value) : false,
-);
-
 const alignItems = computed(() => {
   if (props.align === "left") return "items-start";
   if (props.align === "right") return "items-end";
@@ -230,7 +207,7 @@ const alignItems = computed(() => {
     </div>
     <!-- 流派 -->
     <div
-      v-if="genres.length"
+      v-if="settings.player.showGenre && genres.length"
       class="max-w-full flex items-center gap-1.5 text-[1.2em] text-cover/60"
     >
       <IconLucideGuitar class="shrink-0 translate-y-px text-cover/40" />
@@ -246,20 +223,6 @@ const alignItems = computed(() => {
           </span>
           <span v-if="index < genres.length - 1" class="mx-0.5 opacity-50">/</span>
         </template>
-      </span>
-    </div>
-    <!-- 播放来源 -->
-    <div
-      v-if="!simple && settings.player.showPlaybackSource && playbackSourceText"
-      class="max-w-full flex items-center gap-1.5 text-[1.2em] text-cover/60"
-    >
-      <IconLucideLink2 class="shrink-0 translate-y-px text-cover/40" />
-      <span
-        class="truncate"
-        :class="isPlaybackSourceLinkable ? 'cursor-pointer transition-colors hover:text-cover' : ''"
-        @click="goToResource(playbackSourceTarget)"
-      >
-        {{ playbackSourceText }}
       </span>
     </div>
   </div>

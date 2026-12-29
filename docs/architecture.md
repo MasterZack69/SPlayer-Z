@@ -99,9 +99,10 @@ Home keeps the overview row, then shows Songs by Year alongside Audio Formats. L
 Activity and Listening Hours share the following row. The year chart counts local tracks with
 known years, excludes hidden CUE containers, labels missing-year coverage, and scrolls horizontally
 for long year histories, with mouse-wheel, trackpad, and keyboard navigation. It starts at the
-latest years by default while preserving intentional browsing of older years. The graph fits
-its viewport vertically and hides scrollbar chrome; listening statistics and top lists retain
-their existing semantics.
+latest years by default while preserving intentional browsing of older years. Once a wheel
+gesture scrolls Home at either edge of the chart, reversing direction keeps scrolling Home.
+A fresh gesture can browse the chart again. The graph fits its viewport vertically and hides
+the scrollbar.
 
 Genre and year browsers include localized unknown entries when tracks lack that metadata.
 Unknown Genre contains local tracks without a nonblank genre. Unknown Year contains local and

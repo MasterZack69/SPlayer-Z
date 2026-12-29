@@ -16,6 +16,7 @@ const fixture = await vi.hoisted(async () => {
   const { reactive } = await import("vue");
   return reactive({
     ignoreMusicGenre: true,
+    player: { showGenre: true },
     track: {
       id: "one",
       title: "Track",
@@ -28,7 +29,7 @@ const fixture = await vi.hoisted(async () => {
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
     preset: fixture,
-    player: { showPlaybackSource: false },
+    player: fixture.player,
   }),
 }));
 vi.mock("@/stores/media", () => ({
@@ -44,6 +45,7 @@ import PlayerData from "./PlayerData.vue";
 
 beforeEach(() => {
   fixture.ignoreMusicGenre = true;
+  fixture.player.showGenre = true;
   fixture.track = { ...defaultTrack };
 });
 
@@ -62,7 +64,6 @@ const mountPlayerData = (props?: { align?: "center" | "left" | "right"; simple?:
         SMarquee: { template: "<div><slot /></div>" },
         IconLucideDisc3: true,
         IconLucideGuitar: true,
-        IconLucideLink2: true,
         IconLucideMic: true,
         IconSpExplicit: true,
         IconSpLossless: true,
@@ -92,6 +93,25 @@ it("uses the Dolby mark and Atmos alone in the song information button", () => {
   expect(button.find("[title]").exists()).toBe(false);
   wrapper.unmount();
 });
+
+it.each([false, true])(
+  "toggles the entire genre row in Now Playing (simple: %s)",
+  async (simple) => {
+    const wrapper = mountPlayerData({ simple });
+    expect(wrapper.text()).toContain("Dubstep");
+    fixture.player.showGenre = false;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).not.toContain("Dubstep");
+    expect(wrapper.find("icon-lucide-guitar-stub").exists()).toBe(false);
+    expect(wrapper.text()).toContain("LOCAL");
+    fixture.player.showGenre = true;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find("icon-lucide-guitar-stub").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Electronic Music");
+    expect(wrapper.text()).not.toContain("MUSIC");
+    wrapper.unmount();
+  },
+);
 
 it("filters every Music capitalization in Now Playing and restores original labels on opt-out", async () => {
   const wrapper = mountPlayerData();

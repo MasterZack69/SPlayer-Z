@@ -138,6 +138,40 @@ describe("year chart", () => {
 });
 
 describe("year-chart wheel navigation", () => {
+  it.each([
+    { edge: "newest", start: 800, deltaY: 80 },
+    { edge: "fractionally scaled newest", start: 799.75, deltaY: 80 },
+    { edge: "oldest", start: 0, deltaY: -80 },
+  ])("keeps a reversing page gesture on the page at the $edge year", ({ start, deltaY }) => {
+    const wrapper = chart([song("old", 1900), song("new", 2024)]);
+    const viewport = wrapper.get("[tabindex='0']").element as HTMLElement;
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 400 },
+      scrollWidth: { value: 1200 },
+    });
+    viewport.scrollLeft = start;
+
+    /**
+     * Dispatch a wheel delta at a known point in the gesture.
+     * @param delta - Vertical movement in pixels.
+     * @param time - Event timestamp in milliseconds.
+     * @returns Whether the page can scroll.
+     */
+    const scroll = (delta: number, time: number): boolean => {
+      const event = new WheelEvent("wheel", { deltaY: delta, cancelable: true, bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: time });
+      return viewport.dispatchEvent(event);
+    };
+
+    expect(scroll(deltaY, 0)).toBe(true);
+    expect(scroll(-deltaY, 80)).toBe(true);
+    expect(scroll(-deltaY, 160)).toBe(true);
+    expect(viewport.scrollLeft).toBe(start);
+    expect(scroll(-deltaY, 500)).toBe(false);
+    expect(viewport.scrollLeft).toBe(start - deltaY);
+    wrapper.unmount();
+  });
+
   it("scrolls horizontally with a mouse wheel and releases page scroll at the ends", () => {
     const wrapper = chart([song("old", 1900), song("new", 2024)]);
     const viewport = wrapper.get("[tabindex='0']").element as HTMLElement;

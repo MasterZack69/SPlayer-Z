@@ -446,10 +446,10 @@ const appearanceCategory: SettingCategory = {
           defaultValue: true,
         },
         {
-          key: "showPlaybackSource",
+          key: "showGenre",
           type: "switch",
-          binding: { store: "settings", path: "player.showPlaybackSource" },
-          defaultValue: false,
+          binding: { store: "settings", path: "player.showGenre" },
+          defaultValue: true,
         },
         {
           key: "followCoverColor",

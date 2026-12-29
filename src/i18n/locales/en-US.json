@@ -661,9 +661,9 @@
       "label": "Show Lyric While Playing",
       "description": "Replace artist name with current lyric in the bottom player bar"
     },
-    "showPlaybackSource": {
-      "label": "Show Playback Source",
-      "description": "Show the current source in the full player and open its page when clicked"
+    "showGenre": {
+      "label": "Show Genre",
+      "description": "Show the song’s genres in Now Playing"
     },
     "fadeEnabled": {
       "label": "Fade In/Out",
