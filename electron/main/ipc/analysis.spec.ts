@@ -40,12 +40,24 @@ import { registerAnalysisIpc, type AnalysisCache } from "./analysis";
 let directory: string;
 let db: DatabaseSync;
 let cache: AnalysisCache;
+
+/**
+ * Match the app's WAL mode and better-sqlite3's WAL synchronization default on every open.
+ * @returns The file-backed test library.
+ */
+function openLibrary(): DatabaseSync {
+  const library = new DatabaseSync(join(directory, "library.db"));
+  library.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+  return library;
+}
+
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "analysis-test-"));
-  db = new DatabaseSync(join(directory, "library.db"));
+  db = openLibrary();
   db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, path TEXT, codec TEXT, cue_audio_path TEXT,
     cue_start_ms INTEGER, cue_end_ms INTEGER, file_mtime INTEGER, file_size INTEGER);
-    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, source_key TEXT, verdict TEXT, metrics TEXT);`);
+    CREATE TABLE analysis_verdicts (track_id TEXT PRIMARY KEY, file_key TEXT, source_key TEXT, verdict TEXT, metrics TEXT);
+    CREATE INDEX idx_analysis_verdicts_file_key ON analysis_verdicts(file_key);`);
   cache = registerAnalysisIpc();
 });
 afterEach(() => {
@@ -276,7 +288,7 @@ it("restores verified CUE results after restart and rejects changed or missing a
   });
   mocks.once.mock.calls[0][1]();
   db.close();
-  db = new DatabaseSync(join(directory, "library.db"));
+  db = openLibrary();
   registerAnalysisIpc();
   const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   const restore = restarted.get("analysis:restore");
@@ -469,12 +481,14 @@ it("keeps all indexed reports across restarts when the library exceeds 256 track
   const insert = db.prepare(
     "INSERT INTO tracks (id, path, cue_audio_path, cue_start_ms, cue_end_ms) VALUES (?, ?, ?, ?, ?)",
   );
+  db.exec("BEGIN");
   const tracks = Array.from({ length: 257 }, (_, index) => {
     const id = String(index);
     const start = index * 1000;
     insert.run(id, "album.cue#" + id, path, start, start + 1000);
     return { id, source: "local", cueAudioPath: path, cueStartMs: start, cueEndMs: start + 1000 };
   });
+  db.exec("COMMIT");
   const report = {
     codec: "flac",
     verdict: "genuine",
@@ -483,14 +497,18 @@ it("keeps all indexed reports across restarts when the library exceeds 256 track
   };
   mocks.measure.mockResolvedValue(report);
   const first = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
-  for (const track of tracks) await first.get("analysis:verdict")(null, track);
+  const verdict = first.get("analysis:verdict");
+  for (let offset = 0; offset < tracks.length; offset += ANALYSIS_WORKERS) {
+    const batch = tracks.slice(offset, offset + ANALYSIS_WORKERS);
+    await Promise.all(batch.map((track) => verdict(null, track)));
+  }
   expect(readdirSync(join(directory, "analysis"))).toHaveLength(tracks.length);
 
   mocks.once.mock.calls.at(-1)![1]();
   db.close();
   const orphan = "a".repeat(43) + ".bin";
   writeFileSync(join(directory, "analysis", orphan), "orphaned report");
-  db = new DatabaseSync(join(directory, "library.db"));
+  db = openLibrary();
   registerAnalysisIpc();
   const restarted = new Map(mocks.handle.mock.calls.map(([key, fn]) => [key, fn]));
   for (const track of tracks) {
@@ -500,6 +518,7 @@ it("keeps all indexed reports across restarts when the library exceeds 256 track
   await vi.waitFor(() =>
     expect(readdirSync(join(directory, "analysis"))).toHaveLength(tracks.length),
   );
+  expect(existsSync(join(directory, "analysis", orphan))).toBe(false);
 });
 
 it("bounds reports outside the library while retaining recent details and lightweight verdicts", async () => {
