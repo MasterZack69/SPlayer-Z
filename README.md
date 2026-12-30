@@ -76,6 +76,8 @@ nix.settings = {
 };
 ```
 
+Versions below 1.2.0 are not cached on cachix
+
 ## Contributing
 
 See the [contribution guide](docs/en/contributing.md) for setup and contribution requirements. All future commit messages, pull request titles and descriptions, reviews, and new or updated documentation must be in English. Application localization strings may remain in their target languages.
