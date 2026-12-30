@@ -44,6 +44,38 @@ https://github.com/user-attachments/assets/a3e984fe-96fb-4b7b-bab6-6505af02e8c7
 - Windows and MacOS compatibility
 - AutoMix and Vocal Balance
 
+## Installation
+
+### Most Systems
+
+For stable releases you go to github releases. For nightly releases you go to github actions -> build dev workflow.
+
+### NixOS
+
+A flake is provided:
+
+```nix
+# Specific versions
+inputs.splayer-z.url = "github:MasterZack69/SPlayer-Z/v1.2.0";
+
+# Or latest version/commit (only hits Cachix when dev is at a tagged release commit)
+inputs.splayer-z.url = "github:MasterZack69/SPlayer-Z";
+
+# environment.systemPackages or home.packages
+inputs.splayer-z.packages.${pkgs.stdenv.hostPlatform.system}.default
+```
+
+Leave `inputs.nixpkgs.follows` unset for binary cache hits:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://masterzack69.cachix.org" ];
+  extra-trusted-public-keys = [
+    "masterzack69.cachix.org-1:bY93ObKV50q1i4YAv3ZevSFIa5+t5qjnX8k4KpJMCac="
+  ];
+};
+```
+
 ## Contributing
 
 See the [contribution guide](docs/en/contributing.md) for setup and contribution requirements. All future commit messages, pull request titles and descriptions, reviews, and new or updated documentation must be in English. Application localization strings may remain in their target languages.
