@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/a3e984fe-96fb-4b7b-bab6-6505af02e8c7
 - Playback History and Favorites sidebar shortcuts
 - Home discovery sections
 - Desktop/Dynamic Island
-- Discord RPC, lastfm and NCM Scrobble
+- Lastfm and NCM Scrobble
 - Online lyric matching and AMLL TTML network fetching
 - Online Cover and Artist fetching
 - Plugin initialization, plugin playback/lyric/cover fallbacks, and plugin settings
