@@ -119,10 +119,14 @@ Appearance. Both densities retain the same column grid, year links, sorting, and
 The seek bar glows while the audio engine transitions between tracks and returns to its normal
 appearance afterward.
 
-Cover transitions use an isolated shared-element overlay. Expensive lyric content is prepared
-after entry settles; fluid-background initialization remains eager and independently guarded
-against stale cover loads. Lyric poster export uses the configured language-specific fonts and
-waits for them before measuring text.
+Now Playing keeps the library mounted to preserve scroll position, hides it after the fade,
+and prevents keyboard focus from reaching the library and player bar. The shared cover animation
+reads corner radii from temporary attributes on the document root to avoid recalculating
+inherited styles across the lyrics. These changes adapt [Sakura Player's transition optimizations](https://github.com/CherrySakura0321/Sakura-Player/commit/727c38b9cdb7251f9f943d81812d1c5f88d1deeb).
+
+The player prepares lyrics after entry settles. Fluid-background initialization starts during
+entry and ignores stale cover loads. Lyric poster export waits for the configured language-specific
+fonts to load before measuring text.
 
 Electron persists the named main window's bounds and display mode when Remember Window State
 is enabled. Windows use isolated zoom so auxiliary windows do not inherit main-window zoom.

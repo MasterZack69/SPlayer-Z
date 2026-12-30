@@ -1,4 +1,4 @@
-import { defineComponent, h, onMounted } from "vue";
+import { defineComponent, h, nextTick, onMounted } from "vue";
 import { createPinia } from "pinia";
 import { createI18n } from "vue-i18n";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -6,6 +6,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en-US.json";
 import Analysis from "@/pages/Analysis.vue";
+import { useStatusStore } from "@/stores/status";
+import { fullPlayerReady } from "@/services/playerTransition";
 
 vi.mock("@/stores/library", () => ({ useLibraryStore: () => ({ initialized: true, tracks: [] }) }));
 vi.mock("@/core/player", () => ({ playFrom: vi.fn() }));
@@ -24,7 +26,12 @@ vi.mock("@/stores/status", async () => {
     }),
   };
 });
-vi.mock("@/stores/media", () => ({ useMediaStore: () => ({ track: null }) }));
+const media = vi.hoisted(() => ({ track: null as { id: string } | null }));
+vi.mock("@/stores/media", () => ({ useMediaStore: () => media }));
+vi.mock("@/components/player/FullPlayer/index.vue", () => ({
+  __esModule: true,
+  default: { template: "<div data-full-player />" },
+}));
 vi.mock("@/stores/settings", () => ({
   useSettingsStore: () => ({
     reducedMotion: true,
@@ -61,6 +68,44 @@ const stubs = {
   SettingsDialog: true,
   AudioInfoDialog: true,
 };
+
+it("hides the library only once Now Playing mounts and restores it in place", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/", component: { template: "<button>Library</button>" } }],
+  });
+  await router.push("/");
+  const pinia = createPinia();
+  media.track = { id: "current" };
+  const wrapper = mount(MainLayout, { global: { plugins: [pinia, router], stubs } });
+  try {
+    const status = useStatusStore(pinia);
+    const shell = wrapper.get<HTMLElement>(".player-shell");
+    const bar = wrapper.get<HTMLElement>("footer");
+    const main = wrapper.get<HTMLElement>("main").element;
+    main.scrollTop = 420;
+    status.isPlayerExpanded = true;
+    await nextTick();
+    expect(fullPlayerReady.value).toBe(false);
+    expect(shell.classes()).not.toContain("invisible");
+    expect(bar.element.inert).toBe(true);
+    await vi.waitFor(() => expect(fullPlayerReady.value).toBe(true));
+    expect(shell.classes()).toContain("invisible");
+    expect(shell.element.inert).toBe(true);
+    expect(wrapper.get("[data-full-player]").element.closest("[inert]")).toBeNull();
+
+    status.isPlayerExpanded = false;
+    await nextTick();
+    expect(shell.classes()).not.toContain("invisible");
+    expect(shell.element.inert).toBe(false);
+    expect(bar.element.inert).toBe(false);
+    expect(wrapper.get("main").element).toBe(main);
+    expect(main.scrollTop).toBe(420);
+  } finally {
+    wrapper.unmount();
+    media.track = null;
+  }
+});
 
 it("retains the Analysis song list and its search while visiting other pages", async () => {
   const router = createRouter({

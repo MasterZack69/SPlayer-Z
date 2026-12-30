@@ -21,7 +21,7 @@ const goHome = (): void => {
       @keydown.enter="goHome"
       @keydown.space.prevent="goHome"
     >
-      <SLogo :size="30" class="shrink-0" />
+      <SLogo :size="30" class="sidebar-logo shrink-0" />
       <span
         class="text-[22px] text-primary mt-0.5 leading-10 overflow-hidden whitespace-nowrap font-semibold transition-[width,opacity,margin] duration-300"
         :class="collapsed ? 'w-0 opacity-0 ml-0' : 'w-[110px] ml-2'"
@@ -31,3 +31,11 @@ const goHome = (): void => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.sidebar-logo {
+  --logo-disc: rgb(var(--s-primary) / 0.3);
+  --logo-note: rgb(var(--s-primary));
+  --logo-letter: rgb(var(--s-on-primary));
+}
+</style>

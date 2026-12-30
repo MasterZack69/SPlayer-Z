@@ -23,6 +23,7 @@ useExternalFileHandler();
 /** 有歌曲信息时显示播放栏 */
 const showPlayerBar = computed(() => !!useMediaStore().track);
 const { isPlayerExpanded } = storeToRefs(status);
+const libraryHidden = computed(() => isPlayerExpanded.value && fullPlayerReady.value);
 
 /** 全屏播放器懒加载 */
 const router = useRouter();
@@ -142,11 +143,12 @@ const playerBarInnerClass = computed(() => {
 </script>
 
 <template>
-  <!-- 主界面 -->
+  <!-- Keep the library mounted so its scroll position survives Now Playing. -->
   <div
-    class="player-shell h-screen flex overflow-hidden bg-app text-on-surface transition-[transform,opacity] duration-360 ease-[cubic-bezier(0.25,1,0.35,1)] origin-center"
+    class="player-shell h-screen flex overflow-hidden bg-app text-on-surface transition-[transform,opacity,visibility] duration-360 ease-[cubic-bezier(0.25,1,0.35,1)] origin-center"
     :style="playerTransitionActive ? { transition: 'none' } : undefined"
-    :class="isPlayerExpanded && fullPlayerReady ? 'scale-95 opacity-0 pointer-events-none' : ''"
+    :inert="libraryHidden"
+    :class="{ 'scale-95 opacity-0 invisible pointer-events-none': libraryHidden }"
   >
     <!-- 侧边栏 -->
     <aside
@@ -188,7 +190,7 @@ const playerBarInnerClass = computed(() => {
     leave-to-class="translate-y-full"
   >
     <div v-if="showPlayerBar" :class="playerBarWrapperClass">
-      <footer :class="playerBarInnerClass">
+      <footer :class="playerBarInnerClass" :inert="isPlayerExpanded">
         <PlayerBar />
       </footer>
     </div>
@@ -280,12 +282,13 @@ html[data-player-transition="collapse"] {
   }
 }
 
+/* Read the radii on the snapshot without inheriting new variables across every lyric word. */
 @keyframes player-cover-radius {
   from {
-    border-radius: var(--player-cover-from-radius);
+    border-radius: attr(data-player-cover-from-radius type(*));
   }
   to {
-    border-radius: var(--player-cover-to-radius);
+    border-radius: attr(data-player-cover-to-radius type(*));
   }
 }
 </style>

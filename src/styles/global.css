@@ -23,10 +23,13 @@ img {
   -webkit-user-drag: none;
 }
 
-/* 无边框窗口拖拽区域控制 */
+/* Electron consumes pointer events in draggable regions. */
 .app-drag-region {
   -webkit-app-region: drag;
 }
+
+/* Let open menus and popovers receive outside clicks on the title bar. */
+body:has(> [data-reka-popper-content-wrapper] > [data-state="open"]) .app-drag-region,
 .app-no-drag {
   -webkit-app-region: no-drag;
 }

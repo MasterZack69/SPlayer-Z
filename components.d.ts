@@ -170,6 +170,7 @@ declare module 'vue' {
     IconSpAmStarFilled: typeof import('~icons/sp/am-star-filled')['default']
     IconSpDolby: typeof import('~icons/sp/dolby')['default']
     IconSpExplicit: typeof import('~icons/sp/explicit')['default']
+    IconSpLogo: typeof import('~icons/sp/logo')['default']
     IconSpLossless: typeof import('~icons/sp/lossless')['default']
     IconSpPlayOrder: typeof import('~icons/sp/play-order')['default']
     IconSpTypeOff: typeof import('~icons/sp/type-off')['default']

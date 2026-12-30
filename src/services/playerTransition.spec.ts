@@ -29,8 +29,8 @@ let start: ReturnType<typeof vi.fn>;
 /** Create loaded bar/full covers without involving network artwork. */
 const mountCovers = (): void => {
   document.body.innerHTML = `
-    <div data-player-cover="bar"><img data-cover-image src="thumb.jpg"></div>
-    <div data-player-cover="full"><img src="thumb.jpg"></div>`;
+    <div data-player-cover="bar" style="border-radius: 8px"><img data-cover-image src="thumb.jpg"></div>
+    <div data-player-cover="full" style="border-radius: 24px"><img src="thumb.jpg"></div>`;
 };
 
 /** Run the browser's deferred snapshot update callback.
@@ -102,14 +102,20 @@ describe("Now Playing cover transitions", () => {
   });
 
   it("matches bar/full covers on open and close and releases snapshot markers", async () => {
+    const root = document.documentElement;
     setPlayerExpanded(true);
-    expect(document.documentElement.dataset.playerTransition).toBe("expand");
+    expect(root.dataset.playerTransition).toBe("expand");
+    expect(root.dataset.playerCoverFromRadius).toBe("8px");
+    expect(root.dataset.playerCoverToRadius).toBeUndefined();
     expect(status.isPlayerExpanded).toBe(false);
     expect(
       document.querySelector('[data-player-cover="bar"]')?.hasAttribute("data-player-shared"),
     ).toBe(true);
     await updateSnapshot();
     expect(status.isPlayerExpanded).toBe(true);
+    expect(root.dataset.playerCoverToRadius).toBe("24px");
+    expect(root.style.getPropertyValue("--player-cover-from-radius")).toBe("");
+    expect(root.style.getPropertyValue("--player-cover-to-radius")).toBe("");
     expect(
       document.querySelector('[data-player-cover="full"]')?.hasAttribute("data-player-shared"),
     ).toBe(true);
@@ -117,10 +123,14 @@ describe("Now Playing cover transitions", () => {
     await flushPromises();
     expect(playerTransition.value).toBeNull();
     expect(document.querySelector("[data-player-shared]")).toBeNull();
-    expect(document.documentElement.hasAttribute("data-player-transition")).toBe(false);
+    expect(root.hasAttribute("data-player-transition")).toBe(false);
+    expect(root.dataset.playerCoverFromRadius).toBeUndefined();
+    expect(root.dataset.playerCoverToRadius).toBeUndefined();
     setPlayerExpanded(false);
-    expect(document.documentElement.dataset.playerTransition).toBe("collapse");
+    expect(root.dataset.playerTransition).toBe("collapse");
     await updateSnapshot(1);
+    expect(root.dataset.playerCoverFromRadius).toBe("24px");
+    expect(root.dataset.playerCoverToRadius).toBe("8px");
     expect(status.isPlayerExpanded).toBe(false);
     expect(
       document.querySelector('[data-player-cover="bar"]')?.hasAttribute("data-player-shared"),
@@ -168,6 +178,7 @@ describe("Now Playing cover transitions", () => {
     expect(status.isPlayerExpanded).toBe(false);
     expect(playerTransition.value).toBeNull();
     expect(document.querySelector("[data-player-shared]")).toBeNull();
+    expect(document.documentElement.dataset.playerCoverFromRadius).toBeUndefined();
   });
 
   it("cancellation releases the wait for a lazy player mount", async () => {
@@ -187,6 +198,8 @@ describe("Now Playing cover transitions", () => {
     expect(document.documentElement.dataset.playerTransition).toBe("collapse");
     await updateSnapshot(1);
     expect(playerTransition.value).not.toBeNull();
+    expect(document.documentElement.dataset.playerCoverFromRadius).toBe("24px");
+    expect(document.documentElement.dataset.playerCoverToRadius).toBe("8px");
     expect(
       document.querySelector('[data-player-cover="bar"]')?.hasAttribute("data-player-shared"),
     ).toBe(true);
@@ -207,11 +220,13 @@ describe("Now Playing cover transitions", () => {
 
   it("releases markers even when the browser rejects snapshot completion", async () => {
     setPlayerExpanded(true);
+    await transitions[0].update();
     transitions[0].ready.reject(new Error("snapshot cancelled"));
     transitions[0].done.reject(new Error("snapshot cancelled"));
     await flushPromises();
     expect(playerTransition.value).toBeNull();
     expect(document.querySelector("[data-player-shared]")).toBeNull();
-    expect(document.documentElement.style.getPropertyValue("--player-cover-from-radius")).toBe("");
+    expect(document.documentElement.dataset.playerCoverFromRadius).toBeUndefined();
+    expect(document.documentElement.dataset.playerCoverToRadius).toBeUndefined();
   });
 });
