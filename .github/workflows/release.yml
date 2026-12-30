@@ -203,3 +203,72 @@ jobs:
               --draft \
               release-assets/*
           fi
+
+  cachix:
+    name: Cachix (${{ matrix.system }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-24.04
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Check out git repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Resolve release channel
+        shell: bash
+        run: |
+          VERSION="$(jq -r .version package.json)"
+          if [ "v$VERSION" != "$RELEASE_TAG" ]; then
+            echo "Tag $RELEASE_TAG does not match package.json version v$VERSION"
+            exit 1
+          fi
+          case "$VERSION" in
+            *-alpha|*-alpha.*)
+              echo "PIN_NAME=splayer-z-alpha-${{ matrix.system }}" >> "$GITHUB_ENV"
+              ;;
+            *-beta|*-beta.*)
+              echo "PIN_NAME=splayer-z-beta-${{ matrix.system }}" >> "$GITHUB_ENV"
+              ;;
+            *-*)
+              echo "Unsupported prerelease version: $VERSION"
+              exit 1
+              ;;
+            *)
+              echo "PIN_NAME=splayer-z-${{ matrix.system }}" >> "$GITHUB_ENV"
+              ;;
+          esac
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@v18
+        with:
+          name: masterzack69
+          skipPush: true
+
+      - name: Build default package
+        id: build
+        run: |
+          out=$(nix build .#default --no-link --print-out-paths)
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Push and pin runtime closure
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          OUT: ${{ steps.build.outputs.out }}
+        run: |
+          cachix push masterzack69 "$OUT"
+          cachix pin masterzack69 "$PIN_NAME" "$OUT" --keep-revisions 5

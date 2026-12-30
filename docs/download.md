@@ -20,7 +20,32 @@ Build on the matching Linux architecture with `pnpm build:linux --x64` or `pnpm 
 
 ## NixOS and Nix
 
+```nix
+# Specific release tag (recommended for Cachix hits)
+inputs.splayer-z.url = "github:MasterZack69/SPlayer-Z/v1.2.0";
+
+# Or track dev (only hits Cachix when dev is at a tagged release commit)
+inputs.splayer-z.url = "github:MasterZack69/SPlayer-Z";
+
+# environment.systemPackages or home.packages
+inputs.splayer-z.packages.${pkgs.stdenv.hostPlatform.system}.default
+```
+
+Leave `inputs.nixpkgs.follows` unset for binary cache hits:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://masterzack69.cachix.org" ];
+  extra-trusted-public-keys = [
+    "masterzack69.cachix.org-1:bY93ObKV50q1i4YAv3ZevSFIa5+t5qjnX8k4KpJMCac="
+  ];
+};
+```
+
+For a one-off run or local build:
+
 ```bash
+nix run github:MasterZack69/SPlayer-Z/v1.2.0
 nix build .
 ./result/bin/splayer-z
 ```
